@@ -312,6 +312,23 @@ test('单独重跑发布时即使缓存命中旧网页也必须匹配最近一�
   assert.equal(state.latest,old)
 })
 
+test('最后核对站点期间草稿标记、目标或附件被修改时保留草稿且不更新 Latest',async()=>{
+  for(const [change,reason] of [
+    [state=>{state.release.body='修改说明时误删标记'},/运行标记已变化/],
+    [state=>{state.release.target_commitish=old},/草稿目标/],
+    [state=>state.assets.pop(),/草稿附件发生变化/],
+    [state=>{state.assets[0].id=100},/草稿附件发生变化/],
+    [state=>state.assets.push({...state.assets[0],id:100,name:'其他文件'}),/远端附件多余/],
+  ]){
+    const state=repository()
+    state.beforePublish=()=>change(state)
+    await assert.rejects(state.run(),reason)
+    assert.deepEqual(state.writes,['草稿',file,sums])
+    assert.equal(state.release.draft,true)
+    assert.equal(state.latest,old)
+  }
+})
+
 test('草稿为空、仅有 EXE 或两份附件齐全时均可从中断处恢复，不覆盖原件',async()=>{
   for(const stop of [file,sums,'发布']){
     const state=repository()
