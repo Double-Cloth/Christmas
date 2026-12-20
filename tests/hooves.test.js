@@ -150,6 +150,35 @@ test('低头和收步时胸颈蒙皮不折返，三只铃保持下垂并在各�
   }
 })
 
+test('横屏刨雪和待机低头时先让开老人，角叉从帽檐外绕过',()=>{
+  const antlers=vertices(deer,deer.head).filter(p=>p.y>.146)
+  assert.ok(antlers.length>0)
+  // 帽檐、帽冠、脸和厚大衣的包围体各自随骨骼转动。投回同一角叉坐标系再量。
+  const targets=[
+    [santa.head,v(0,0,.015),.351],[santa.hat,v(),.326],
+    [santa.crown,v(.036,.113,-.041),.288],[santa.body,v(0,.241,.009),.439],
+  ]
+  for(const base of [0,105.2])for(const active of [false,true]){
+    for(let i=0;i<=96;i++){
+      const t=(active?1:2.19)+i/48
+      const b=cast.update({
+        story:null,time:base+t,seed:7177,aspect:aspects[0],quality:1,
+        action:active?{id:'deer',variant:0,t}:null,
+      })
+      for(const [node,center,r] of targets){
+        const q=deer.head.worldToLocal(node.localToWorld(center.clone()))
+        let distance=Infinity
+        for(const p of antlers)distance=Math.min(distance,p.distanceToSquared(q))
+        assert.ok(distance>r*r)
+      }
+      for(const [j,leg] of deer.legs.entries()){
+        assert.ok(leg.upper.userData.stretch<1.08)
+        assert.ok(pad(leg).distanceTo(b.deerFeet[j].point)<1e-7)
+      }
+    }
+  }
+})
+
 test('两次落蹄后雪粉从原脚印扬起，倒拖可复采，减少动态不喷粉',()=>{
   const leg=deer.legs[0]
   assert.ok(leg.fore&&leg.side<0)
