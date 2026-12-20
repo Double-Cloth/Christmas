@@ -2,6 +2,7 @@ import { Vector4 } from 'three'
 import { smooth, v } from '../shared.js'
 import { goldLoad, GOLD, hold } from './blocking.js'
 import { globeLoad } from './hoist.js'
+import { forks } from './climb.js'
 
 // 同一处细枝、针簇和托雪按世界坐标共同抬起。挂钩旁与树干保持原位。
 export const pressureUniforms={
@@ -11,12 +12,14 @@ export const pressureUniforms={
   uGoldHook:{value:new Vector4(0,0,0,0)},
   uGlobeHook:{value:new Vector4(0,0,0,0)},
   uFixedHook:{value:[v(),v(),v()]},
+  uHomeFork:{value:forks.home.at},
 }
 
 export const pressureGLSL=/* glsl */ `
   uniform vec4 uHatContact, uEarContact, uBagContact;
   uniform vec4 uGoldHook, uGlobeHook;
   uniform vec3 uFixedHook[3];
+  uniform vec3 uHomeFork;
   float branchLift(vec3 p,vec4 touch){
     vec3 d=(p-touch.xyz)*vec3(1.,.842,1.);
     return touch.w*(1.-smoothstep(.022,.355,dot(d,d)));
@@ -47,6 +50,10 @@ export const pressureGLSL=/* glsl */ `
         vec3 d=p-uFixedHook[j];
         holdFast=min(holdFast,smoothstep(.009,.082,dot(d,d)));
       }
+      if(uStory>70.864) {
+        vec3 d=p-uHomeFork;
+        holdFast=min(holdFast,mix(1.,smoothstep(.067,.18,dot(d,d)),smoothstep(70.864,71.414,uStory)));
+      }
       p.y+=lift*holdFast;
     }
     return p;
@@ -61,6 +68,16 @@ export function capLift(p) {
   let amount=1
   for(const hook of pressureUniforms.uFixedHook.value)amount=Math.min(amount,smooth(.009,.082,p.distanceToSquared(hook)))
   return amount*hat.w*(1-smooth(.105,.574,r))
+}
+
+// 递盒时让叉枝的根跟随母枝。松鼠回到该处时，和挂钩一样保留承重区。
+export function parcelLift(p,t) {
+  if(t<64.6||t>74.8||p.y>2.61||p.y<.76||p.z<.57)return 0
+  const {uHatContact,uEarContact,uBagContact,uFixedHook,uHomeFork}=pressureUniforms
+  const lift=({value:c})=>c.w*(1-smooth(.022,.355,(p.x-c.x)**2+(.842*(p.y-c.y))**2+(p.z-c.z)**2))
+  let weight=1-smooth(70.864,71.414,t)*(1-smooth(.067,.18,p.distanceToSquared(uHomeFork.value)))
+  for(const hook of uFixedHook.value)weight=Math.min(weight,smooth(.009,.082,p.distanceToSquared(hook)))
+  return weight*Math.max(lift(uHatContact),lift(uEarContact),lift(uBagContact))
 }
 
 export function makePressure(plan) {
@@ -91,7 +108,7 @@ export function makePressure(plan) {
     const pack=hold(64.672,65.221,66.53,66.996,t)+hold(68.17,68.707,70.066,70.407,t)+hold(71.407,71.82,74.227,74.732,t)
     const lower=hold(64.661,65.155,66.53,66.985,t)+hold(68.19,68.605,70.097,70.546,t)
       +hold(71.337,71.796,72.117,72.635,t)+hold(73.465,73.947,74.222,74.673,t)
-    const inside=hold(68.421,68.742,69.364,69.774,t)
+    const inside=hold(68.397,68.694,70.32,70.708,t)
     // 减少动态下仍让出静态净空，只取消卸力时轻微的回弹。
     const rebound=f.reduced?0:.006*Math.sin(t*17.48)*4*lower*(1-lower)
     cap.set(0,.143,.015).applyMatrix4(actors.santa.hat.matrixWorld)

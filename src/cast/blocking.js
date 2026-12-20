@@ -4,7 +4,7 @@ import { climb, climbCrown, forks, station } from './climb.js'
 import { hoist } from './hoist.js'
 import { guideStar } from './star.js'
 import { boughs } from './perch.js'
-import { along, arc, ground, hold, path, pose } from './track.js'
+import { along, arc, ground, hold, hopRoute, path, pose } from './track.js'
 
 export { along, arc, ground, hold, path, pose }
 const onSnow=p=>ground(p.x,p.z,p.y)
@@ -102,6 +102,37 @@ function parcels(t) {
   return [green,ivory,red]
 }
 
+// 把手和后脚落在缎带以外的右前角。先抓住正在上升的盒沿，尾巴压低时再收腿上板。
+export const parcelBeat={leave:66.515,catch:67.283,stand:67.567,clear:67.657,back:70.438,land:71.856}
+function boardParcel(t,box) {
+  const {leave,catch:grip,stand,clear,back,land}=parcelBeat
+  const {at,yaw}=forks.home
+  const lid=gifts[1],height=lid.h+.071
+  const face=lid.yaw+TAU-Math.PI*.5
+  const on=(x,y,z)=>along(box,lid.yaw,x,height+y,z)
+  const gripWeight=hold(grip-.142,grip,clear,clear+.157,t)
+  let route
+  if(t<grip){
+    const p=along(parcels(grip)[1],lid.yaw,.783,height-.051,.294)
+    route=hopRoute(t,at,yaw,[[leave,grip,p,face,.581,.167,.038,'edge']],'branch')
+  }else if(t<stand){
+    const shift=smooth(grip,stand,t),air=arc(grip,stand,t)
+    const p=on(mix(.783,.489,shift),-.051*(1-shift)+.058*air,.294)
+    const mark={at:p,yaw:face,kind:'edge'}
+    route={from:mark,to:mark,position:p,yaw:face,travel:shift,air,press:0,gripping:true}
+  }else{
+    const origin=on(.489,0,.294)
+    // 下方枝条伸到白盒正上方。先从侧边跳下雪地，再由松梢外侧向上攀回原来的木叉。
+    route=hopRoute(t,origin,face,[
+      [back,70.921,ground(2.337,2.396),TAU-.075,.134,.052,.083],
+      [71.059,land,at,yaw,.622,.213,.209,'branch'],
+    ],'lid')
+    route.press=Math.max(route.press,.49*arc(stand,stand+.153,t))
+    route.loads={home:smooth(land-.072,land,t)}
+  }
+  return {route,grip:gripWeight,narrow:hold(grip-.119,grip,back,back+.235,t),on}
+}
+
 function deliver(t,plan,basket) {
   const gold=basket.clone().add(v(.038,.295,.053))
   const red=plan.ornaments[RED].point.clone()
@@ -196,19 +227,10 @@ export function blocking(plan,t=80,aspect=16/9) {
     [15.37,1.78],[20.23,2.176],[23.47,1.823],[24.9,.114],[25.59,1.219],[26.45,1.432],[27.88,1.754],[28.889,.767],
     [34.02,1.902],[37.03,1.934],[39.56,1.347],[41.281,1.316],[45.542,1.354],[47.819,2.326],
     [55.892,1.094],[63.708,.641],[65.118,1.046],[66.168,1.317],[67.482,.642],[68.622,.461])
-  const squirrel=path(t,[58.21,...forks.home.at],[66.054,...forks.home.at],
-    [66.634,1.11,1.238,3.372],[67.121,-.205,1.207,3.618],[67.447,.054,1.801,3.884],
-    [67.857,.944,1.936,4.168],[68.058,1.271,1.768,3.918],
-    [69.63,1.602,.816,1.204],[70.423,1.595,.824,1.206],[71.274,1.789,1.684,2.322],[72.838,...forks.home.at])
-  if(t>67.447&&t<71.274) {
-    const lean=hold(69.45,69.82,70.276,70.614,t)
-    const low=hold(68.515,68.891,69.381,69.703,t)
-    const q=along(boxes[1],gifts[1].yaw,.273+.057*lean+.028*low,.946,.23+.016*lean+.121*low)
-    q.y+=.163*arc(67.527,68.017,t)
-    squirrel.lerp(q,hold(67.447,67.882,70.423,71.274,t))
-  }
-  let squirrelYaw=pose(t,[58.21,forks.home.yaw],[66,5.762],
-    [67.996,4.557],[69.838,4.529],[70.458,5.51],[72.841,5.731])
+  const parcel=t>=66.32&&t<parcelBeat.land+.179?boardParcel(t,boxes[1]):null
+  const squirrelHop=parcel?.route
+  const squirrel=(squirrelHop?.position??forks.home.at).clone()
+  let squirrelYaw=squirrelHop?.yaw??forks.home.yaw
   const lift=liftBasket(t,basket,plan.ornaments[GOLD],rabbit,rabbitYaw,work.gold)
   rabbitYaw=lift.yaw
   const rig=t>=39.46&&t<48.52?hoist(t,plan.ornaments[0]):null
@@ -227,8 +249,8 @@ export function blocking(plan,t=80,aspect=16/9) {
     perch=t<41.284?climb(t,work,plan):climbCrown(t)
     squirrel.copy(perch.position)
     squirrelYaw=perch.yaw
-  }else if(t>=72.838||t>=58.21&&t<=66.054)perch=station('home')
-  return {...work,...air,boxes,basket,lift,rig,perchStep:perch,spool,rabbit,rabbitYaw,squirrel,squirrelYaw,
+  }else if(t>=58.21&&!parcel)perch=station('home')
+  return {...work,...air,boxes,basket,lift,rig,perchStep:perch,parcel,squirrelHop,spool,rabbit,rabbitYaw,squirrel,squirrelYaw,
     santa,santaYaw,deer,deerYaw}
 }
 

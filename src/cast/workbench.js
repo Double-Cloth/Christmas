@@ -7,7 +7,7 @@ import { forks, handhold, loaded, perchRadius, perchWidth } from './climb.js'
 import { rigging } from './hoist.js'
 import { starBeat } from './star.js'
 import { boughs, talon } from './perch.js'
-import { capLift } from './pressure.js'
+import { capLift, parcelLift } from './pressure.js'
 import { HIDE, METAL, POWDER, WOOD, WOOL, workshop } from './sculpt.js'
 
 const sides=[-1,1],gilt='#d3a968',mahogany='#69381e',wheat='#ae7341'
@@ -217,9 +217,9 @@ function roosts(root,plan) {
         const u=.136+.752*(i+frost(.11,.92))/count
         const stem=curve.getPoint(u),f=curve.getTangent(u)
         const side=v().crossVectors(f,up).normalize().multiplyScalar(i%2?1:-1)
-        const size=frost(1.024,1.633)*(id==='crown'?.48:1)
+        const size=frost(1.024,1.633)*(id==='crown'?.48:id==='home'?.634:1)
         const tip=stem.clone().addScaledVector(side,size*frost(.093,.202)).addScaledVector(f,size*frost(.124,.244))
-        const roof=u>.661?end.y-.006:end.y+.132
+        const roof=id==='home'&&u>.31?end.y-.029:u>.661?end.y-.006:end.y+.132
         tip.y=Math.min(roof,tip.y+frost(-.066,.056))
         if(shells.some(o=>tip.distanceToSquared(o.point)<(o.radius+.054)**2))continue
         const fixed=()=>bind(u)
@@ -316,11 +316,13 @@ function roosts(root,plan) {
     for(const {twig,tip,binding,start,id,bird,origin} of sprigs) {
       if(!binding)twig.position.copy(origin)
       const growth=binding?binding.update(t,twig.position,f.seed,f.reduced):smooth(start,start+.597,t)
-      const lift=f.story==null&&f.action?.id==='santa'?capLift(twig.position):0
+      const lift=f.story==null&&f.action?.id==='santa'?capLift(twig.position):parcelLift(twig.position,t)
       if(lift)twig.position.y+=lift
       twig.scale.setScalar(Math.max(.0001,growth))
       const occupied=bird&&b.robinRest?.id===bird
       tip.position.y=(id?-forks[id].sag*(loads?.[id]??0):occupied?-talon.sag*b.robinRest.load:0)-lift
+      // 盒沿先压住针叶背侧，抬起空叉。等红松鼠的尾尖通过再回落。
+      if(id==='home'&&t>68&&t<70)tip.position.y+=.411*hold(68.334,68.625,69.14,69.537,t)
     }
     for(const rig of beds)rig.update(f.eye,f.quality)
   }

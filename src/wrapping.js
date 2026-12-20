@@ -146,14 +146,28 @@ function wrap(parent,h,r,width,angle,i,mat) {
   }
 }
 
-function makeWings(knot,mat,gold,w,h,width,rand) {
-  const radius=Math.min(.451,w*.346),r=w*.5
+export const landTime=[66.04,69.63,72.12]
+export function wrapBounce(index,t,tap=0) {
+  const arrival=t-landTime[index]
+  const settle=arrival>=0?Math.sin(arrival*23)*Math.exp(-arrival*7):0
+  const help=index===1?Math.exp(-(((t-69.84)*6)**2)):index===0?Math.exp(-(((t-66.57)*8)**2)):0
+  const snoot=index===2?Math.exp(-(((t-73.26)*7)**2)):0
+  const shake=settle+help+snoot+tap
+  return Math.abs(shake)<.001?0:shake
+}
+
+// 结翼和指腹都按同一组经纬坐标采样，礼盒落地回弹时仍然相贴。
+const flap=(side,belly,shake)=>belly*shake*(.014+side*.041)
+export function bowLoops(spec) {
+  const w=spec.w+.022,h=spec.h+.071,width=spec.band
+  const rand=random(Math.floor((spec.w+.015)*1000))
+  const radius=Math.min(.451,w*.346)
   const dirs=w>1.4?[.13,2.86,4.01,5.32]:[.38,2.71,3.73,5.61]
   return dirs.map((angle,i)=>{
     const length=radius*rand(.83,1.07)*(i>1?.791:1.)
     const high=rand(.52,.686)*radius*(i>1?.748:1.)
-    const side=[1,-1,-1,1][i],face=i<2?1:-1
-    const loop=(t,s)=>{
+    const side=[1,-1,-1,1][i]
+    return (t,s,shake=0)=>{
       const q=(s-.5)*2
       const span=Math.sin(t*Math.PI),u=Math.sin(t*TAU)
       const p=v(span*length*(1.-q*q*.065),h+.07+high*span*(.787+.99*Math.cos(t*Math.PI)),.082*u)
@@ -162,8 +176,16 @@ function makeWings(knot,mat,gold,w,h,width,rand) {
       p.z+=spread*Math.cos(roll)
       p.y+=spread*Math.sin(roll)*.69-.019*q*q+.011*Math.cos(q*3.65+t)
       p.y=Math.max(h+.01,p.y)
+      p.y+=flap(side,span,shake)
       return p.applyAxisAngle(up,angle)
     }
+  })
+}
+
+function makeWings(knot,mat,gold,w,h,width,loops) {
+  const r=w*.5
+  return loops.map((loop,i)=>{
+    const side=[1,-1,-1,1][i],face=i<2?1:-1
     // 保持左右两翼各自的经纬朝向，内翼先松，回折段才随外翼滑过盒角。
     const pull=(t,s)=>{
       const q=2*s-1,span=Math.sin(t*Math.PI)
@@ -183,7 +205,7 @@ function makeWings(knot,mat,gold,w,h,width,rand) {
       const phase=phases[band],opening=phase.pull*(1-phase.pull)
       const anchor=face===1?tips[band].front:tips[band].rear
       cloth(phase,(p,{u,belly},q)=>{
-        p.y+=belly*(shake*(.014+side*.041)*(1-phase.pull)+.143*opening)
+        p.y+=flap(side,belly,shake)*(1-phase.pull)+belly*.143*opening
         p.y+=u*(phase.delay*(.156+.028*face)+phase.bob*(.774+.24*face))
         p.x+=side*u*(phase.wave*(1.765+.346*face)+.177*opening*belly)
         p.z+=face*u*(phase.wave*.631+.052*opening*q)
@@ -256,7 +278,7 @@ export function makeWrapping(parent,spec,m) {
   const bands=[0,Math.PI,Math.PI*.5,-Math.PI*.5].map((a,i)=>
     wrap(parent,h,(i<2?d:w)*.5,width,a,i,mat))
   const knot=group(parent)
-  const wings=makeWings(knot,mat,m.gold,w,h,width,random(Math.floor((spec.w+.015)*1000)))
+  const wings=makeWings(knot,mat,m.gold,w,h,width,bowLoops(spec))
   const tails=makeTails(knot,mat,w,h,d,width)
   const middle=mesh(knot,new RoundedBoxGeometry(width*.971,.132,width*.92,4,.058),mat)
   middle.name='结心'

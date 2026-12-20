@@ -1,10 +1,11 @@
 import * as T from 'three'
 import { clamp, mix, smooth, TAU, v } from '../shared.js'
 import { trainHead } from '../treasures/train.js'
+import { bowLoops, wrapBounce } from '../wrapping.js'
 import { terrain } from '../clearing.js'
 import { homeBeat } from '../beats.js'
 import { gifts } from '../layout.js'
-import { along, arc, goldBeat, hold, pose } from './blocking.js'
+import { along, arc, goldBeat, hold, parcelBeat, pose } from './blocking.js'
 import { basketSteps, braceFeet, forkSteps, leapFeet, stirrupSteps } from './footing.js'
 import { rigging } from './hoist.js'
 import { perchRobin, robinFeet } from './perch.js'
@@ -211,6 +212,7 @@ export function animateRabbit(a,f,b) {
   }
 }
 
+const parcelFold=bowLoops(gifts[1])[3]
 export function animateSquirrel(a,f,b) {
   const t=f.story??80,e=f.action?.id==='squirrel'?f.action.t:-1
   const {clock,idle,look}=f
@@ -221,7 +223,7 @@ export function animateSquirrel(a,f,b) {
   const climb=hold(29.017,29.292,30.979,31.192,t)+hold(34.219,34.443,35.081,35.51,t)
     +hold(37.12,37.277,38.886,39.218,t)+hold(39.39,39.62,40.43,40.844,t)
     +hold(45.609,45.873,47.254,47.612,t)+hold(47.844,48.199,50.819,51.064,t)
-    +hold(54.907,55.066,58.138,58.434,t)+hold(66.013,66.342,67.862,68.119,t)
+    +hold(54.907,55.066,58.138,58.434,t)
   const run=hold(.257,.479,.806,1.082,e)+hold(2.748,3.059,3.612,3.94,e)
   const reel=hold(29.09,29.233,31.181,31.45,t)
   const flick=hold(31.389,31.609,32.126,32.525,t)
@@ -233,7 +235,7 @@ export function animateSquirrel(a,f,b) {
   const riding=t>=41.284&&t<=47.763
   const lift=hold(45.482,45.929,47.436,47.768,t)
   const star=hold(48.298,48.645,52.112,52.324,t)
-  const assist=hold(67.832,68.16,70.24,70.83,t)
+  const assist=hold(67.832,68.16,70.099,70.38,t)
   const duck=hold(68.548,68.86,69.382,69.677,t)
   const tumble=arc(69.493,69.927,t)
   const recover=hold(69.696,69.963,70.362,70.684,t)
@@ -248,10 +250,10 @@ export function animateSquirrel(a,f,b) {
   const bearing=Math.max(ice,red,globe,star)
   a.head.position.z-=.024*ice+.067*globe+.064*grab+.021*peek
   a.head.position.y+=.024*peek
-  a.body.rotation.set(.061+.38*stride*(1-.966*bearing)+.504*tumble+.011*ice-.047*globe-.253*star+.12*tug+.156*grab-.117*peek-.119*recover,
+  a.body.rotation.set(.061+.38*stride*(1-.966*bearing)+.318*tumble+.011*ice-.047*globe-.253*star+.12*tug+.156*grab-.117*peek-.119*recover,
     .062*Math.sin(gait)*stride+.071*bow-.127*idle,
     .049*Math.sin(gait+.23)*climb-.231*flick*Math.sin(t*24.51)-.113*assist,'YXZ')
-  a.body.position.y+=.008*Math.abs(Math.sin(gait))*stride+.023*cozy-.066*tumble-.017*flick+.048*photo+.048*recover
+  a.body.position.y+=.008*Math.abs(Math.sin(gait))*stride+.023*cozy-.009*tumble-.017*flick+.048*photo+.048*recover
   const climbing=hold(29.001,29.013,30.993,31.123,t)+hold(33.792,33.958,35.033,35.193,t)
   if(climbing){
     const pull=route?.grip?arc(.044,.861,route.step):0
@@ -315,17 +317,27 @@ export function animateSquirrel(a,f,b) {
     a.arms[0].upper.position.y+=(small?.014:.044)*touch
     a.arms[0].upper.position.z+=(small?.019:.04)*touch
   }
+  const edge=b.parcel?.grip??0
+  if(edge){
+    const pull=1-smooth(parcelBeat.catch,parcelBeat.stand,t)
+    a.body.position.y-=.004*edge
+    a.body.rotation.x+=.447*pull*edge
+    a.head.rotation.x-=.238*pull*edge
+    a.tail[0].rotation.z+=.213*edge
+  }
   // 盒子穿过最底层松枝时，先贴住外侧的软结，尾巴顺着盖沿放平。
   if(duck) {
-    a.body.position.y-=.078*duck
-    a.body.rotation.x+=.592*duck
+    a.body.position.y-=.007*duck
+    a.body.rotation.x+=.251*duck
     a.body.rotation.z-=.211*duck
-    a.head.rotation.x-=.997*duck
+    a.head.rotation.x-=.559*duck
+    a.head.position.z-=.115*duck
     a.head.rotation.y+=1.201*duck
     a.head.rotation.z+=.218*duck
   }
   for(const [i,ear] of a.ears.entries()) {
     ear.rotation.set(.074*Math.sin(clock*1.943+i)-.15*climb,-.422+.747*i,(i?-.164:.137)-flick*.172)
+    ear.rotation.x-=.921*hold(68.565,68.845,69.181,69.507,t-i*.039)
   }
   const tailLift=b.cheer??0
   a.body.rotation.x-=.099*tailLift
@@ -349,12 +361,18 @@ export function animateSquirrel(a,f,b) {
   a.tail[0].rotation.y+=.47*tuck
   a.tail[0].rotation.z+=.611*board
   const clear=hold(29.698,30.49,33.778,34.482,t)
-  if(clear||hide||duck) {
+  const sideSweep=hold(68.451,68.663,71.629,72.073,t)
+  const toss=hold(66.167,66.492,66.874,67.273,t)
+  if(clear||hide||sideSweep||toss) {
     const local=v(.324,.54,-.134).normalize()
-    const aim=hide?v(.013,.57,.091):duck?v(.526,.184,.148):v(.441,.487,-.272)
+    const aim=hide?v(.013,.57,.091):toss?v(.526,.153,.352):v(.441,.487,-.272)
+    if(sideSweep){
+      aim.copy(v(.571,.133,.165)).lerp(v(.111,.106,.642),smooth(70.323,70.776,t))
+      aim.lerp(v(.464,.079,.413),smooth(70.939,71.258,t))
+    }
     aim.applyQuaternion(a.body.getWorldQuaternion(new T.Quaternion()).invert())
     const offset=new T.Quaternion().setFromUnitVectors(local,aim.normalize())
-    a.tail[0].quaternion.slerp(offset,Math.max(clear,hide,duck))
+    a.tail[0].quaternion.slerp(offset,Math.max(clear,hide,sideSweep,toss))
   }
   if(b.squirrelHop)leapFeet(a,b,b.squirrelHop)
   else if(route)forkSteps(a,b)
@@ -406,11 +424,37 @@ export function animateSquirrel(a,f,b) {
         contact=b.starGrip
       }
     }
-    if(assist){
-      target=along(b.boxes[1],gifts[1].yaw,.032+.069*side+.067*duck,1.122,.074+.033*duck)
+    let palm
+    if(assist&&i===0){
+      const u=35/62,s=5/18,shake=wrapBounce(1,t)
+      const across=parcelFold(u,s+.01,shake).sub(parcelFold(u,s-.01,shake)).normalize()
+      const normal=parcelFold(u+.01,s,shake).sub(parcelFold(u-.01,s,shake)).cross(across).normalize()
+      if(normal.x<0)normal.negate()
+      const point=parcelFold(u,s,shake).addScaledVector(normal,.0495)
+      target=along(b.boxes[1],gifts[1].yaw,point.x,point.y,point.z)
+      normal.applyAxisAngle(v(0,1,0),gifts[1].yaw)
+      across.applyAxisAngle(v(0,1,0),gifts[1].yaw)
+      palm=new T.Quaternion().setFromRotationMatrix(new T.Matrix4().makeBasis(across,normal,v().crossVectors(across,normal)))
+      a.arms[i].upper.position.z+=.027*assist
+      a.arms[i].upper.position.y-=.031*assist
       contact=assist
     }
-    let hint=null
+    if(assist&&i===1){
+      rest.z-=.061*assist
+      rest.y+=.038*assist+.067*recover
+    }
+    if(edge){
+      const raised=arc(parcelBeat.clear,parcelBeat.clear+.157,t)
+      target=b.parcel.on(.525,.049+.056*raised,.306+(.163+.011*raised)*side)
+      rest.x+=side*.137*raised
+      rest.y+=.083*raised
+      rest.z+=.045*raised
+      a.arms[i].upper.position.x+=.049*side*edge
+      a.arms[i].upper.position.z-=.026*smooth(parcelBeat.catch,parcelBeat.stand,t)*edge
+      a.arms[i].upper.position.y-=(.039+.036*arc(parcelBeat.catch,parcelBeat.stand+.032,t))*edge
+      contact=edge
+    }
+    let hint=edge?v(side*(.557+1.116*edge),-1+1.58*edge,-.35-.29*edge):null
     const high=i===0?b.listen?.elbow:0
     if(high)hint=v(-.557-1.016*high,-1+2.15*high,-.35+1.5*high)
     if(touch&&i===0){
@@ -422,6 +466,11 @@ export function animateSquirrel(a,f,b) {
       contact=touch
     }
     paws(a,i,target,rest,contact,0,route||riding||b.squirrelHop?1:1.175,hint)
+    if(edge||palm){
+      const wrist=a.arms[i].end
+      const q=palm??new T.Quaternion().setFromAxisAngle(v(0,1,0),b.squirrelYaw)
+      wrist.quaternion.slerp(wrist.parent.getWorldQuaternion(new T.Quaternion()).invert().multiply(q),contact)
+    }
     if(route?.grip){
       const wrist=a.arms[i].end
       const down=new T.Quaternion().setFromEuler(new T.Euler(Math.PI/2,forks[route.limb].yaw,0,'YXZ'))
