@@ -30,7 +30,7 @@ export function controls(canvas,rig,tree,plan,ornaments,cast,gifts,contents,hous
   const length=playSeconds('story',storyDuration),total=clock(length)
   const spoken=Math.floor(length/60)+'分'+Math.round(length%60)+'秒'
   play.querySelector('small').textContent=total
-  player.querySelector('small').textContent='／ '+total
+  player.querySelector('small').textContent='/ '+total
   seek.max=String(length)
   const back=byId('back'),objects=byId('objects'),choices=byId('choices')
   let idle=0,nextOrbit=5,selected=null,hover=null,blink=null,feedback=null
@@ -39,14 +39,15 @@ export function controls(canvas,rig,tree,plan,ornaments,cast,gifts,contents,hous
   let dragged=false,velocityX=0,velocityY=0,lastMove=0,multi=false,pressed=null
   let wall=0,homeLight=0,windup=false
   const tracks=new Map()
-  play.classList.add('intro')
-  play.addEventListener('animationend',e=>{if(e.animationName==='sweep')play.classList.remove('intro')})
+  const followPointer=matchMedia('(hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)')
   function interact(quiet=false) {
     idle=0
     nextOrbit=s.time+8
     if(!quiet)hint.classList.remove('show')
   }
   function focusCanvas(){
+    // 在同一输入事件内切换可聚焦的按钮，避免 Tab 落到下一帧即将隐藏的播放栏上。
+    syncPanels()
     canvas.focus({preventScroll:true})
   }
   const resumed=new WeakSet()
@@ -338,7 +339,13 @@ export function controls(canvas,rig,tree,plan,ornaments,cast,gifts,contents,hous
     pressed=multi?null:picker.pick(x,y,event.pointerType==='touch')
     windup=!multi&&s.gift&&(pressed==='wind'||pressed==='moon')&&story.ready()
   })
-  document.addEventListener('pointermove',()=>{idle=0},{passive:true})
+  document.addEventListener('pointermove',event=>{
+    idle=0
+    // 子图标不接收指针，偏移量以按钮自身为准，移动鼠标时不额外测量布局。
+    if(event.pointerType==='touch'||event.target.tagName!=='BUTTON'||!followPointer.matches)return
+    event.target.style.setProperty('--spot-x',event.offsetX+'px')
+    event.target.style.setProperty('--spot-y',event.offsetY+'px')
+  },{passive:true})
   canvas.addEventListener('pointermove',event=>{
     const {clientX:x,clientY:y}=event
     const point=tracks.get(event.pointerId)
@@ -515,8 +522,7 @@ export function controls(canvas,rig,tree,plan,ornaments,cast,gifts,contents,hous
   })
   for(const type of ['pointerdown','pointerup','click','keydown'])window.addEventListener(type,activateSound)
   if(!window.PointerEvent)window.addEventListener('touchend',activateSound,{passive:true})
-  function syncUI(review) {
-    soundUI()
+  function syncPanels() {
     const playing=s.mode==='story'
     if(current!==s.mode||watched!==s.watched) {
       current=s.mode
@@ -532,7 +538,12 @@ export function controls(canvas,rig,tree,plan,ornaments,cast,gifts,contents,hous
       back.setAttribute('aria-label',label)
       if(s.mode!=='free')hint.classList.remove('show')
     }
-    if(playing){
+    buildList()
+  }
+  function syncUI(review) {
+    soundUI()
+    syncPanels()
+    if(s.mode==='story'){
       if(lastPaused!==s.paused){
         lastPaused=s.paused
         icon(pause,s.paused)
@@ -552,7 +563,6 @@ export function controls(canvas,rig,tree,plan,ornaments,cast,gifts,contents,hous
     player.classList.toggle('idle',fade)
     play.classList.toggle('idle',idle>4)
     icons.classList.toggle('idle',idle>4&&fade)
-    buildList()
     words.update(s,{selected,homeAge:s.t,review})
   }
 
