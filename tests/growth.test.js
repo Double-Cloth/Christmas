@@ -1,9 +1,10 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
-import { Group, Matrix4 } from 'three'
+import { Group, Line3, Matrix4 } from 'three'
 import { shadowRig } from '../src/shadows.js'
 import { branchFlex, flexPoint, growFir, layerDelay, trunkHeight, trunkPoint, trunkTime, youngShoots } from '../src/branches.js'
+import { makeLights } from '../src/illumination.js'
 import { makeFir } from '../src/fir.js'
 import { makeCone } from '../src/pinecone.js'
 import { fallenNeedles, makeClearing, seedBed, seedRoot, snowAt, snowRise, terrain } from '../src/clearing.js'
@@ -234,17 +235,94 @@ test('换种和倒拖后枝、雪和演员支点共用同一组负重值，支�
   }
 })
 
-test('成熟轮廓、挂点和三百盏灯与原版逐点一致',()=>{
+test('脚蹬让行仅转开 33 枚针梢和一盏灯，支点逆转后原版针尖、挂点、灯座和铜线逐点一致',()=>{
   assert.deepEqual([wood.length,twigs.length,snow.length],[5647,18611,9800])
-  const {lights,cord}=stringLights(plan,twigs)
+
   // f8aba61 默认骨架，按生成顺序保留到 10⁻⁷ 场景单位，覆盖所有针尖和 3601 个线缆采样。
   const round=point=>Array.from(point,n=>+n.toFixed(7))
   const hash=data=>createHash('sha256').update(JSON.stringify(data)).digest('hex')
-  assert.equal(hash(twigs.map(p=>round(p.b))),'805ea7046188e69f3af155ebb6b9c0f0c1b6c4326c74589df0b6f440c8cfdf3e')
+  // 脚蹬靠站时，第 80 盏若仍留在原梢，会穿过松鼠胸腹。只允许这 33 枚针梢在各自支点上转向。
+  // 逐项逆转后再与 f8aba61 的完整坐标和时序核对，另锁定调整后的全部几何，防止旁枝或灯线漂移。
+  const original=twigs.map(({b,free})=>({b:b.clone(),free}))
+  const up=v(0,1,0),moved=new Set()
+  function undo(i,pivot,angle) {
+    const tip=original[i].b
+    const length=tip.distanceTo(pivot)
+    tip.sub(pivot).applyAxisAngle(up,-angle).add(pivot)
+    assert.ok(Math.abs(tip.distanceTo(pivot)-length)<1e-12)
+    moved.add(i)
+  }
+  for(const [i,angle] of [
+    [5383,-.39],[5390,.39],[5398,-.72],[5400,-.72],[5402,-.39],[5414,.72],[5416,.72],
+    [5426,1.42],[5428,1.42],[8993,.72],[9002,-.39],[9004,.72],[18064,.72],[18066,.72],
+    [18141,.954],[18144,1.1],[18146,-.72],
+  ])undo(i,twigs[i].a,angle)
+  for(const [first,last,angle] of [[5380,5386,-.67],[5396,5404,-.67],[5412,5417,.669]]){
+    for(let i=first;i<=last;i++)undo(i,twigs[first].a,angle)
+  }
+  assert.equal(moved.size,33)
+  for(const i of moved) {
+    const p=twigs[i].b
+    assert.equal(p.y,original[i].b.y)
+    assert.ok(p.distanceTo(original[i].b)>.04)
+  }
+  assert.equal(hash(twigs.map(p=>round(p.b))),'354c1ca74471f52336083a8509c9118e39d201ceb67750e8e0fa9d564c5100ae')
+  const current=stringLights(plan,twigs)
+  assert.equal(hash(current.lights.map(l=>round([...l.pos,l.t]))),'d0401b04b39682a3135860ad01131bc1be140e9e2e305382fcf2ba0af4353c71')
+  assert.equal(hash(current.cord.getPoints(3600).map(round)),'820604c5d2441956488d50b3950dda7f27bea423c19cdeb51e7ffa4d3af8b0b8')
+  const {lights,cord}=stringLights(plan,original)
+  assert.deepEqual(current.lights.flatMap(({pos},i)=>pos.distanceTo(lights[i].pos)>1e-10?[i]:[]),[80])
+  const {base,axis}=current.lights[80]
+  const socket=base.clone().addScaledVector(axis,.003)
+  assert.ok(socket.distanceTo(wood[1349].b)<.009)
+  assert.ok(socket.distanceTo(current.cord.getPoint(80/299))<.0031)
+  assert.equal(hash(original.map(p=>round(p.b))),'805ea7046188e69f3af155ebb6b9c0f0c1b6c4326c74589df0b6f440c8cfdf3e')
   assert.equal(hash(plan.ornaments.map(o=>[o.type,...round(o.point),...round(o.anchor)])),
     'ddffea96371dc07cc00424e0f7aa77c0b61825864723552ec91c45b4b1bdd0cd')
   assert.equal(hash(lights.map(l=>round([...l.pos,l.t]))),'5cbcbd5e553fe8019fda13242e21c25e9708ba4e66422f64a9e887a5bfad2b3d')
   assert.equal(hash(cord.getPoints(3600).map(round)),'7748fa878f2ffa9a777ccdd0f53cb8962cf6b535c3865b8cd27828b10e9084f1')
+})
+
+test('三百处灯芯、玻璃罩和光晕共心，座轴扣在线上，管面从罩外穿过',()=>{
+  const scene=new Group(),route=stringLights(plan,twigs)
+  const {g,bulbs,socket,halos}=makeLights(scene,{...plan,...route})
+  const fields=g.children.filter(o=>o.geometry?.attributes.bulb)
+  assert.equal(fields.length,4)
+  assert.deepEqual([bulbs,socket,halos].map(o=>o.geometry.instanceCount),[300,300,301])
+  const points=route.cord.getPoints(299*7)
+  const lines=points.slice(1).map((p,i)=>new Line3(points[i],p))
+  const q=v(),c=v(),p=v(),line=new Line3()
+  for(const [i,lamp] of route.lights.entries()){
+    const {center,base,axis,extension,t,phase}=lamp
+    const size=.89+.28*(phase*3%1),r=.029*1.28*size
+    assert.ok(Math.abs(axis.length()-1)<1e-12)
+    assert.ok(extension>=0&&extension<=.017)
+    assert.ok(route.nearest(center)===lamp)
+    assert.ok(center.distanceTo(base.clone().addScaledVector(axis,r+.007+extension))<1e-10)
+    assert.ok(base.distanceTo(points[i*7])<1e-10)
+    assert.ok(base.distanceTo(route.ascent.getPoint(t))<1e-6)
+    for(const o of fields){
+      const {bulb,stem}=o.geometry.attributes
+      assert.ok(c.fromBufferAttribute(bulb,i).distanceTo(center)<1e-6)
+      assert.ok(q.fromBufferAttribute(stem,i).distanceTo(axis)<1e-6)
+      assert.ok(Math.abs(stem.getW(i)-extension)<1e-7&&Math.abs(bulb.getW(i)-t)<1e-7)
+      p.copy(c).addScaledVector(q,-r-.007-extension)
+      assert.ok(base.distanceTo(p)<1e-6)
+    }
+    for(const edge of lines){
+      assert.ok(edge.closestPointToPoint(center,true,q).distanceToSquared(center)>(r+.00335)**2)
+    }
+    for(const {a,b,r:width,tip} of wood){
+      line.set(a,b)
+      const k=line.closestPointToPointParameter(center,true)
+      assert.ok(line.at(k,q).distanceToSquared(center)>(r+width*(1-k)+tip*k)**2)
+    }
+    for(const other of route.lights)if(lamp!==other) {
+      assert.ok(center.distanceTo(other.center)>r+other.radius)
+      assert.ok(center.distanceTo(other.base)>r+.0295)
+    }
+    for(const o of plan.ornaments)assert.ok(center.distanceTo(o.point)>r+o.size)
+  }
 })
 
 test('退镜抬头期间已经长出来的针叶和雪不换网格，靠近背面仍可使用最高细节',()=>{

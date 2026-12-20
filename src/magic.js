@@ -268,7 +268,7 @@ export function makeMagic(scene,plan) {
     if(t>=12.47)for(let i=0;i<45;i++){
       const age=t-12.47-(i%17)*.063
       if(age<0||age>.41)continue
-      const p=i%4?plan.lights[(i*157)%300].pos:path.tips[i%5]
+      const p=i%4?plan.lights[(i*157)%300].center:path.tips[i%5]
       tmp.copy(p).addScaledVector(up,.51*(1-clamp(age/.277)))
       emit(tmp,.117+.114*smooth(.23,.278,age),.827*smooth(.04,.28,age)*(1-smooth(.28,.41,age)))
     }

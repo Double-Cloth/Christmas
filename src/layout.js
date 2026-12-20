@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { clamp, polar, random, TAU, v } from './shared.js'
+import { clamp, polar, random, TAU, up, v } from './shared.js'
 
 // 雪面起伏、接触阴影与礼盒造型共享同一组位置与尺寸。
 export const gifts = [
@@ -100,10 +100,67 @@ export function planTree() {
   return {ornaments,inside}
 }
 
+// 灯座夹住铜线，灯罩和内芯同轴。先试竖直，遇到回折的线再向四周逐级倾斜。
+// 铜线用和管面相同的七段折线，椭球用外接球留量。只在建模时求一次，不随帧重新挑选。
+function lampFittings(lights,cord,sticks=[]) {
+  const samples=cord.getPoints((lights.length-1)*7)
+  const edges=samples.slice(1).map((p,i)=>new T.Line3(samples[i],p))
+  const poses=[],q=v(),line=new T.Line3()
+  const levels=new Map()
+  function put(a,b,part,key) {
+    for(let j=Math.floor((Math.min(a.y,b.y)-.18)*4);j<=Math.floor((Math.max(a.y,b.y)+.18)*4);j++){
+      if(!levels.has(j))levels.set(j,{wire:[],wood:[]})
+      levels.get(j)[key].push(part)
+    }
+  }
+  for(const l of edges)put(l.start,l.end,l,'wire')
+  for(const p of sticks)put(p.a,p.b,p,'wood')
+  for(const lamp of lights) {
+    const {pos,phase}=lamp
+    const base=pos.clone().add(v(0,-.038,0))
+    const size=.89+.28*(3*phase%1)
+    const radius=.029*1.28*size
+    const band=levels.get(Math.floor(base.y*4))
+    const close=(a,b,r)=>line.set(a,b).closestPointToPoint(base,true,q).distanceToSquared(base)<r*r
+    const wire=band.wire.filter(e=>close(e.start,e.end,.14))
+    const wood=band.wood.filter(({a,b,r})=>close(a,b,.14+r))
+    const near=poses.filter(l=>l.center.distanceToSquared(base)<.23**2)
+    const other=lights.filter(l=>l.pos!==pos&&l.pos.distanceToSquared(pos)<.207**2)
+    const axis=v(),center=v(),origin=Math.atan2(pos.x,pos.z)
+    let extension
+    fit: for(const extra of [0,.008,.017,.026])for(let i=0;i<=256;i++){
+      const y=1-i/128,side=Math.sqrt(Math.max(0,1-y*y)),a=origin+i*2.39996
+      axis.set(side*Math.sin(a),y,side*Math.cos(a))
+      center.copy(base).addScaledVector(axis,radius+.007+extra)
+      if(wire.some(e=>e.closestPointToPoint(center,true,q).distanceToSquared(center)<(radius+.0047)**2))continue
+      if(wood.some(({a,b,r,tip})=>{
+        line.set(a,b)
+        const k=line.closestPointToPointParameter(center,true)
+        return line.at(k,q).distanceToSquared(center)<(radius+.002+r*(1-k)+tip*k)**2
+      }))continue
+      if(near.some(l=>l.center.distanceToSquared(center)<(radius+l.radius+.003)**2))continue
+      if(other.some(l=>q.copy(l.pos).addScaledVector(up,-.038).distanceToSquared(center)<(radius+.031)**2))continue
+      extension=extra
+      break fit
+    }
+    if(extension==null)throw new Error('灯罩与铜线没有足够的间隙，第 '+(poses.length+1)+' 盏')
+    Object.assign(lamp,{center,axis,base,size,radius,extension})
+    poses.push(lamp)
+  }
+}
+
 // 穿灯时选取每个扇区真正长出来的枝梢，灯泡在交替的枝杈间穿行。
 export function stringLights(plan,twigs) {
   const rand=random(905)
   const lights=[],steps=[]
+  // 只遍历目标高度附近的针梢。每个高度区间保留原生成顺序，距离相等时仍选原先那一根。
+  const rows=new Map()
+  for(const twig of twigs){
+    for(let i=Math.floor(twig.b.y-.66);i<=Math.floor(twig.b.y+.66);i++){
+      if(!rows.has(i))rows.set(i,[])
+      rows.get(i).push(twig)
+    }
+  }
   const count=300
   for(let i=0;i<count;i++){
     const f=i/(count-1)
@@ -119,7 +176,7 @@ export function stringLights(plan,twigs) {
       aim.z*=i%5===2?.88:.56
     }
     let point=aim, error=Infinity
-    for (const twig of twigs) {
+    for (const twig of rows.get(Math.floor(y))??[]) {
       const p=twig.b
       if(Math.abs(p.y-y)>.66)continue
       const d=aim.distanceToSquared(p)
@@ -144,6 +201,17 @@ export function stringLights(plan,twigs) {
       }
     }
     if(pos.x<-.98 && pos.x>-2.01 && pos.y>2.54 && pos.y<3.51) pos.z=Math.min(pos.z,1.94)
+    // 脚蹬经过的横杈转开了，绕行后的铜线够不到原梢时，把这一盏的灯座扣在最近的木梢上。
+    if(i===80&&pos.distanceToSquared(point)>.12**2){
+      let seat,nearest=Infinity
+      for(const {b,free} of twigs){
+        if(free)continue
+        const distance=pos.distanceToSquared(b)
+        if(distance<nearest){nearest=distance;seat=b}
+      }
+      if(seat)pos.copy(seat).y+=.043
+    }
+
     // 树尖的空间很小，让相邻玻璃灯罩之间也有间隙，铜丝从底座接出。
     for(let pass=0;pass<3;pass++)for(const other of lights) {
       const gap=pos.distanceTo(other.pos)
@@ -168,11 +236,12 @@ export function stringLights(plan,twigs) {
   const total=ascent.getLength()
   for(let i=0;i<count;i++)lights[i].t=(foot.getLength()+lengths[i*12])/total
 
+  lampFittings(lights,cord,plan.wood)
   // 按半米网格找周围灯泡，烘焙到针簇、积雪和树枝属性中。
   const bins = new Map()
   const cell=p=>Math.floor(p.x*2)+Math.floor(p.y*2)*40+Math.floor(p.z*2)*1600
   for (const l of lights) {
-    const q=cell(l.pos)
+    const q=cell(l.center)
     for(let i=-1;i<=1;i++) for(let j=-1;j<=1;j++) for(let k=-1;k<=1;k++) {
       const id=q+i+j*40+k*1600
       if(!bins.has(id)) bins.set(id,[])
@@ -182,7 +251,7 @@ export function stringLights(plan,twigs) {
   function nearest(p) {
     let distance=.58*.58, best
     for (const l of bins.get(cell(p))??[]) {
-      const d=p.distanceToSquared(l.pos)
+      const d=p.distanceToSquared(l.center)
       if(d<distance){distance=d; best=l}
     }
     return best
