@@ -301,7 +301,7 @@ const balance=[
   [39.604,.64,.516,.859],[40.042,1.111,.733,1.911],[40.463,.22,.315,2.283],
   [40.892,.372,.452,1.507],[41.457,1.057,.306,1.393],[42.42,1.33,.23,1.408],
   [43.843,1.416,.165,1.181],[44.493,1.332,.727,1.298],[44.783,1.378,.627,1.328],[44.989,1.434,.321,1.534],
-  [45.476,1.326,.265,1.305],[46.16,1.351,.29,1.531],[46.489,1.222,.157,1.769],[46.88,1.257,.636,1.539],
+  [45.476,1.326,.265,1.305],[46.16,1.351,.29,1.531],[46.489,1.222,.157,1.769],[46.565,1.251,.628,1.53],[46.88,1.257,.636,1.539],
   [47.213,1.242,.635,1.539],[47.451,.701,.316,1.826],[47.598,.86,.144,1.578],
   // 跃离脚蹬时尾根先下压，尾尖追随身体掠过横杈。到顶前再向外扫开，给套筒让路。
   [47.801,.949,.039,2.246],[47.888,.71,-.397,2.559],[47.999,.029,-.707,2.568],
@@ -379,7 +379,7 @@ export function animateSquirrel(a,f,b) {
   a.cone.scale.setScalar(Math.max(.0001,cozy))
   a.cone.rotation.y=clock*.92
   const bearing=Math.max(ice,red,globe,star)
-  a.head.position.z-=.024*ice+.067*hold(41.042,41.235,rigging.release,47.928,t)+.064*grab+.021*peek
+  a.head.position.z-=.024*ice+.067*hold(41.042,41.235,47.854,48.003,t)+.064*grab+.021*peek
   a.head.position.y+=.024*peek
   a.body.rotation.set(.061+.38*stride*(1-.966*bearing)+.318*tumble+.011*ice-.047*globe-.253*star+.12*tug+.156*grab-.117*peek-.119*recover,
     .062*Math.sin(gait)*stride+.071*bow-.127*idle,
@@ -431,7 +431,9 @@ export function animateSquirrel(a,f,b) {
     }
   }
   a.body.rotation.y+=.197*bow
+  // 大步先抬髋越过杈尖，换重时屈膝，后掌贴着踏板直到前掌落定。
   a.body.position.y+=.077*hold(47.258,47.336,47.385,47.506,t)
+  a.base.position.y+=.022*hold(47.254,47.311,47.346,47.397,t)-.006*hold(47.347,47.391,47.401,47.454,t)
   if(globe){
     const bearing=Math.atan2(b.globe.x-b.squirrel.x,b.globe.z-b.squirrel.z)-b.squirrelYaw
     a.body.rotation.y+=globe*Math.atan2(Math.sin(bearing),Math.cos(bearing))
@@ -541,7 +543,9 @@ export function animateSquirrel(a,f,b) {
       const yaw=Math.atan2(b.globe.x-b.squirrel.x,b.globe.z-b.squirrel.z)
       const height=clamp(.309+b.squirrel.y-b.globe.y,-.171,-.047)
       const reach=Math.sqrt(.375**2-.093**2-height**2)
-      target=along(b.globe,yaw,.093*side,height,-reach)
+      // 吊钩接力以后先把掌心收向胸前，避开刚卸重的球摆。
+      const letGo=.013*smooth(rigging.release,47.728,t)
+      target=along(b.globe,yaw,.093*side,height,-reach-letGo)
       a.arms[i].upper.position.z+=.029*globe
       contact=globe
     }

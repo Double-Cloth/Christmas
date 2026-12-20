@@ -245,6 +245,8 @@ function roosts(root,plan) {
     const start=Math.max(17.875+.102*origin.x,trunkTime(origin.y)+1.195)
     const bind=t=>[twig,tip,smooth(0,1,t)]
     sprigs.push({twig,tip,binding,start,id,bird,origin})
+    // 接站杈从脚蹬上沿掠过，短梢往木芯一侧长，留下完整的两条承重段。
+    const dock=id==='landing'
     const folded=id?.startsWith('star')||id==='step2'||id==='ice'||id?.startsWith('down')
     // 让两支从右侧抽出的栖枝接到横木同侧，给前后趾留出扣枝的凹口。
     const end=bird&&bird!=='nest'?along(z,boughs[bird].yaw,.221,0,0):id||bird?z:z.clone().lerp(origin,-.108)
@@ -262,6 +264,7 @@ function roosts(root,plan) {
       const side=i%2?1:-1
       const q=p.clone().addScaledVector(norm,side*random(.027,.108)).addScaledVector(f,random(.042,.134))
       q.y+=random(-.052,.026)
+      if(dock)q.lerp(p,.637)
       if(id==='down1')q.lerp(p,.47*smooth(.7,.93,u))
       if(bird)q.y=Math.min(q.y,end.y-.043)
       s.string(twig,i%3?'#163128':'#29533b',WOOD,[
@@ -283,13 +286,17 @@ function roosts(root,plan) {
         const snow=u<.66&&i%3!==0&&Math.abs(tip.y-stem.y)<.57*tip.distanceTo(stem)
         const droop=id==='star5'||id==='down2'?smooth(.137,.331,u):folded?smooth(.29,.493,u):
           ['climb1','climb2','climb3'].includes(id)?smooth(.66,.843,u):
-          ['step1','return1','down3','landing'].includes(id)?smooth(.397,.557,u):0
+          ['step1','return1','down3'].includes(id)?smooth(.397,.557,u):0
         tip.lerp(stem,.417*droop)
         if(id==='star3'||id==='star5')tip.addScaledVector(f,-.143*droop)
         tip.y-=.064*droop
+        if(dock){
+          tip.lerp(stem,.664)
+          tip.y=Math.max(end.y-.019,tip.y)
+        }
         const fixed=()=>bind(u)
         s.string(twig,'#3b342a',WOOD,[[...stem,.012],[...tip,.002]],{bind:fixed,sides:5,rings:2})
-        spray(twig,fixed,stem,tip,size*(1-.385*droop),roof-.103*droop)
+        spray(twig,fixed,stem,tip,size*(dock?.418:1-.385*droop),roof-.103*droop)
         if(snow){
           // 侧梢的雪从木芯内部起落，随侧梢整体压弯，留出落爪一侧的净空。
           const r=frost(.016,.035)*size
@@ -340,24 +347,30 @@ function roosts(root,plan) {
       const rows=[[...cross(side*perchWidth),.022],point(-.035,.027),point(.001),point(.034),point(.073),
         point(.099),point(.131)]
       // 脚杈过了前掌便向下分梢。上下行通道的梢端略向木芯回弯，给星角和耳尖让路。
-      const split=folded?[[.011,-.019,.151],[.017,-.051,.154],[.026,h-.119,.128]]:
+      const split=dock?[[0,-.002,.145],[side*.006,-.008,.16],[side*.009,h-.002,.182]]:
+        folded?[[.011,-.019,.151],[.017,-.051,.154],[.026,h-.119,.128]]:
         [[0,0,.159],[side*fan*.39,-.003,.203],[side*fan,h,length]]
       for(const [j,offset]of split.entries())rows.push([...along(axle,bearing,...offset),[.02,.009,.0003][j]])
       s.string(tip,side===1?'#452f21':'#382a1e',WOOD,rows,
         {sides:12,rings:27,side:v(Math.cos(bearing),0,-Math.sin(bearing)),tint:grain})
-      const shoots=folded?[[.061,-.07,.008],[.027,-.096,.035],[.071,-.103,.053]]:
+      const shoots=dock?[[side*.031,-.018,.081],[side*.021,-.016,.108],[side*.013,-.021,.151]]:
+        folded?[[.061,-.07,.008],[.027,-.096,.035],[.071,-.103,.053]]:
         [[side*.092,-.017,.094],[side*.111,-.033,.201],[side*fan,h,length]]
       for(const [i,[x,y,z]]of shoots.entries()){
-        const p=along(axle,bearing,side*.017,-.011,folded?-.016+i*.049:z-.116)
+        const p=along(axle,bearing,side*.017,-.011,dock?z-.073:folded?-.016+i*.049:z-.116)
         const q=along(axle,bearing,x,y,z)
         s.string(tip,'#392d23',WOOD,[[...p,.011],[...q,.001]],{sides:5,rings:3})
-        spray(tip,null,p,q,stem(.463,.972),bed.y-(folded?.098:.017))
+        spray(tip,null,p,q,stem(.463,.972)*(dock?.45:1),bed.y-(folded?.098:dock?.044:.017))
       }
     }
   }
   for(const [id,{at,yaw,sag}] of Object.entries(forks)) {
     if(!sag)continue
-    // 保留既有枝序的起始种子。下行通道的侧木长度改变时，不扰动接站及树梢的针簇。
+    // 仅在组间恢复原枝序的随机起点，避免下行、接站的改动波及归巢和树梢。
+    if(id==='home'){
+      random=sequence(306055504)
+      frost=sequence(4072631527)
+    }
     if(id==='landing'){
       random=sequence(2720668390)
       frost=sequence(3498990166)
@@ -374,7 +387,8 @@ function roosts(root,plan) {
     a.y-=id==='bow'?.392:.124
     // 末级仍从帽檐会顶起的母枝长出，枝头向树内侧收，避开起升通道。
     if(id==='down3')a.set(-1.03,1.694,1.982)
-    branch(a.toArray(),q.toArray(),random(.025,.067),random()>.52,id)
+    if(id==='landing')a.set(-.568,2.646,1.873)
+    branch(a.toArray(),q.toArray(),random(.025,.067)*(id==='landing'?.312:1),random()>.52,id)
   }
   for(const [bird,{at,yaw}] of Object.entries(boughs)) {
     const q=along(at,yaw,-.098,talon.sag-talon.radius,talon.offset)

@@ -196,9 +196,9 @@ export function stirrupSteps(a,b,t) {
     const half=(land-step)*.5,start=step+half*i
     if(t<=start)return plant(leg,side,stirrup)
     if(t>=start+half)return plant(leg,side,branch)
-    const swing=smooth(start+.016,start+half,t)
+    const swing=smooth(start+(i?.016:.035),start+half,t)
     stirrup.point.lerp(branch.point,swing)
-    stirrup.point.y+=.141*arc(start,start+half,t)
+    stirrup.point.y+=(i?.141:.182)*arc(start,start+half,t)
     stirrup.weight=0
     stirrup.kind='step'
     return plant(leg,side,stirrup)

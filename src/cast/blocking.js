@@ -302,7 +302,7 @@ export function blocking(plan,t=80,aspect=16/9) {
     work.globe.copy(rig.ball)
     if(t>=41.284&&t<47.763) {
       squirrel.copy(rig.rider)
-      squirrelYaw=rig.yaw
+      squirrelYaw=rig.riderYaw
     }
   }
   let perch
