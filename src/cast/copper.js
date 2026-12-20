@@ -172,7 +172,8 @@ export function strandFor(plan){
   function exit(id,step,x,y,z){
     wire[id*seats+step].copy(wire[id*seats]).add(v(x,y,z))
   }
-  exit(97,1,.01655,.00697,-.02277)
+  // 97 号从套筒下缘出线，再从第二节转向下一盏，避免铜线在收紧时斜切木梢。
+  exit(97,1,.015884,-.01153,-.00384)
   exit(141,-2,.066,-.052,-.049)
   exit(141,-1,.00138,-.01372,-.02085)
   exit(141,1,-.00254,-.01617,.0189)

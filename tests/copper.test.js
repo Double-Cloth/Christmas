@@ -328,6 +328,63 @@ test('叩盒往返时，毛球、帽檐和帽尖不擦过玻璃罩、垂球或�
   }
 })
 
+test('97 号夹套收紧时，木梢与活动铜线的相交段完全落在七边筒内',()=>{
+  const {tail}=lights.lead,lamp=plan.lights[97]
+  const x=v().crossVectors(lamp.axis,v(0,0,1)).normalize(),z=v().crossVectors(x,lamp.axis)
+  const sector=Math.PI*2/7
+  const low=.003-.0185*lamp.size,high=.003+.0185*lamp.size+lamp.extension
+  const p=v(),q=v(),axis=v(),line=new Line3()
+  const wood=tree.wood.filter(o=>line.set(o.a,o.b).closestPointToPoint(lamp.base,true,q).distanceTo(lamp.base)<.18)
+  let contact=0
+  // 旧版从套外穿到背面只用不到一毫秒，取 0.05 毫秒步长。从已铺线末端一直查到活动线的第四节。
+  for(let i=0;i<=140;i++){
+    const t=36.754+i/20000
+    threadAt(t)
+    for(let j=1;j<=5;j++){
+      const a=tail[j-1],b=tail[j]
+      const n=Math.max(1,Math.ceil(a.distanceTo(b)/.00012))
+      for(let k=0;k<=n;k++){
+        p.lerpVectors(a,b,k/n)
+        for(const o of wood){
+          line.set(o.a,o.b)
+          const f=line.closestPointToPointParameter(p,true)
+          if(line.at(f,q).distanceTo(p)>=o.r*(1-f)+o.tip*f+radius)continue
+          assert.ok(lights.socket.geometry.instanceCount>97,'压线时尚未装上夹套 '+t)
+          contact++
+          const h=axis.subVectors(p,lamp.base).dot(lamp.axis)
+          const phi=(Math.atan2(axis.dot(x),axis.dot(z))+sector*7)%sector-sector*.5
+          const rim=(.013+.003*(h-low)/(high-low))*lamp.size*Math.cos(sector*.5)/Math.cos(phi)
+          assert.ok(h>low&&h<high&&axis.addScaledVector(lamp.axis,-h).length()<rim,'铜线从套口外割入短枝 '+t)
+        }
+      }
+    }
+  }
+  assert.ok(contact>0,'接线时管段必须进入这只套筒')
+})
+
+test('先扣木梢再装灯泡，倒序取帧和全部铺好时都没有多余的夹套',()=>{
+  const {tail}=lights.lead
+  const verify=(t,extra)=>{
+    const {wire}=threadAt(t)
+    const count=wire?1+Math.floor(wire*299):0
+    assert.equal(lights.bulbs.geometry.instanceCount,count)
+    assert.equal(lights.socket.geometry.instanceCount,count+extra)
+    if(t<threadBeat.first||t>=threadBeat.rest)return
+    const end=Math.floor(wire*steps)
+    assert.equal(lights.wire.geometry.drawRange.count,end*30)
+    assert.ok(path.getPointAt(end/steps).distanceTo(tail[0])<1e-8)
+    assert.ok(path.getPointAt(wire).distanceTo(tail[1])<1e-8)
+    if(extra)assert.ok(tail[1].distanceTo(plan.lights[count].base)<.04)
+  }
+  for(const t of [36.757,37.40125,38.6366667,39.5679167,36.757]){
+    verify(t,1)
+    verify(40.125,0)
+    verify(34.65,0)
+  }
+  verify(39.8,0)
+  assert.equal(lights.socket.geometry.instanceCount,300)
+})
+
 test('红球下的活动铜线从同一侧滑过三支承重枝，转弯时不翻到针叶背面',()=>{
   const {tail}=lights.lead
   const {beds,sprigs}=cast.bench.roost

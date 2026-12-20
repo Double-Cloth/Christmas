@@ -122,6 +122,16 @@ export function makeLights(scene,plan) {
 
   const magic=makeMagic(g,plan)
   const lead=copperLead(g,plan,route)
+  // 遇到夹住木梢的灯座时，先将铜夹扣在木头上，等铜线滑到夹口中央才放下灯泡。
+  // 悬在线段上的灯座仍与灯泡同时就位。
+  const branch=new T.Line3(),at=new T.Vector3()
+  const supported=plan.lights.map(({base,size})=>route.guide.gather(base,base,.016).some(o=>{
+    if(o.kind!=='wood')return false
+    branch.set(o.a,o.b)
+    const f=branch.closestPointToPointParameter(base,true)
+    return branch.at(f,at).distanceTo(base)<o.r*(1-f)+o.tip*f+.013*size*Math.cos(Math.PI/7)
+  }))
+  const stride=route.steps/(plan.lights.length-1)
   function update(t,effects=true,reduced=false,blocking=null,quality=1) {
     magic.update(t,effects,reduced,quality)
     const story=uniforms.uStory.value
@@ -130,7 +140,9 @@ export function makeLights(scene,plan) {
     const count=f===0?0:1+Math.floor(f*(plan.lights.length-1))
     const last=Math.floor(f*route.steps)
     wire.geometry.setDrawRange(0,last*5*6)
-    for(const part of [bulbs,socket,glass])part.geometry.instanceCount=count
+    bulbs.geometry.instanceCount=glass.geometry.instanceCount=count
+    const closing=count&&supported[count]&&last===count*stride-1
+    socket.geometry.instanceCount=closing?count+1:count
     halos.visible=effects&&(!memory||story>=51.51)
     lead.update(story,blocking,last)
     if(t>=1.2&&t<3.21) {
