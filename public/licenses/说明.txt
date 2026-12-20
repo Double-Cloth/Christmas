@@ -4,7 +4,24 @@
 Three.js 的 MIT 许可见 three.txt。桌面应用使用 Electron，许可见 electron.txt。
 桌面版的 Chromium 第三方许可随运行时一起解压。
 
-随附字体为下列字体的常规字重中文子集，使用 SIL Open Font License 1.1。
+随附字体为下列字体的中文子集，使用 SIL Open Font License 1.1，完整许可见 OFL.txt。
+三组新字库分别将原稿用字、补充用字提取为 WOFF2，改用独立字族名。
+
+回信与相纸 · SnowInk / SnowInkText
+猫啃硬笔楷书简体 0.20 https://github.com/maoken-fonts/MaokenYingBiKaiShuJ
+Copyright 2025 Luke036（Github: https://github.com/scott0107000） and Contributors：ZERO子（Github: https://github.com/Skr-ZERO）
+
+祝福字幕 · SnowWen / SnowWenText
+霞鹜文楷 Regular 1.530 https://github.com/lxgw/LxgwWenKai
+Copyright 2021-2026 LXGW (https://github.com/lxgw/LxgwWenKai), with Reserved Font Name '霞鹜', '霞鶩', '落霞孤鹜', '落霞孤鶩' and 'LXGW'. [ADDITIONAL PERMISSION] The Reserved Font Names '霞鹜', '霞鶩', '落霞孤鹜', '落霞孤鶩' and 'LXGW' may continue to be used in Modified Versions recompiled from the Original Version, without modifications to the font source code; or in Modified Versions subsetted or converted to other formats (e.g., WOFF/WOFF2) solely for web font delivery, provided such Modified Versions are not made available as installable desktop fonts (e.g., on mainstream platforms like Google Fonts, or third-party non-commercial platforms recognized by the author @lxgw; other web font platforms please contact the author @lxgw for confirmation).
+Copyright 2020 The Klee Project Authors (https://github.com/fontworks-fonts/Klee)
+
+操作提示与控制栏 · SnowRound / SnowRoundText
+寒蝉全圆体 https://github.com/Warren2060/ChillRound
+© 2023 ChillType, with Reserved Font Name 'ChillRoundF' 'ChillRoundM'.
+[Kosugi Maru][Justfont][Maoken][ChillType]
+Copyright(C)2010 MOTOYA CO.,LTD.
+
+备用宋体与黑体
 Noto Serif SC © 2017-2023 Adobe (http://www.adobe.com/).
 Noto Sans SC © 2014-2021 Adobe (http://www.adobe.com/), with Reserved Font Name 'Source'.
-经提取字形并转换为 WOFF2，详见 OFL.txt。
