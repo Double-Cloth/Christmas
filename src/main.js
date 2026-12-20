@@ -29,7 +29,26 @@ const canvas = document.querySelector('#night')
 const hint = document.querySelector('#hint')
 document.documentElement.style.setProperty('--ivory', settings.palette.ivory)
 const review = import.meta.env.DEV && new URLSearchParams(location.search).has('review')
+
+async function prepareFonts() {
+  // 小字集与场景同时准备。正式文案无需读取三套扩展字库。
+  await Promise.allSettled(['SnowInk','SnowWen','SnowRound'].map(name=>document.fonts.load('20px '+name)))
+  // 相纸只绘一次，不能等首次翻面才换字。按实际文案测量，触发浏览器所需的补字。
+  const probe=document.createElement('canvas').getContext('2d')
+  const style=getComputedStyle(document.documentElement)
+  const {letter,photo,desktop,touch,explore,...other}=settings.captions
+  function measure(name,lines) {
+    probe.font='20px '+style.getPropertyValue(name)
+    probe.measureText(lines.flat().join(''))
+  }
+  measure('--hand',[photo,letter])
+  measure('--voice',Object.values(other))
+  measure('--ui',[desktop,touch,explore,...Object.values(settings.hints)])
+  await document.fonts.ready
+}
+
 async function start() {
+  const fonts=prepareFonts()
   const rig = makeCamera()
   const { camera } = rig
   const film = createFilm(canvas, camera)
@@ -293,11 +312,7 @@ async function start() {
     if(!event.persisted)localShadow.dispose()
   })
   hint.textContent=settings.captions[matchMedia('(pointer: coarse)').matches?'touch':'desktop']
-  // 个别用户会禁用自定义字体，保留本地中文回退和完整的三维演出。
-  await Promise.allSettled([
-    document.fonts.load('400 22px SnowSerif',settings.captions.home),
-    document.fonts.load('400 14px SnowSans',hint.textContent),
-  ])
+  await fonts
   started=true
   if(!lost) {
     resize()

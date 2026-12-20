@@ -147,7 +147,8 @@ function handwriting() {
   ctx.lineWidth=2
   ctx.strokeRect(44,46,936,1084)
   ctx.textBaseline='middle'
-  const font=size=>size+'px KaiTi, STKaiti, SnowSerif, "Noto Serif SC", SimSun, "Microsoft YaHei", "SimSun-ExtB", serif'
+  const pen=getComputedStyle(document.documentElement).getPropertyValue('--hand')
+  const font=size=>size+'px '+pen
   const layout=photoLayout(settings.captions.photo,(char,size)=>{
     ctx.font=font(size)
     return ctx.measureText(char)
@@ -157,15 +158,15 @@ function handwriting() {
     ctx.save()
     ctx.translate(512,Math.min(558,668-height*scale*.5))
     ctx.rotate(-.046)
-    ctx.transform(scale,0,-.064*scale,scale,0,0)
+    ctx.scale(scale,scale)
     ctx.fillStyle=ctx.strokeStyle='#502f22'
-    ctx.lineWidth=size*.015
+    ctx.lineWidth=size*.021
     ctx.lineJoin='round'
     ctx.font=font(size)
     for(const [j,row] of rows.entries()){
       const base=(j-(rows.length-1)*.5)*step
       for(const [i,{char,x}] of row.entries()){
-        const y=base+size*.037*Math.sin(i*1.7+j)
+        const y=base+size*.019*Math.sin(i*1.7+j)
         ctx.strokeText(char,x,y)
         ctx.fillText(char,x,y)
       }

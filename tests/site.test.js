@@ -7,10 +7,13 @@ import test from 'node:test'
 import { assemble, checkDeployment, listenLocal, verifySite } from '../scripts/site.mjs'
 
 const commit='c'.repeat(40)
-const style='@font-face{src:url("../fonts/serif.woff2")}@font-face{src:url(../fonts/sans.woff2)}'
+const additional=['ink','ink-text','wen','wen-text','round','round-text'].map(name=>'fonts/'+name+'.woff2')
+const style='@font-face{src:url("../fonts/serif.woff2")}@font-face{src:url(../fonts/sans.woff2)}'+
+  additional.map(file=>'@font-face{src:url(../'+file+')}').join('')
 const inline='const s=document.createElement("style");s.textContent="@font-face{src:url("+'+
   'new URL("../fonts/serif.woff2",document.currentScript.src).href+")}";'+
-  'new URL("../fonts/sans.woff2",document.currentScript.src)'
+  'new URL("../fonts/sans.woff2",document.currentScript.src)'+
+  additional.map(file=>';new URL("../'+file+'",document.currentScript.src)').join('')
 
 async function fixture(t,embedded=false) {
   const root=await mkdtemp(join(tmpdir(),'starfall-site-'))
@@ -21,6 +24,7 @@ async function fixture(t,embedded=false) {
     'star.svg':'<svg></svg>',
     'assets/main.js':embedded?inline:'(()=>{})()',
     'fonts/serif.woff2':'wOF2甲','fonts/sans.woff2':'wOF2乙',
+    ...Object.fromEntries(additional.map(file=>[file,'wOF2'+file])),
     'licenses/OFL.txt':'许可','licenses/说明.txt':'说明',
     'licenses/electron.txt':'许可','licenses/three.txt':'许可',
   }
@@ -63,7 +67,7 @@ test('本机发布检查只使用动态端口，被占用或被系统保留时�
   })
   const hash=await assemble(root,commit,'Christmas')
   assert.ok(calls>=3)
-  assert.equal((await verifySite(root,commit,hash)).files.size,11)
+  assert.equal((await verifySite(root,commit,hash)).files.size,17)
 })
 
 test('端口重试有上限，非冲突错误直接上报，每次失败释放监听器',async t=>{
@@ -91,6 +95,10 @@ test('构建拒绝跨域、跳出子目录、大小写错误、漏发许可及�
   await put('index.html',files['index.html'])
   await put('assets/s.css',style.replace('/sans.woff2','/Sans.woff2'))
   await assert.rejects(assemble(root,commit,'Christmas'),/大小写错误/)
+  for(const path of additional){
+    await put('assets/s.css',style.replace('@font-face{src:url(../'+path+')}',''))
+    await assert.rejects(assemble(root,commit,'Christmas'),/没有引用本地字体/)
+  }
   await put('assets/s.css',style)
   await put('licenses/OFL.txt','')
   await assert.rejects(assemble(root,commit,'Christmas'),/空文件/)
@@ -143,7 +151,7 @@ test('线上复核必须匹配部署提交和每个文件，首页或字体等�
   t.after(()=>server.close())
   const url='http://127.0.0.1:'+server.address().port+'/Christmas'
   assert.equal(await checkDeployment(url,commit,hash,1),files.size)
-  for(stale of ['index.html','assets/main.js','assets/s.css','fonts/serif.woff2','starfall-build.json']){
+  for(stale of ['index.html','assets/main.js','assets/s.css','fonts/serif.woff2',...additional,'starfall-build.json']){
     await assert.rejects(checkDeployment(url,commit,hash,1),/不同版本/)
   }
 })

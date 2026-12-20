@@ -1,3 +1,34 @@
+/* 正式文案使用小字集，编辑后用到的新字再由第二份本地字库补齐。 */
+@font-face {
+  font-family: SnowInk;
+  src: url('/fonts/ink.woff2') format('woff2');
+  font-display: swap;
+}
+@font-face {
+  font-family: SnowInkText;
+  src: url('/fonts/ink-text.woff2') format('woff2');
+  font-display: swap;
+}
+@font-face {
+  font-family: SnowWen;
+  src: url('/fonts/wen.woff2') format('woff2');
+  font-display: swap;
+}
+@font-face {
+  font-family: SnowWenText;
+  src: url('/fonts/wen-text.woff2') format('woff2');
+  font-display: swap;
+}
+@font-face {
+  font-family: SnowRound;
+  src: url('/fonts/round.woff2') format('woff2');
+  font-display: swap;
+}
+@font-face {
+  font-family: SnowRoundText;
+  src: url('/fonts/round-text.woff2') format('woff2');
+  font-display: swap;
+}
 @font-face {
   font-family: SnowSerif;
   src: url('/fonts/serif.woff2') format('woff2');
@@ -11,7 +42,10 @@
 :root {
   background: #071426;
   color: var(--ivory, #fff1d9);
-  font-family: SnowSans, "Microsoft YaHei", sans-serif;
+  --hand: SnowInk, SnowInkText, KaiTi, STKaiti, "Kaiti SC", SnowSerif, "Noto Serif SC", SimSun, "Microsoft YaHei", "SimSun-ExtB", serif;
+  --voice: SnowWen, SnowWenText, "Kaiti SC", KaiTi, SnowSerif, "Noto Serif SC", SimSun, serif;
+  --ui: SnowRound, SnowRoundText, SnowSans, "PingFang SC", "Microsoft YaHei", sans-serif;
+  font-family: var(--ui);
   color-scheme: dark;
   --edge: 24px;
   --pad-y: 20px;
@@ -48,8 +82,8 @@ p {
 }
 .ready #hint.show { opacity: .84; }
 #caption {
-  font: 400 clamp(18px, 2.22vh, 26px)/1.8 SnowSerif, "Noto Serif SC", SimSun, serif;
-  letter-spacing: .12em; width: max-content; max-width: min(84vw, 28em, calc(100% - var(--left) - var(--right)));
+  font: 400 clamp(20px, 2.38vh, 28px)/1.7 var(--voice);
+  letter-spacing: .08em; width: max-content; max-width: min(84vw, 28em, calc(100% - var(--left) - var(--right)));
   text-wrap: balance; line-break: strict;
 }
 #caption.show { opacity: 1; }
@@ -95,7 +129,7 @@ button svg {
   border: 1px solid var(--rim); border-radius: calc(var(--bar) / 2);
   background: linear-gradient(165deg, #d4eeff14, transparent 51%, #acceef08), var(--glass);
   box-shadow: inset 0 1px 1px #f6fdff37, inset 0 -1px 2px #ffdb9914, inset 0 0 0 1px #0413294d, var(--shadow);
-  color: var(--warm); font: 400 15px/1.2 SnowSans, "Microsoft YaHei", sans-serif;
+  color: var(--warm); font: 400 15px/1.2 var(--ui);
   letter-spacing: .06em; text-shadow: 0 1px 2px #0613269e;
   transition: opacity .4s, transform .215s cubic-bezier(.2,.85,.3,1), border-color .25s;
 }
@@ -142,7 +176,7 @@ button.panel:focus-visible {
 #play svg, #pause path:last-child { fill: currentColor; stroke-width: .85; }
 #pause path:first-child { stroke-width: 2.5; }
 #play small, #player small, #player time {
-  font: 500 13px/1 "Segoe UI", Arial, sans-serif; font-variant-numeric: tabular-nums;
+  font: 400 13px/1 var(--ui); font-variant-numeric: tabular-nums;
   letter-spacing: .025em; white-space: nowrap;
 }
 #play small { padding: 2px 0 2px 12px; border-left: 1px solid #eef6ff5c; }
@@ -194,8 +228,9 @@ button.panel:focus-visible {
 #error { inset: 44% 12% auto; }
 #letter {
   position: absolute; left: 0; top: 0; pointer-events: none; color: #522f1d;
-  font: 400 25px/1.47 SnowSerif, "Noto Serif SC", SimSun, "Microsoft YaHei", "SimSun-ExtB", serif;
-  letter-spacing: .064em; display: grid; grid-template-columns: minmax(0,1fr); place-items: center;
+  font: 400 26px/1.4 var(--hand);
+  letter-spacing: .018em; display: grid; grid-template-columns: minmax(0,1fr); place-items: center;
+  -webkit-text-stroke: .015em;
   transform-origin: 0 0; width: var(--paper-width); height: var(--paper-height); box-sizing: border-box;
   text-align: left;
 }
@@ -211,8 +246,8 @@ button.panel:focus-visible {
   display: flex; flex-direction: column; margin-block: auto; pointer-events: auto;
   width: min(92vw,22em); height: max-content; max-height: calc(100% - var(--letter-top) - var(--letter-bottom));
   padding: 2.85em min(6.3vw,2.25em) 1.9em;
-  font-size: clamp(17px,min(5vw,calc((100vh - 160px) / 20.8)),30px); line-height: 1.79;
-  letter-spacing: .05em; color-scheme: light;
+  font-size: clamp(18px,min(5.25vw,calc((100vh - 160px) / 20.3)),32px); line-height: 1.73;
+  letter-spacing: .014em; color-scheme: light;
   background:
     linear-gradient(transparent 49.7%,#9b5f2410 50%,#fff7e6aa 50.3%,transparent 50.8%),
     repeating-linear-gradient(19deg,#82502203 0 1px,transparent 1px 4px),
@@ -248,6 +283,12 @@ button.panel:focus-visible {
 }
 #letter.spread .salutation { margin-bottom: .6em; }
 #letter.spread .signature { margin-top: .6em; color: #883826; }
+@media (max-width: 342px) {
+  #letter.spread {
+    width: 94vw; padding-inline: 5.4vw;
+    font-size: clamp(16px,5.54vw,18px);
+  }
+}
 @media (max-height: 545px) {
   #letter.spread {
     padding: .76em min(5vw,2.3em); width: min(94vw,21em);
@@ -261,7 +302,7 @@ button.panel:focus-visible {
   #letter.spread { padding-block: .65em; line-height: 1.16; }
 }
 #caption { z-index: 1; }
-#caption.note { font: 400 clamp(13px,1.78vh,16px)/1.74 SnowSans,"Microsoft YaHei",sans-serif; letter-spacing: .092em; }
+#caption.note { font: 400 clamp(13px,1.78vh,16px)/1.74 var(--ui); letter-spacing: .07em; }
 #caption.paragraph {
   line-height: 1.43; letter-spacing: .04em; text-align: left; text-wrap: pretty; white-space: pre-line;
   text-shadow: 0 1px 3px #020c1c, 0 1px 6px #020c1c, 0 0 12px #071426;
@@ -286,7 +327,7 @@ button.panel:focus-visible {
   #seek { margin: 0 2px 0 10px; }
   #skip { width: 48px; }
   #hint { letter-spacing: .055em; }
-  #caption { font-size: clamp(16px, 4.6vw, 20px); letter-spacing: .08em; }
+  #caption { font-size: clamp(17px, 4.9vw, 22px); letter-spacing: .058em; }
   #caption.note { font-size: 13px; }
 }
 @media (max-width: 376px) {
