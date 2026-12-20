@@ -165,11 +165,13 @@ function flight(t,starRig) {
     bird=path(t,[39.8,...tip],[40.272,-2.267,7.49,.553],[40.949,-3.722,3.776,2.74],
       [41.448,-2.626,2.71,2.548],rest(41.85,boughs.watch),rest(45.537,boughs.watch),
       [46.24,-2.23,3.038,2.829],[47.16,-1.573,4.305,2.614],[47.813,-1.313,6.257,2.512],
-      [48.5,2.36,6.213,1.695],[51.6,.33,10.23,.088],[52.097,-.393,10.241,.698],[52.46,-.771,9.39,.312],
+      [48.5,2.36,6.213,1.695],[51.6,.33,10.23,.088],[52.097,-.393,10.241,.698],
+      [52.392,-.846,9.647,.749],[52.667,-1.114,8.912,.54],
       rest(53.19,boughs.spire),rest(55,boughs.spire),[57.546,1.839,6.376,2.04],rest(58.35,boughs.nest))
     if(starRig)bird.lerp(starRig.beak,starRig.weight)
-    yaw=pose(t,[39.8,-1.749],[40.9,.554],[41.71,boughs.watch.yaw],[45.537,boughs.watch.yaw],[47.78,.179],
-      [48.7,1.17],[50.73,-.622],[51.96,-1.79],[53.19,boughs.spire.yaw],[55,boughs.spire.yaw],
+    yaw=pose(t,[39.8,-1.749],[40.9,.554],[41.71,boughs.watch.yaw],[45.537,boughs.watch.yaw],
+      [46.734,.57],[47.503,-1.102],[47.659,-1.056],[48.001,.255],[48.374,1.225],
+      [48.7,1.17],[50.73,-.622],[51.96,-1.374],[52.47,-1.861],[53.19,boughs.spire.yaw],[55,boughs.spire.yaw],
       [57.77,-1.037],[58.35,boughs.nest.yaw])
   }
   const robin=along(bird,yaw,0,-.211,-.217)
@@ -298,4 +300,3 @@ export function blocking(plan,t=80,aspect=16/9) {
   return {...work,...air,boxes,basket,lift,rig,perchStep:perch,parcel,squirrelHop,spool,rabbit,rabbitYaw,squirrel,squirrelYaw,
     santa,santaYaw,deer,deerYaw}
 }
-

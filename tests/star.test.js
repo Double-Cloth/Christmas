@@ -172,3 +172,37 @@ test('松鼠逐枝双手贴住套筒，转脸和收掌都让开星角，手臂�
   }
   assert.equal(holds.size,5)
 })
+
+test('知更鸟抬头寻环，衔住前张喙，对准提耳后受力再起飞，离开时翅尾避开星面',()=>{
+  const {catch:grasp,release}=starBeat
+  const direction=()=>at(robin.bill).sub(at(robin.head)).normalize()
+  run(47.128)
+  assert.ok(direction().y>.21)
+  for(const t of [grasp-.105,grasp-.074,release+.084]){
+    const b=run(t)
+    assert.ok(robin.lower.rotation.x>.226)
+    const aim=b.starRig.ring.clone().sub(at(robin.head)).normalize()
+    assert.ok(aim.dot(direction())>.954)
+  }
+  run(grasp)
+  assert.ok(robin.lower.rotation.x<.104)
+  const local=new Matrix4(),p=v(),q=v()
+  const bones=robin.mat.uniforms.bones.value
+  for(const dir of [1,-1]){
+    for(let j=0;j<=146;j++){
+      const t=51.684+(dir===1?j:146-j)/120
+      run(t)
+      local.copy(star.matrixWorld).invert()
+      for(const mesh of robin.blocks){
+        const {position,bone}=mesh.geometry.attributes
+        for(let i=0;i<position.count;i++){
+          p.fromBufferAttribute(position,i).applyMatrix4(bones[bone.getX(i)])
+          const w=bone.getZ(i)
+          if(w)p.lerp(q.fromBufferAttribute(position,i).applyMatrix4(bones[bone.getY(i)]),w)
+          p.applyMatrix4(local)
+          if(insideStar(p))assert.fail(`${t} 秒羽毛碰到星角 ${p.toArray()}`)
+        }
+      }
+    }
+  }
+})
