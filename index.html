@@ -12,7 +12,7 @@
     <main aria-label="星落圣诞夜">
       <canvas id="night" aria-label="雪夜里的圣诞树。拖动环绕，滚轮缩放。点击树顶许愿，轻触雪花刻纹挂球查看祝福。" tabindex="0"></canvas>
       <button id="play" class="panel" type="button" aria-label="播放圣诞动画">
-        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 3.8Q5 2.1 6.6 3L17 9Q18.6 10 17 11L6.6 17Q5 17.9 5 16.2Z"/></svg>
+        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 4.3Q5 2.5 6.6 3.4L16.1 9Q17.8 10 16.1 11L6.6 16.6Q5 17.5 5 15.7Z"/></svg>
         <span>播放圣诞动画</span><small></small>
       </button>
       <div id="player" class="panel" role="group" aria-label="动画播放控制" hidden>
@@ -33,7 +33,7 @@
         <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M8 4l-6 6 6 6M3 10h15"/></svg>
         <span>返回树下</span>
       </button>
-      <div id="choices">
+      <div id="choices" class="panel">
         <label for="objects">探索雪夜</label>
         <select id="objects" aria-label="选择互动对象"></select>
         <button id="activate" type="button">互动</button>
@@ -42,7 +42,7 @@
       <div id="letter" aria-live="polite" hidden></div>
       <button id="read" class="panel" type="button" hidden>展开阅读</button>
       <p id="caption" role="status" aria-live="polite"></p>
-      <div id="controls" role="group" aria-label="场景控制">
+      <div id="controls" class="panel" role="group" aria-label="场景控制">
         <button id="music" type="button" aria-label="关闭全部声音（等待首次操作授权）" title="关闭全部声音（等待首次操作授权）" aria-pressed="true">
           <svg viewBox="0 0 24 24" aria-hidden="true">
             <ellipse cx="5.4" cy="17.8" rx="3.2" ry="2.55"/>
@@ -54,10 +54,10 @@
             <path id="sound-off" d="M3 3l18 18" hidden/>
           </svg>
         </button>
-        <button id="reset" aria-label="恢复视角" title="恢复视角">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 6.5h4.4V2m-.2 4.3a9.3 9.3 0 1 0 1.05 8.5"/></svg>
+        <button id="reset" type="button" aria-label="恢复视角" title="恢复视角">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 7h5V2m-.2 4.7a9 9 0 1 0 1 8.1"/></svg>
         </button>
-        <button id="fullscreen" aria-label="进入全屏" title="进入全屏">
+        <button id="fullscreen" type="button" aria-label="进入全屏" title="进入全屏">
           <svg viewBox="0 0 24 24" aria-hidden="true">
             <path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6"/>
             <path d="M9 3v6H3m12-6v6h6m-6 12v-6h6M9 21v-6H3" hidden/>
