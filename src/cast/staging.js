@@ -6,7 +6,7 @@ import { railSeat, seatTime } from '../treasures/train.js'
 import { along, arc, blocking, ground, hold, path, pose } from './blocking.js'
 import { hornRest } from './perch.js'
 import { forks, transfer } from './climb.js'
-import { hopRoute, lidTap, listenTime } from './track.js'
+import { hopRoute, lidTap, listeningSteps, listeningTime, listenTime } from './track.js'
 
 const cup=angle=>Math.atan2(Math.sin(angle),Math.cos(angle))
 function place(b,id,to,yaw,a=1,lift=0) {
@@ -300,13 +300,33 @@ function watchTrain(b,g) {
   b.rabbitYaw=hop.yaw
 }
 
+function listenLeft(b,g,yaw) {
+  const t=listeningTime(g)
+  if(t<=.367)return
+  const p=g.root.localToWorld(v(-1.113,0,.25))
+  const land=[ground(-2.709,2.733),ground(-2.842,3.484),ground(p.x,p.z)]
+  const facing=[-.255,.141,yaw+.57]
+  const steps=listeningSteps.map(([start,end],i)=>[start,end,land[i],facing[i],g.reduced?.082:.182])
+  const hop=hopRoute(t,b.rabbit,b.rabbitYaw,steps)
+  if(hop.air){
+    const {x,z}=hop.position
+    hop.position.y=Math.max(hop.position.y,terrain(x,z)+hop.air*(g.reduced?.072:.151))
+  }
+  if(g.reduced){hop.air*=.286;hop.press*=.46}
+  b.rabbitHop=hop
+  b.rabbit=hop.position
+  b.rabbitYaw=hop.yaw
+  b.listener={aim:g.root.localToWorld(v(-.365,.232,.339)),weight:smooth(1.741,2.739,t)}
+}
+
 function listen(b,g) {
   const {slot,root}=g
   const red=slot==='red',green=slot==='green'
-  const t=listenTime(g.show,g.close)
-  if(t<=2.901)return
   const axis=root.getWorldDirection(v())
   const yaw=Math.atan2(axis.x,axis.z)
+  if(green)listenLeft(b,g,yaw)
+  const t=listenTime(g.show,g.close)
+  if(t<=2.901)return
   const touch=hold(4.971,5.547,5.924,6.281,t)
   const elbow=hold(4.831,5.146,6.138,6.364,t)
   const at=(x,z)=>root.localToWorld(v(x,.014,z))
@@ -315,7 +335,7 @@ function listen(b,g) {
     [4.011,4.824,at(.579,.021),yaw-1.433,.499,.378,.083,'deck'],
   ]:green?[
     [2.987,3.721,ground(1.179,3.513),-1.231,.491],
-    [3.845,4.224,ground(-.031,3.989),-1.382,.251],
+    [3.845,4.224,ground(-.235,3.989),-1.382,.251],
     [4.348,4.824,at(.518,.026),yaw-1.433,.292,.037,.066,'deck'],
   ]:[
     [3.191,3.952,ground(2.289,3.334),.127,.497,.121],
