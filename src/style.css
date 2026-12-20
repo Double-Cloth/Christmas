@@ -436,6 +436,23 @@ button.panel:focus-visible {
   #hint { bottom: auto; top: var(--top); }
   #caption { font-size: 16px; }
 }
+@media (max-height: 464px) and (max-width: 460px) and (orientation: landscape) {
+  /* 标题和时长上下排列，贴着下边缘为角色的手势留出上方。 */
+  main { column-gap: 4px; }
+  #play {
+    display: grid; grid-template-columns: max-content minmax(0, max-content);
+    gap: 2px 6px; padding: 4px 8px; max-width: calc(100% - 154px); line-height: 1.08;
+  }
+  #play svg { grid-row: 1 / 3; }
+  #play small { border: 0; padding: 0; }
+  @container (width < calc(6.25ic + 200px)) {
+    #play {
+      display: flex; padding: 2px 5px; letter-spacing: 0; width: 168px;
+      max-width: calc(100% - 146px); row-gap: 1px;
+    }
+    #play span { order: -1; flex: 0 0 100%; word-break: keep-all; }
+  }
+}
 @media (max-height: 260px) and (orientation: landscape) {
   /* 小横屏使用大字时，尽量把返回键和右侧控制栏放在一排，保住完整的一行信。 */
   :root { --pad-y: 6px; --bar: 48px; --row: 52px; }
@@ -455,6 +472,8 @@ button.panel:focus-visible {
   }
   #caption.greeting span { display: inline; }
 }
+#caption.reply:not(.paragraph) { max-width: min(33vw, 152px); letter-spacing: .01em; line-height: 1.08; }
+#caption.reply:not(.paragraph) span { display: block; text-wrap: balance; }
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {
   :root { --glass: #091a30; --rim: #a9bdd4; --warm: #fff; --gold: #ffe1a4; }
   .panel { backdrop-filter: none; -webkit-backdrop-filter: none; background: var(--glass); }
