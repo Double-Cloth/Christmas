@@ -157,7 +157,7 @@ test('默认无音频上下文，暂停冻结，跳转不补声，连续交叉�
   const sample=dt=>{clock.advance(dt);story.tick(dt);a.update(s)}
   story.start()
   let peak=0
-  for(let i=0;i<80*30;i++){
+  for(let i=0;i<100*30;i++){
     sample(1/30)
     peak=Math.max(peak,a.voices)
     assert.equal(a.voices,clock.live.size)
@@ -169,14 +169,25 @@ test('默认无音频上下文，暂停冻结，跳转不补声，连续交叉�
   const frozen=clock.currentTime
   clock.advance(8)
   assert.equal(frozen,clock.currentTime)
-  story.seek(74.2)
+  story.seek(74.212)
   a.seek()
   assert.equal(a.voices,0)
   await a.pause(false)
   sample(.05)
-  // 74.25 秒后半秒预排两下拍手、落雪、钢琴及环境风，不得夹带前段任何源。
-  assert.equal(a.voices,2+2+2+5+1)
+  // 原片 74.252 秒后预排 0.527 实际秒，只含第一下拍手、落雪、钢琴及环境风。
+  assert.equal(a.voices,2+2+5+1)
   for(const source of clock.live)assert.ok(source.when>=clock.currentTime)
+  const started=(beat,count,delay=0)=>assert.equal([...clock.live].filter(n=>
+    Math.abs(n.when-clock.currentTime-(beat-s.t)/.8-delay)<1e-6).length,count)
+  started(74.382,1)
+  started(74.382,1,.009)
+  started(74.485,1)
+  started(74.485,1,.036)
+  started(74+2/3,5)
+  started(74.777,0)
+  sample(.15)
+  started(74.777,1)
+  started(74.777,1,.009)
   for(let i=0;i<22;i++){
     story.enter('wish')
     sample(.038)

@@ -3,6 +3,7 @@ import { settings } from './settings.js'
 import { projector } from './picking.js'
 import { musicBox } from './music.js'
 import { actors, storyDuration } from './story.js'
+import { playSeconds, sampleSeconds } from './beats.js'
 import { slots, slotNames, performances } from './selection.js'
 import { titles } from './titles.js'
 
@@ -26,6 +27,11 @@ export function controls(canvas,rig,tree,plan,ornaments,cast,gifts,contents,hous
   const {s}=story
   const hint=byId('hint'),music=byId('music'),fullscreen=byId('fullscreen'),icons=byId('controls')
   const play=byId('play'),player=byId('player'),seek=byId('seek'),pause=byId('pause')
+  const length=playSeconds('story',storyDuration),total=clock(length)
+  const spoken=Math.floor(length/60)+'分'+Math.round(length%60)+'秒'
+  play.querySelector('small').textContent=total
+  player.querySelector('small').textContent='／ '+total
+  seek.max=String(length)
   const back=byId('back'),objects=byId('objects'),choices=byId('choices')
   let idle=0,nextOrbit=5,selected=null,hover=null,blink=null,feedback=null
   let hidden=false,manual=false,enterView=null,previousSeed=null,resetAfter=false
@@ -198,7 +204,7 @@ export function controls(canvas,rig,tree,plan,ornaments,cast,gifts,contents,hous
   })
   seek.addEventListener('input',()=>{
     interact()
-    story.seek(seek.valueAsNumber)
+    story.seek(sampleSeconds('story',seek.valueAsNumber))
     audio.seek?.()
     // 键盘的 End 没有指针松开事件，暂停中定位到片尾也要回到可探索状态。
     if(!s.scrubbing&&s.t>=storyDuration)skip()
@@ -453,7 +459,7 @@ export function controls(canvas,rig,tree,plan,ornaments,cast,gifts,contents,hous
       back.hidden=play.hidden===false||playing
       const name=watched?'再看一次':'播放圣诞动画'
       play.querySelector('span').textContent=name
-      play.setAttribute('aria-label',name+'，时长一分二十秒')
+      play.setAttribute('aria-label',name+'，时长'+spoken)
       const label=s.mode==='ending'?'跳过尾声':s.mode==='wish'?'结束许愿':'返回树下'
       back.querySelector('span').textContent=label
       back.setAttribute('aria-label',label)
@@ -465,13 +471,14 @@ export function controls(canvas,rig,tree,plan,ornaments,cast,gifts,contents,hous
         icon(pause,s.paused)
         label(pause,s.paused?'继续':'暂停')
       }
-      if(Math.floor(s.t)!==lastSecond){
-        lastSecond=Math.floor(s.t)
-        byId('time').textContent=clock(s.t)
-        seek.setAttribute('aria-valuetext',clock(s.t)+'，共一分二十秒')
+      const elapsed=playSeconds('story',s.t)
+      if(Math.floor(elapsed)!==lastSecond){
+        lastSecond=Math.floor(elapsed)
+        byId('time').textContent=clock(elapsed)
+        seek.setAttribute('aria-valuetext',clock(elapsed)+'，共'+spoken)
       }
-      if(!s.scrubbing)seek.value=String(s.t)
-      seek.style.setProperty('--progress',s.t*1.25+'%')
+      if(!s.scrubbing)seek.value=String(elapsed)
+      seek.style.setProperty('--progress',elapsed/length*100+'%')
     }
     if(s.time>=4)hint.classList.remove('show')
     const fade=idle>3&&!(s.paused||s.scrubbing)
@@ -526,7 +533,7 @@ export function controls(canvas,rig,tree,plan,ornaments,cast,gifts,contents,hous
   }
   return {update,syncUI,picker,audio,select,reset,clear,restart,skip,suspend,words,
     get selection(){return selected},
-    get wishAt(){return s.mode==='wish'?s.time-s.t:-100},
+    get wishAt(){return s.mode==='wish'?s.time-playSeconds('wish',s.t):-100},
     get manual(){return manual},
   }
 }

@@ -2,9 +2,10 @@ import { clamp } from './shared.js'
 import { settings } from './settings.js'
 import { makeRound, performances, slots } from './selection.js'
 
-import { wishBeat } from './beats.js'
+import { closingBeat, playSeconds, sampleSeconds, storyDuration, untying, wishBeat } from './beats.js'
 
-export const storyDuration=80, wishDuration=wishBeat.end, endingDuration=8, untying=2.4
+export { storyDuration, untying }
+export const wishDuration=wishBeat.end, endingDuration=8
 export const actors={ rabbit:3.5, squirrel:4, robin:4.6, deer:4, santa:6.2 }
 const duration={replay:7.2,previous:.72,flip:.66,beacon:2.8,mist:1.9,dome:2.31,figures:3.21,cups:2.86,pine:1.18}
 
@@ -103,8 +104,9 @@ export function makeStory(config=settings.giftSelection,treeSeed) {
   }
   function tick(dt) {
     if(s.paused||s.scrubbing)return
+    const step=sampleSeconds(s.mode,dt)
     s.time+=dt
-    s.t+=dt
+    s.t+=step
     s.tipAge+=dt
     switch(s.mode) {
       case 'story':
@@ -113,17 +115,17 @@ export function makeStory(config=settings.giftSelection,treeSeed) {
       case 'gift': {
         const g=s.gift
         const spec=performances[g.id]
-        g.age+=dt*(s.reduced&&g.show<spec.show?11:1)
+        g.age=atBeat(g.age+step,untying)
         g.show=atBeat(g.age-untying,spec.show)
         if(!g.action)break
-        g.elapsed=atBeat(atBeat(g.elapsed+dt*(s.reduced?5:1),g.locked),spec.finish)
+        g.elapsed=atBeat(atBeat(g.elapsed+step,g.locked),spec.finish)
         if(spec.core.includes(g.action)&&g.elapsed>=spec.finish)s.round.finish(g.slot)
         break
       }
       case 'closing': {
         // 随开盖进度缩短中途返回，先收机构，再落盖，最后系好缎带。
         const g=s.gift
-        const duration=closeTime()
+        const duration=closingBeat(g.before)
         const f=clamp(atBeat(s.t,duration)/duration)
         g.close=clamp(f/.48)
         const opened=clamp(g.before/untying)
@@ -139,7 +141,7 @@ export function makeStory(config=settings.giftSelection,treeSeed) {
         break
       }
       case 'character':
-        s.action.t=s.t*(s.reduced?2.5:1)
+        s.action.t=s.t
         if(atBeat(s.action.t,actors[s.action.id])>=actors[s.action.id])free({...s.action})
         break
       case 'ending':
@@ -154,7 +156,7 @@ export function makeStory(config=settings.giftSelection,treeSeed) {
     }
   }
   function closeTime() {
-    return s.reduced?.38:s.gift.before>=untying?2.46:.65+s.gift.before*.38
+    return playSeconds('closing',closingBeat(s.gift.before))
   }
   return {s,enter,free,start,seek,endStory,character,open,close,operate,ready,tick,closeTime}
 }

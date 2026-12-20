@@ -1,7 +1,55 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { drawGifts, slots, giftIds, performances } from '../src/selection.js'
-import { makeStory } from '../src/story.js'
+import { actors, makeStory, untying } from '../src/story.js'
+import { playSeconds, sampleSeconds } from '../src/beats.js'
+
+const giftSeconds=sample=>playSeconds('gift',sample)
+
+test('原片时间只换算一次，空闲、手势时间与独立尾声按实际秒计时',()=>{
+  for(const reduced of [false,true]){
+    const film=makeStory({pool:['camera']})
+    const {s}=film
+    s.reduced=reduced
+    film.start()
+    film.tick(50)
+    assert.equal(s.t,40)
+    assert.equal(s.time,50)
+    assert.equal(playSeconds('story',s.t),50)
+    film.seek(sampleSeconds('story',99.99))
+    film.tick(.01)
+    assert.equal(s.mode,'free')
+    film.enter('wish')
+    film.tick(9)
+    assert.equal(s.t,7)
+    film.tick(9)
+    assert.equal(s.mode,'free')
+    for(const [id,beat] of Object.entries(actors)){
+      film.character(id)
+      film.tick(1)
+      assert.equal(s.action.t,.8)
+      film.tick(beat/.8-1)
+      assert.equal(s.mode,'free')
+    }
+    film.open('green')
+    film.tick(3)
+    assert.equal(s.gift.age,untying)
+    assert.equal(s.gift.show,0)
+    assert.equal(film.ready(),false)
+    film.tick(7)
+    assert.equal(s.gift.show,5.6)
+    assert.ok(film.operate('shutter'))
+    film.tick(.75)
+    assert.ok(Math.abs(s.gift.elapsed-.6)<1e-8)
+    film.close()
+    assert.ok(Math.abs(film.closeTime()-3.075)<1e-8)
+    film.tick(film.closeTime())
+    assert.equal(s.mode,'free')
+    film.enter('ending')
+    film.tick(5)
+    assert.equal(s.t,5)
+  }
+})
 
 test('六选三等价盒位、不同候选池及 0 种子，固定配置不被改写',()=>{
   const counts=giftIds.map(()=>[0,0,0])
@@ -47,13 +95,13 @@ test('暂停、拖进度、跳过和本轮重放保留内容和进度，新一�
   film.tick(55)
   s.paused=true
   film.tick(120)
-  assert.equal(s.t,55)
+  assert.equal(s.t,44)
   film.seek(65)
   assert.equal(s.paused,true)
   film.seek(2.3)
   film.start()
   assert.equal(s.t,0)
-  film.tick(80)
+  film.tick(100)
   assert.equal(s.mode,'free')
   assert.equal(s.round,original)
   assert.ok(s.round.boxes.ivory.done)
@@ -79,23 +127,23 @@ test('六款×三盒可重开，任意顺序与同款互不串进度，提前退
       for(const [i,slot] of order.entries()){
         film.open(slot)
         assert.ok(!film.operate(spec.core[0]))
-        film.tick(11)
+        film.tick(giftSeconds(untying+spec.show))
         assert.ok(film.operate(spec.core[0]))
         assert.ok(!film.operate(spec.core[0]))
-        film.tick((spec.finish-.1)/(reduced?5:1))
+        film.tick(giftSeconds(spec.finish)-.1)
         assert.equal(s.round.order.length,i)
         film.close()
-        film.tick(3)
+        film.tick(film.closeTime())
         assert.equal(s.round.order.length,i)
         film.open(slot)
-        film.tick(11)
-        film.operate(spec.core[0])
-        film.tick(spec.finish/(reduced?5:1)+.001)
+        film.tick(giftSeconds(untying+spec.show))
+        assert.ok(film.operate(spec.core[0]))
+        film.tick(giftSeconds(spec.finish)+.001)
         s.gift.state.chosen=slot
         assert.equal(s.round.order.length,i+1)
         assert.equal(s.mode,'gift')
         film.close()
-        film.tick(3)
+        film.tick(film.closeTime())
         assert.equal(s.mode,i===2?'ending':'free')
       }
       assert.deepEqual(s.round.order,order)
@@ -104,29 +152,31 @@ test('六款×三盒可重开，任意顺序与同款互不串进度，提前退
         film.open(slot)
         assert.equal(s.gift.state.chosen,slot)
         film.close()
-        film.tick(3)
+        film.tick(film.closeTime())
         assert.equal(s.mode,'free')
       }
     }
   }
 })
 
-test('按 60 帧在解除操作锁的第一帧收盒，六款均亮起，三份必有尾声',()=>{
-  for(const id of giftIds)for(const rate of [60,120,144]){
+test('在解除操作锁的第一帧收盒，六款均亮起，三份必有尾声',()=>{
+  for(const id of giftIds)for(const rate of [30,60,120,144]){
     const film=makeStory({pool:[id],seed:0})
     const {s}=film,spec=performances[id]
     for(const slot of slots){
       film.open(slot)
-      film.tick(11)
+      film.tick(giftSeconds(untying+spec.show))
       assert.ok(film.operate(spec.core[0]))
       // 第一帧可重试时立刻返回，不能额外索取一帧才记录完成。
-      const frames=Math.ceil(spec.duration*rate)
-      for(let i=0;i<frames;i++)film.tick(1/rate)
+      const frames=Math.ceil(giftSeconds(spec.duration)*rate-1e-7)
+      for(let i=0;i<frames-1;i++)film.tick(1/rate)
+      assert.equal(film.ready(),false)
+      film.tick(1/rate)
       assert.ok(film.ready())
       assert.ok(s.round.boxes[slot].done,id+' 在 '+rate+' 帧时没有完成')
       assert.ok(s.gift.elapsed>=spec.finish)
       film.close()
-      film.tick(3)
+      film.tick(film.closeTime())
     }
     assert.deepEqual(s.round.order,slots)
     assert.equal(s.mode,'ending')
@@ -137,7 +187,7 @@ test('按 60 帧在解除操作锁的第一帧收盒，六款均亮起，三份�
 
 test('故事、星愿和尾声在标定帧归位，动作尚差一毫秒就收盒不计完成',()=>{
   for(const rate of [24,30,60,90,120,144]){
-    for(const [mode,length] of [['story',80],['wish',14],['ending',8]]){
+    for(const [mode,length] of [['story',100],['wish',18],['ending',8]]){
       const film=makeStory({seed:0})
       film.enter(mode)
       for(let i=0;i<length*rate-1;i++)film.tick(1/rate)
@@ -149,11 +199,11 @@ test('故事、星愿和尾声在标定帧归位，动作尚差一毫秒就收�
   for(const id of giftIds){
     const film=makeStory({pool:[id]}),spec=performances[id]
     film.open('green')
-    film.tick(2.4+spec.show)
+    film.tick(giftSeconds(untying+spec.show))
     assert.ok(film.operate(spec.core[0]))
-    film.tick(spec.finish-.001)
+    film.tick(giftSeconds(spec.finish)-.001)
     film.close()
-    film.tick(3)
+    film.tick(film.closeTime())
     assert.deepEqual(film.s.round.order,[])
   }
 })
