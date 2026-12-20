@@ -4,6 +4,7 @@ import { terrain } from '../clearing.js'
 import { homeBeat } from '../beats.js'
 import { along, arc, blocking, ground, hold, path, pose } from './blocking.js'
 import { hornRest } from './perch.js'
+import { forks, transfer } from './climb.js'
 
 const cup=angle=>Math.atan2(Math.sin(angle),Math.cos(angle))
 function place(b,id,to,yaw,a=1,lift=0) {
@@ -33,13 +34,14 @@ function freeScene(b,frame,plan) {
     b.rabbit.set(x,terrain(x,z)+fade*hop+.046*tap,z)
     b.rabbitYaw+=(portrait?1.481:1.023)*amount
   }else if(id==='squirrel'){
-    const p=path(t,[0,...b.squirrel],[.348,1.987,1.761,2.58],[.711,1.745,1.706,2.961],
-      [1.161,1.011,1.638,2.967],[1.689,1.049,1.594,2.9],
-      [2.71,1.049,1.594,2.9],[3.117,1.258,1.618,3.021],[3.665,1.864,1.713,2.734],[4,...b.squirrel])
-    p.y+=arc(.617,1.175,t)*.468+arc(3.052,3.585,t)*.21
-    const yaw=pose(t,[0,b.squirrelYaw],[.485,4.621],[1.12,2.144],[2.597,2.033],
-      [3.183,1.419],[3.844,-.433],[4,b.squirrelYaw-TAU])
-    place(b,id,p,yaw,fade)
+    const perch=transfer(t,'home',[
+      [.617,1.175,'mirror',.387*(.56+.44*fade),.008,.43],
+      [3.052,3.585,'home',.27*(.56+.44*fade),-.041,.423],
+    ])
+    b.perchStep=perch
+    b.squirrel.copy(perch.position)
+    b.squirrelYaw=pose(t,[.617,forks.home.yaw],[1.175,forks.mirror.yaw],
+      [3.052,forks.mirror.yaw],[3.585,forks.home.yaw-TAU])
     b.catch=plan.ornaments[20].point
   }else if(id==='robin') {
     const f=clamp((t-.194)/3.84),w=f-Math.sin(TAU*f)*.67/TAU

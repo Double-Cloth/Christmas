@@ -230,7 +230,7 @@ export function animateSquirrel(a,f,b) {
   a.cone.scale.setScalar(Math.max(.0001,cozy))
   a.cone.rotation.y=clock*.92
   const bearing=Math.max(ice,red,globe,star)
-  a.head.position.z-=.024*ice+.067*globe+.037*grab+.021*peek
+  a.head.position.z-=.024*ice+.067*globe+.064*grab+.021*peek
   a.head.position.y+=.024*peek
   a.body.rotation.set(.061+.38*stride*(1-.966*bearing)+.504*tumble+.011*ice-.047*globe-.253*star+.12*tug+.156*grab-.117*peek-.119*recover,
     .062*Math.sin(gait)*stride+.071*bow-.127*idle,
@@ -255,6 +255,17 @@ export function animateSquirrel(a,f,b) {
   a.head.rotation.x+=.117*climbing
   a.head.position.z-=.067*bow
   a.body.rotation.x-=.159*tug
+  if(e>=0){
+    const spring=arc(.39,.617,e)+arc(1.175,1.373,e)+arc(2.821,3.052,e)+arc(3.585,3.792,e)
+    const draw=hold(.946,1.169,1.288,1.529,e)+hold(2.651,2.933,3.103,3.271,e)
+    a.body.position.y-=.016*spring
+    a.body.rotation.x-=.229*draw
+    a.body.position.z-=.027*draw
+    a.head.position.z-=.021*draw
+    a.body.rotation.y-=.281*hold(.21,.607,.766,1.103,e)+.33*hold(2.726,3.016,3.264,3.513,e)
+    a.head.rotation.y-=.441*hold(.078,.458,.709,1.114,e)+.349*hide
+    a.head.rotation.z+=.14*hide
+  }
   if(star){
     // 先向后收颏，再抬肩抵住套筒。落座时只屈肘，不让足下的叉枝跟着金星升降。
     const high=hold(50.914,51.122,51.177,51.442,t)
@@ -318,8 +329,8 @@ export function animateSquirrel(a,f,b) {
   const clear=hold(29.698,30.49,33.778,34.482,t)
   if(clear||hide||duck) {
     const local=v(.324,.54,-.134).normalize()
-    const aim=hide?v(-.194,.41,.203):duck?v(.526,.184,.148):v(.441,.487,-.272)
-    if(clear||duck)aim.applyQuaternion(a.body.getWorldQuaternion(new T.Quaternion()).invert())
+    const aim=hide?v(.013,.57,.091):duck?v(.526,.184,.148):v(.441,.487,-.272)
+    aim.applyQuaternion(a.body.getWorldQuaternion(new T.Quaternion()).invert())
     const offset=new T.Quaternion().setFromUnitVectors(local,aim.normalize())
     a.tail[0].quaternion.slerp(offset,Math.max(clear,hide,duck))
   }
@@ -331,7 +342,11 @@ export function animateSquirrel(a,f,b) {
     const rest=v(side*(.069-.024*cozy),.131+.051*cozy+.097*stride*Math.sin(gait+i*Math.PI),.155+.044*climb)
     rest.y+=.19*tailLift+.042*(b.snap??0)
     let target,contact=0
-    if(grab){target=along(b.catch,b.squirrelYaw,.122*side,-.067,-.167);contact=grab}
+    if(grab){
+      const yaw=Math.atan2(b.catch.x-b.squirrel.x,b.catch.z-b.squirrel.z)
+      target=along(b.catch,yaw,.097*side,-.016,-.213)
+      contact=grab
+    }
     if(reel){rest.y=.201+.021*Math.sin(t*17+i);rest.z=.18}
     if(bow){
       const fold=smooth(31.16,31.61,t)
@@ -384,6 +399,7 @@ export function animateSquirrel(a,f,b) {
     if(red)cradle(a.arms[i],b.red,b.squirrelYaw,red)
     if(ice)cradle(a.arms[i],b.ice,b.squirrelYaw,ice)
     if(globe)cradle(a.arms[i],b.globe,b.squirrelYaw,globe)
+    if(grab)cradle(a.arms[i],b.catch,b.squirrelYaw,grab)
     if(b.starGrip)cradle(a.arms[i],b.starRig.sleeve,b.squirrelYaw,b.starGrip)
   }
 }
