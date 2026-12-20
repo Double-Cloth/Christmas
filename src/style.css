@@ -342,6 +342,14 @@ button.panel:focus-visible {
   text-shadow: 0 1px 3px #020c1c, 0 1px 6px #020c1c, 0 0 12px #071426;
 }
 #caption.paragraph span, #caption.paragraph span:last-child { display: inline; }
+#caption.scrollable {
+  overflow-y: auto; overscroll-behavior: contain;
+  scrollbar-width: thin; scrollbar-color: var(--gold) transparent;
+  box-sizing: border-box; padding-right: 8px;
+  background: linear-gradient(var(--gold),var(--gold)) right 1px top var(--progress) / 2px min(18px,32%) no-repeat;
+}
+#caption.scrollable.show { pointer-events: auto; }
+#caption.show:focus-visible { outline: 1px solid var(--gold); outline-offset: 1px; }
 @media (max-aspect-ratio: 3/5) and (max-width: 352px) {
   #caption.paragraph.final-line { line-height: 1.3; }
 }
