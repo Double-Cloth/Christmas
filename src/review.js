@@ -5,7 +5,7 @@ import { clamp, uniforms, v } from './shared.js'
 import { settings } from './settings.js'
 
 // 仅开发构建引用。指定绝对秒数后交给与正常播放相同的机位、角色、机构与灯光采样。
-export function reviewer(app,paint,invalidate) {
+export function reviewer(app,paint,invalidate,prepare) {
   const {story,rig,ornaments,gifts,clearing,lights,cast}=app
   const {s}=story
   const initial=s.round
@@ -26,6 +26,8 @@ export function reviewer(app,paint,invalidate) {
     return slot
   }
   function shot(opts={}) {
+    // 先校准新画幅，再让 rig.frame 选择距离。保留双次采样的曝光顺序。
+    prepare(opts)
     const slot=configure(opts)
     const t=opts.story??null
     const time=opts.time??t??opts.wish??opts.ending??opts.show??opts.age??0
