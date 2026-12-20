@@ -2,6 +2,7 @@ import * as T from 'three'
 import { bow, etching, joinParts, ring, sphere, starPoint, tube, polygon } from './craft.js'
 import { attribute, common, group, mesh, surface, TAU, v, shader, clamp, smooth, up, random, uniforms } from './shared.js'
 import { GOLD, RED, ICE, goldBeat, goldLoad, hold } from './cast/blocking.js'
+import { globeLoad, rigging } from './cast/hoist.js'
 import { reflection, worldVertex } from './materials.js'
 
 function faces(triangles) {
@@ -323,7 +324,7 @@ export function makeOrnaments(scene,plan,m) {
         continue
       }
       const held=i===GOLD?'gold':i===RED?'red':i===ICE?'ice':i===0?'globe':null
-      const release=held==='gold'?goldBeat.hook:held==='red'?36.95:held==='ice'?39.35:held==='globe'?47.62:e.install
+      const release=held==='gold'?goldBeat.hook:held==='red'?36.95:held==='ice'?39.35:held==='globe'?rigging.hook:e.install
       const age=t-release
       if(held&&work&&age<0)pivot.position.copy(work[held]).addScaledVector(up,item.drop)
       else {
@@ -337,7 +338,8 @@ export function makeOrnaments(scene,plan,m) {
         }
       }
       if(e.hover)e.hover.value=hoverIndex===item.special?1:0
-      const f=Math.max(0,age)
+      if(i===0&&age>=0)pivot.position.y-=globeLoad(t)
+      const f=Math.max(0,i===0?t-rigging.release:age)
       const settle=(i===GOLD?.146:.067+.03*Math.sin(e.phase))*Math.sin((9+Math.sin(e.phase)*2)*f)*Math.exp(-(1.37+.29*Math.sin(e.phase))*f)
       const swing=.096*Math.sin(9.5*hit)*Math.exp(-1.71*hit)*(1-smooth(1.65,2.13,hit))
       const wind=i%7===2?uniforms.uWind.value*.62*Math.sin(time*2.13+e.phase):0

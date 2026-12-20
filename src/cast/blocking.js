@@ -1,7 +1,7 @@
 import { clamp, mix, polar, smooth, TAU, v } from '../shared.js'
-import { terrain } from '../clearing.js'
 import { gifts, span } from '../layout.js'
 import { climb, forks, station } from './climb.js'
+import { hoist } from './hoist.js'
 import { along, arc, ground, hold, path, pose } from './track.js'
 
 export { along, arc, ground, hold, path, pose }
@@ -104,9 +104,7 @@ function deliver(t,plan,basket) {
   const gold=basket.clone().add(v(.038,.295,.053))
   const red=plan.ornaments[RED].point.clone()
   const ice=plan.ornaments[ICE].point.clone()
-  const globe=path(t,[40,-2.54,.679,2.991],[40.87,-1.886,.556,3.313],[41.68,-1.475,.591,3.38],
-    [44.94,-1.475,.591,3.38],[45.65,-1.492,.621,3.337],[46.46,-1.58,1.635,3.038],
-    [47.45,-1.518,3.031,2.446],[47.62,...plan.ornaments[0].point])
+  const globe=plan.ornaments[0].point.clone()
   const bow=plan.ornaments[3].point.clone()
   const star=path(t,[48.5,2.24,5.39,1.629],[49.48,1.683,7.062,1.418],
     [50.53,.707,8.981,.723],[51.145,.026,9.596,.098],[51.48,.003,9.442,0])
@@ -214,7 +212,6 @@ export function blocking(plan,t=80,aspect=16/9) {
     q.y+=.163*arc(67.527,68.017,t)
     squirrel.lerp(q,hold(67.447,67.882,70.423,71.274,t))
   }
-  squirrel.y=mix(squirrel.y,terrain(squirrel.x,squirrel.z)+.029,hold(40.474,40.724,45.614,46.013,t))
   let squirrelYaw=pose(t,[41.704,4.931],[45.754,4.881],[47.682,4.714],[48.73,2.269],[49.787,2.306],
     [50.492,2.56],[51.235,4.212],[52.76,6.714],[54.074,7.324],[59.31,5.76],[66,5.762],
     [67.996,4.557],[69.838,4.529],[70.458,5.51],[72.841,5.731])
@@ -227,18 +224,18 @@ export function blocking(plan,t=80,aspect=16/9) {
   }
   const lift=liftBasket(t,basket,plan.ornaments[GOLD],rabbit,rabbitYaw,work.gold)
   rabbitYaw=lift.yaw
-  carry(work.globe,rabbit,rabbitYaw,.571,hold(39.718,40,45.721,46.17,t))
-  const beneath=mix(squirrel.y,work.globe.y-.417,smooth(45.523,45.973,t))
-  carry(work.globe,squirrel,squirrelYaw,.562,hold(40.198,40.616,47.661,48.035,t),beneath)
   carry(work.star,squirrel,squirrelYaw,.279,hold(48.334,48.588,51.718,52.097,t),work.star.y-.748)
-  const dx=globeOffset(t)
-  if(dx) {
-    const prev=terrain(rabbit.x,rabbit.z)
-    work.globe.x+=dx
-    rabbit.x+=dx
-    squirrel.x+=dx
-    rabbit.y+=terrain(rabbit.x,rabbit.z)-prev
-    squirrel.y=mix(squirrel.y,terrain(squirrel.x,squirrel.z)+.018,hold(40.474,40.724,45.614,46.013,t))
+  const rig=t>=39.46&&t<48.52?hoist(t,plan.ornaments[0]):null
+  if(rig) {
+    const w=hold(39.46,39.84,47.811,48.52,t)
+    rabbit.lerp(rig.rabbit,w)
+    rabbitYaw=mix(rabbitYaw,1.318,w)
+    work.globe.copy(rig.ball)
+    if(t>=41.284) {
+      const release=1-smooth(47.763,48.142,t)
+      squirrel.lerp(rig.rider,release)
+      squirrelYaw=mix(squirrelYaw,rig.yaw,release)
+    }
   }
   let perch
   if(t>=29.013&&t<41.284){
@@ -246,7 +243,7 @@ export function blocking(plan,t=80,aspect=16/9) {
     squirrel.copy(perch.position)
     squirrelYaw=perch.yaw
   }else if(t>=72.838||t>=58.21&&t<=66.054)perch=station('home')
-  return {...work,...air,boxes,basket,lift,perchStep:perch,spool,rabbit,rabbitYaw,squirrel,squirrelYaw,
+  return {...work,...air,boxes,basket,lift,rig,perchStep:perch,spool,rabbit,rabbitYaw,squirrel,squirrelYaw,
     santa,santaYaw,deer,deerYaw}
 }
 

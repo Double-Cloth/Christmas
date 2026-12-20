@@ -1,6 +1,7 @@
 import { Vector4 } from 'three'
 import { v } from '../shared.js'
 import { goldLoad, GOLD, hold } from './blocking.js'
+import { globeLoad } from './hoist.js'
 
 // 同一处细枝、针簇和托雪按世界坐标共同抬起。挂钩旁与树干保持原位。
 export const pressureUniforms={
@@ -8,12 +9,13 @@ export const pressureUniforms={
   uEarContact:{value:new Vector4(0,0,0,0)},
   uBagContact:{value:new Vector4(0,0,0,0)},
   uGoldHook:{value:new Vector4(0,0,0,0)},
+  uGlobeHook:{value:new Vector4(0,0,0,0)},
   uFixedHook:{value:[v(),v(),v()]},
 }
 
 export const pressureGLSL=/* glsl */ `
   uniform vec4 uHatContact, uEarContact, uBagContact;
-  uniform vec4 uGoldHook;
+  uniform vec4 uGoldHook, uGlobeHook;
   uniform vec3 uFixedHook[3];
   float branchLift(vec3 p,vec4 touch){
     vec3 d=(p-touch.xyz)*vec3(1.,.842,1.);
@@ -25,6 +27,10 @@ export const pressureGLSL=/* glsl */ `
     if(uGoldHook.w!=0.){
       vec3 d=p-uGoldHook.xyz;
       p.y-=uGoldHook.w*exp(-5.76*dot(d,d));
+    }
+    if(uGlobeHook.w!=0.){
+      vec3 d=p-uGlobeHook.xyz;
+      p.y-=uGlobeHook.w*exp(-6.3*dot(d,d));
     }
     if(uStory<64.6||uStory>74.8)return p;
     if(p.y>2.61||p.y<.76||p.z<.57)return p;
@@ -47,6 +53,7 @@ export function makePressure(plan) {
   const ear=pressureUniforms.uEarContact.value
   const bag=pressureUniforms.uBagContact.value
   const hook=pressureUniforms.uGoldHook.value
+  const globe=pressureUniforms.uGlobeHook.value
   const cap=v(),tuft=v(),loop=v()
   for(const [j,i] of [20,21,25].entries()){
     pressureUniforms.uFixedHook.value[j].copy(plan.ornaments[i].anchor)
@@ -54,6 +61,7 @@ export function makePressure(plan) {
   return (f,actors)=>{
     const t=f.story??-1
     hook.set(...plan.ornaments[GOLD].anchor,goldLoad(t))
+    globe.set(...plan.ornaments[0].anchor,globeLoad(t))
     hat.set(0,0,0,0)
     ear.set(0,0,0,0)
     bag.set(0,0,0,0)
