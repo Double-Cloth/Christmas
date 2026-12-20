@@ -349,9 +349,10 @@ export function makeOrnaments(scene,plan,m) {
     trinket.visible=t>=38.4
     for(const e of entries) {
       const {item,pivot,index:i}=e
-      const start=i===GOLD?5:i===RED?35.6:i===ICE?37.65:i===3?31.16:i===0?39.81:e.install-.46
+      const start=i===GOLD?5:i===RED?16:i===ICE?37.65:i===3?31.16:i===0?39.81:e.install-.46
       pivot.visible=t>=start
       if(!pivot.visible)continue
+      if(i===RED)pivot.scale.setScalar(work?.redScale??1)
       const hit=reduced?99:Math.max(0,time-e.since)
       if(item.type==='bow'){
         tieBow(e,t,hit,story,work)
@@ -360,7 +361,7 @@ export function makeOrnaments(scene,plan,m) {
       const held=i===GOLD?'gold':i===RED?'red':i===ICE?'ice':i===0?'globe':null
       const release=held==='gold'?goldBeat.hook:held==='red'?36.95:held==='ice'?39.35:held==='globe'?rigging.hook:e.install
       const age=t-release
-      if(held&&work&&age<0)pivot.position.copy(work[held]).addScaledVector(up,item.drop)
+      if(held&&work&&age<0)pivot.position.copy(work[held]).addScaledVector(up,item.drop*pivot.scale.y)
       else {
         pivot.position.copy(item.anchor)
         // 其余挂件从枝丛内部随镜头掠过向外勾到枝梢。

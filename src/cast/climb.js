@@ -106,6 +106,9 @@ export function transfer(t,first,steps) {
 // 木梢向外上挑。挂环先越过枝尖，再沿木梢落入分叉，细吊杆长短固定。
 export const hookScale=.241,hookDrop=.0011
 
+// 待挂的红球搁在叉枝外侧的托圈中。承重和空枝只相差脚下的挠度。
+export const ballNest=(weight=0)=>along(loaded('red',weight),forks.red.yaw,.034,.181,.303)
+
 // 与树皮顶点取同一处风偏。入环后两端一起动，避免侧风把木梢拉出环孔。
 export function hookWind({anchor:{x,y,z}}) {
   const wind=uniforms.uWind.value*.39*smooth(.18,1.81,Math.hypot(x,z))
@@ -134,7 +137,8 @@ export function climb(t,work,plan) {
     const item=plan.ornaments[14]
     const pass=hold(35.934,36.411,36.651,36.95,t)
     const high=hold(36.379,36.623,36.651,36.95,t)
-    const grip=along(position,yaw,.034*(1-smooth(35.633,35.949,t)),.261,.303)
+    const grip=ballNest(stage.loads.red)
+    grip.y+=.071*smooth(35.613,35.816,t)
     const p=item.point.clone().add(polar(.116*pass,item.angle,.1096*high-.074*(1-smooth(36.27,36.625,t))))
     grip.lerp(p,smooth(35.667,35.965,t))
     grip.addScaledVector(hookWind(item),smooth(36.118,36.421,t))

@@ -4,7 +4,7 @@ import { color, common, mesh, mix, sequence, shader, smooth, TAU, up, v } from '
 import { trunkTime } from '../branches.js'
 import { along, hold, liftFrame, threadBeat } from './blocking.js'
 import { bank, carrier, cup, drawbar } from './tow.js'
-import { forks, handhold, loaded, perchRadius, perchWidth } from './climb.js'
+import { ballNest, forks, handhold, loaded, perchRadius, perchWidth } from './climb.js'
 import { rigging, saddle } from './hoist.js'
 import { winch } from './winch.js'
 import { cradle, swing } from './star.js'
@@ -234,7 +234,7 @@ function roosts(root,plan) {
     }
   }
   function branch(a,b,rise=.046,cushion=false,id=null,bird=null) {
-    if(count+2>48){
+    if(count+(id==='red'?3:2)>48){
       beds.push(s.finish())
       s=workshop(root,'roosts')
       count=1
@@ -247,7 +247,8 @@ function roosts(root,plan) {
     twig.userData.bind=tip.userData.bind=new T.Matrix4().makeTranslation(-origin.x,-origin.y,-origin.z)
     const start=Math.max(17.875+.102*origin.x,trunkTime(origin.y)+1.195)
     const bind=t=>[twig,tip,smooth(0,1,t)]
-    sprigs.push({twig,tip,binding,start,id,bird,origin})
+    const sprig={twig,tip,binding,start,id,bird,origin}
+    sprigs.push(sprig)
     // 接站杈从脚蹬上沿掠过，短梢往木芯一侧长，留下完整的两条承重段。
     const dock=id==='landing'
     const lamp=id==='ice1'||id==='red'||id==='star1'
@@ -362,6 +363,27 @@ function roosts(root,plan) {
     if(!id)return
     const {yaw}=forks[id]
     const bed=loaded(id,0)
+    if(id==='red'){
+      // 从两段承重木上伸出一对弯钩，围住薄铜圈。玻璃搁在铜圈的内上沿。
+      const ball=ballNest(),rim=.053,wire=.008
+      const seat=ball.clone()
+      seat.y-=Math.sqrt((.092+wire)**2-rim*rim)
+      const cradle=s.joint(tip,...seat.clone().sub(origin))
+      count++
+      cradle.userData.bind=new T.Matrix4().makeTranslation(-seat.x,-seat.y,-seat.z)
+      sprig.nest={cradle,seat,ball}
+      s.band(cradle,'#b3814d',METAL,rim,wire,seat.toArray(),{rot:[Math.PI*.5,0,0],sides:32})
+      for(const side of sides){
+        const rows=[
+          [...along(bed,yaw,side*perchWidth,-.032,.087),.016],
+          [...along(bed,yaw,side*.069,-.026,.181),.014],
+          [...along(seat,yaw,side*.045,-.078,-.069),.011],
+          [...along(seat,yaw,side*.044,-.012,-.029),.008],
+          [...along(seat,yaw,side*.044,0,-.029),.006],
+        ]
+        s.string(tip,'#693a22',WOOD,rows,{sides:8,rings:14,tint:grain,bind:t=>[tip,cradle,smooth(.49,.91,t)]})
+      }
+    }
     const {back,below,radius}=handhold
     const cross=x=>along(bed,yaw,x,below,back)
     rails.push({a:cross(-.123),b:cross(.123),r:.066})
@@ -450,7 +472,7 @@ function roosts(root,plan) {
     const loads=b.squirrelHop?.loads??b.perchStep?.loads??(b.rig?{landing:b.rig.across*(1-smooth(47.763,48.023,t))}:null)
     for(const rig of beds)rig.root.visible=t>=16
     if(t<16)return
-    for(const {twig,tip,binding,start,id,bird,origin} of sprigs) {
+    for(const {twig,tip,binding,start,id,bird,origin,nest} of sprigs) {
       if(!binding)twig.position.copy(origin)
       const growth=binding?binding.update(t,twig.position,f.seed,f.reduced):smooth(start,start+.597,t)
       const lift=f.story==null&&f.action?.id==='santa'?capLift(twig.position):parcelLift(twig.position,t)
@@ -458,6 +480,16 @@ function roosts(root,plan) {
       twig.scale.setScalar(Math.max(.0001,growth))
       const occupied=bird&&b.robinRest?.id===bird
       tip.position.y=(id?-forks[id].sag*(loads?.[id]??0):occupied?-talon.sag*b.robinRest.load:0)-lift
+      if(nest){
+        // 承重枝伸出母枝后，木钩再向两侧分开。红球随托圈一同展开。
+        const {cradle,seat,ball}=nest
+        const unfold=binding?.end??start+.597
+        cradle.scale.setScalar(Math.max(.0001,smooth(unfold+.05,unfold+.658,t)))
+        if(f.story>=16&&t<35.45){
+          b.red.copy(cradle.localToWorld(ball.clone().sub(seat)))
+          b.redScale=twig.scale.x*cradle.scale.x
+        }
+      }
       // 盒沿先压住针叶背侧，抬起空叉。等红松鼠的尾尖通过再回落。
       if(id==='home'&&t>68&&t<70)tip.position.y+=.411*hold(68.334,68.625,69.14,69.537,t)
     }
