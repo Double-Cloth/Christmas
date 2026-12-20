@@ -1,5 +1,5 @@
-import { color, smooth, v } from '../shared.js'
-import { EYE, FUR, HIDE, hinge, LIGHT, METAL, POWDER, WOOL, workshop } from './sculpt.js'
+import { color, smooth, TAU, v } from '../shared.js'
+import { EAR, EYE, FUR, HIDE, hinge, LIGHT, METAL, POWDER, WOOL, workshop } from './sculpt.js'
 import { hornRest, talon } from './perch.js'
 
 const sides=[-1,1], umber='#593222', chestnut='#92512e', brass='#dbad68'
@@ -20,99 +20,182 @@ function bell(s,parent,a) {
 }
 
 function crown(s,head,side,flakes) {
-  const horn=(name,rows,material=FUR)=>{
+  const tip=color('#f4d6a1')
+  const horn=(name,rows,perch=false)=>{
     const points=rows.map(([x,y,z,r])=>[x*side,y,z,r])
-    s.string(head,name,material,points,{sides:15,rings:(rows.length-1)*4,plume:.043,folds:7,tint:(c,p,u,t)=>{
-      c.lerp(color('#ead4a2'),smooth(.263,.99,t)*.37)
-      c.multiplyScalar(.78+.242*t)
-    }})
     const [x,y,z,r]=points.at(-1)
-    s.lens(head,'#d5b58a',FUR,[x,y,z],[r*1.03,r*1.04,r*1.02],{sides:11})
+    if(!perch){
+      // 末段先渐密再收圆。若长角干直接连到极短的末圈，曲线切向会在尖端反转。
+      const previous=points.at(-2),d=v(x,y,z).sub(v(...previous)),length=d.length()
+      d.normalize()
+      points.pop()
+      for(const amount of [-2.47,-1.19,-.409,.134,.584,.896,1]){
+        if(-amount*r>length*.743)continue
+        const width=amount<0?r-amount*r/length*(previous[3]-r):r*Math.sqrt(1.0001-amount**2)
+        points.push([x+amount*r*d.x,y+amount*r*d.y,z+amount*r*d.z,width])
+      }
+    }
+    s.string(head,name,FUR,points,{
+      sides:perch?18:14,rings:perch?(rows.length-1)*4:(points.length-1)*3,
+      plume:perch?0:.029,folds:7,
+      tint(c,p,u,t){
+        c.lerp(tip,.563*smooth(.218,.98,t))
+        c.multiplyScalar(.717+.321*t+.052*Math.sin(TAU*u*5+t*3))
+      },
+    })
+    if(perch)s.lens(head,'#d5b58a',FUR,[x,y,z],[r*1.03,r*1.04,r*1.02],{sides:11})
   }
+  const tilt=side<0?-.016:.011
   horn('#a7734d',[
-    [.084,.11,-.044,.043],[.112,.186,-.071,.043],[.167,.247,-.126,.041],
-    [.244,.329,-.165,.038],[.321,.404,-.177,.029],[.351,.498,-.132,.024],
-    [.345,.565,-.074,.016],[.352,.62,-.042,.012],
+    [.083,.08,-.051,.038],[.098,.145,-.056,.056],[.119,.206,-.084,.047],
+    [.172,.251,-.125,.041],[.244,.329,-.165,.039],[.321,.404,-.177,.031],
+    [.351,.498,-.132,.024],[.35,.562+tilt*.52,-.077,.018],[.354-tilt,.613+tilt,-.033,.012],
   ])
-  horn('#b68053',[[.188,.267,-.124,.032],[.195,.328,-.098,.027],
-    [.179,.405,-.051,.019],[.169,.446,.014,.012]])
-  horn('#b99063',[[.303,.39,-.167,.026],[.289,.455,-.157,.023],[.263,.53,-.139,.019],[.264,.6,-.12,.012]])
-  if(side<0)horn('#bb8a58',[[.348,.49,-.141,.023],[.401,.519,-.157,.021],[.435,.568,-.163,.014]])
+  horn('#ac744d',[
+    [.167,.248,-.125,.022],[.193,.278,-.114,.033],[.2,.332,-.092,.026],
+    [.178,.398,-.047,.02],[.165+.53*tilt,.451+tilt,.014,.012],
+  ])
+  horn('#b98a5a',[
+    [.286,.371,-.174,.022],[.299,.404,-.176,.027],[.289,.455,-.157,.022],
+    [.263,.53,-.139,.018],[.263+tilt,.581-tilt,-.102,.011],
+  ])
+  if(side<0)horn('#bb8a58',[
+    [.334,.443,-.158,.021],[.369,.47,-.15,.028],[.438,.489,-.156,.024],
+    [.499,.508,-.178,.02],[.532,.538,-.18,.016],[.55,.575,-.164,.011],
+  ])
   else {
     const {x,y,z}=hornRest,r=talon.radius
-    // 最外侧的角叉有一段平缓的承托面，爪尖避开靠耳的长枝。
-    horn('#bb8a58',[[.339,.451,-.157,.026],[x-.102,y-r,-.147,.024],
+    // 最外侧的角叉保留平缓的承托面和实测半径，知更鸟的爪尖避开内侧角枝。
+    horn('#bb8a58',[[.339,.451,-.157,.027],[x-.109,y-r-.003,-.147,.024],
       ...[-.081,-.064,-.041,0,.041,.064,.081].map(d=>[x+d,y-r,z,r]),
-      [x+.115,y+.005,z-.01,.017],[x+.125,y+.048,z+.004,.011]])
+      [x+.108,y-.019,z-.002,.021],[x+.13,y-.004,z-.006,.017],
+      [x+.144,y+.021,z-.005,.014],[x+.15,y+.047,z+.001,.01]],true)
   }
-  horn('#97643e',[[.12,.203,-.072,.027],[.124,.233,.003,.026],
-    [.153,.252,.056,.02],[.145,.297,.096,.013]])
+  horn('#97643e',[
+    [.116,.181,-.076,.027],[.121,.216,-.042,.033],[.124,.233,.003,.024],
+    [.151,.254,.055,.017],[.147,.302+tilt*.68,.096,.011],
+  ])
+  // 薄雪压住角叉朝上的斜面，轻摇时只收矮积雪，避免沿着颅骨缩放而脱离角面。
+  const ice=(x,y,z,r)=>[x*side,y-.37,z,r]
   s.string(flakes,'#dbe6ef',POWDER,[
-    [side*.189,.312,-.125,.002],[side*.228,.363,-.157,.029],[side*.271,.406,-.168,.023],
-    [side*.304,.428,-.172,.001],
-  ],{sides:10,plume:.1})
-  for(let i=0;i<4;i++) {
-    s.lens(flakes,'#deeaf4',POWDER,[side*(.303+.021*i),.485+.018*i,-.155],[.021,.011,.019],{sides:8,rings:5})
+    ice(.177,.282,-.129,.003),ice(.198,.333,-.146,.021),
+    ice(.235,.368,-.164,.023),ice(.277,.407,-.172,.016),ice(.32,.424,-.166,.002),
+  ],{sides:11,plume:.077})
+  for(const [x,y,z,r] of [[.202,.344,-.14,.016],[.22,.359,-.147,.018],[.248,.382,-.165,.017],[.291,.415,-.164,.014]]){
+    s.lens(flakes,'#ecf3fb',POWDER,[x*side,y-.37,z],[r,r*.849,r*.97],{sides:9,rings:6,detail:true})
   }
+}
+
+// 耳根厚、外缘圆，耳窝沿弧面向内压出，薄耳尖在逆光下略透暖色。
+function pinna(s,head,side){
+  const ear=s.joint(head,.122*side,.084,-.066)
+  const hollow=(u,t)=>smooth(.094,.254,t)*(1-smooth(.474,.764,t))*smooth(.228,.968,Math.cos(u*TAU))
+  const lining=color('#f3a386'),edge=color('#efd2a3')
+  s.string(ear,chestnut,EAR,[
+    [side*-.026,-.008,.003,.019,.016],[side*.012,.004,.006,.037,.027],
+    [side*.074,.031,-.008,.061,.041],[side*.132,.063,-.04,.055,.03],
+    [side*.188,.096,-.068,.032,.017],[side*.213,.116,-.073,.014,.009],
+    [side*.222,.121,-.072,.0002,.0002],
+  ],{
+    side:v(0,-side,0),sides:26,rings:23,
+    relief(p,u,t){
+      const cup=hollow(u,t)
+      p.z-=.029*cup
+      p.y-=.0035*cup
+      return p
+    },
+    tint(c,p,u,t){
+      const cup=hollow(u,t)
+      c.lerp(edge,.39*smooth(.46,.976,t)+.38*cup)
+      c.lerp(lining,smooth(.21,.84,cup)).multiplyScalar(.923+.12*t-.183*cup)
+    },
+  })
+  return ear
+}
+
+// 额骨、鼻梁和下颌共用一组闭合截面，毛色从耳根绕过眼窝，在颊下渐变到乳白。
+function muzzle(s,head) {
+  const cream=color('#f5d4a4'),honey=color('#d1935b'),umber=color('#71381e')
+  const brow=(x,y)=>Math.exp(-(((Math.abs(x)-.104)/.052)**2+((y-.077)/.026)**2))
+  const orbit=(x,y)=>Math.exp(-(((Math.abs(x)-.126)/.042)**2+((y-.03)/.033)**2))
+  const corner=(x,z)=>.011*smooth(.046,.094,Math.abs(x))*smooth(.185,.249,z)
+  s.loft(head,chestnut,FUR,[
+    [-.178,.013,.024,.191],[-.167,.068,.139,.192],[-.151,.092,.19,.173],
+    [-.133,.107,.211,.166],[-.103,.118,.225,.151],[-.073,.138,.229,.122],
+    [-.034,.155,.218,.066],[.029,.168,.185,.022],[.086,.149,.138,-.002],
+    [.127,.123,.107,-.018],[.154,.082,.076,-.03],[.171,.021,.028,-.032],
+  ],{
+    sides:44,rings:44,caps:true,focus:.164,
+    relief(p){
+      const front=smooth(.041,.122,p.z)
+      const cheek=Math.exp(-(((Math.abs(p.x)-.124)/.064)**2+((p.y+.044)/.05)**2))
+      p.z+=front*(.013*brow(p.x,p.y)-.003*orbit(p.x,p.y))
+      p.x*=1+front*(.051*cheek+.135*smooth(.258,.32,p.z)*(1-smooth(-.08,-.013,p.y))*smooth(-.127,-.089,p.y))
+      p.y+=corner(p.x,p.z)*Math.exp(-(((p.y+.133)/.028)**2))
+      return p
+    },
+    tint(c,p){
+      const {x,y,z}=p
+      const stripe=1-smooth(-.068,.005,y+.048*smooth(.09,.196,z))
+      const waterline=1-smooth(-.137,-.119,y)
+      c.lerp(umber,.43*smooth(.034,.138,z)*orbit(x,y))
+      c.lerp(honey,.336*brow(x,y)*smooth(.026,.145,z))
+      c.lerp(cream,.907*stripe*smooth(-.143,-.007,z))
+      c.lerp(honey,.789*smooth(.209,.309,z)*(1-.58*waterline))
+      c.lerp(cream,.52*waterline*smooth(.067,.264,z))
+    },
+  })
+  // 让唇线贴着口鼻的同一圈截面，嘴角与两颊一起抬起。
+  const smile=[]
+  for(let i=-8;i<=8;i++){
+    const u=i*TAU/44,a=u-.164*Math.sin(u)
+    const x=.107*Math.sin(a),z=.166+.211*Math.cos(a)
+    smile.push([x,-.133+corner(x,z),z,.00231*(1-.817*smooth(5,8,Math.abs(i)))])
+  }
+  s.string(head,'#542613',HIDE,smile,{sides:7,rings:32,detail:true})
+}
+
+function noseTip(s,head) {
+  const nose=s.joint(head,0,-.072,.35)
+  const dimple=(x,y)=>Math.exp(-(((Math.abs(x)-.053)/.014)**2+((y+.013)/.009)**2))
+  const black=color('#120d12')
+  s.loft(nose,'#2e2023',EYE,[
+    [-.056,.018,.021],[-.037,.069,.041],[-.015,.092,.051],
+    [.013,.086,.049],[.033,.057,.032],[.042,.016,.02],
+  ],{
+    sides:42,rings:23,caps:true,focus:.216,
+    relief(p){
+      p.z-=.008*dimple(p.x,p.y)*smooth(.011,.031,p.z)
+      return p
+    },
+    tint(c,p){
+      c.lerp(black,.956*smooth(.13,.814,dimple(p.x,p.y)))
+      c.multiplyScalar(.692+.352*smooth(-.032,.025,p.y))
+    },
+  })
+  return nose
 }
 
 function headModel(s,neck) {
   const head=s.joint(neck,0,.424,.223)
   const ears=[],eyes=[]
-  const white=color('#eed4af'), auburn=color('#6c3520')
-  const chin=(c,p,u,t)=>{
-    c.lerp(white,(1-smooth(-.141,-.067,p.y))*.81)
-    c.lerp(auburn,smooth(.19,.36,p.z)*.72)
-  }
-  s.loft(head,chestnut,FUR,[
-    [-.18,.008,.014,.138],[-.153,.089,.148,.146],[-.102,.12,.217,.117],
-    [-.034,.155,.218,.066],[.029,.168,.185,.022],[.086,.149,.138,-.002],
-    [.127,.123,.107,-.018],[.154,.082,.076,-.03],[.171,.021,.028,-.032],
-  ],{sides:37,rings:28,tint:chin})
+  muzzle(s,head)
   for(const side of sides){
-    const ear=s.joint(head,.122*side,.084,-.066)
-    s.string(ear,chestnut,FUR,[
-      [0,0,0,.038,.021],[side*.062,.028,-.031,.058,.037],
-      [side*.133,.051,-.041,.049,.028],[side*.197,.08,-.054,.026,.018],
-      [side*.216,.094,-.067,.001,.001],
-    ],{sides:16,rings:16})
-    s.string(ear,'#ca8d69',FUR,[
-      [side*.016,.003,.009,.013,.006],[side*.071,.034,.001,.034,.007],
-      [side*.13,.049,-.016,.029,.006],[side*.177,.071,-.036,.001,.001],
-    ],{sides:11})
-    ears.push(ear)
-    const eye=s.eye(head,side,.121,.031,.137,.88,.055,.056,'#935832')
-    s.lens(eye,'#3f231b',HIDE,[0,.006,-.012],[.055,.056,.029],{sides:23})
-    s.lens(eye,'#4c2a18',EYE,[0,-.001,0],[.041,.042,.023],{sides:20})
-    s.lens(eye,'#120f13',EYE,[-side*.004,.002,.009],[.032,.036,.017],{sides:18})
-    s.lens(eye,'#fff2de',LIGHT,[-.011,.014,.023],[.008,.008,.005],{sides:10})
+    ears.push(pinna(s,head,side))
+    const eye=s.eye(head,side,.122,.031,.139,.831,.049,.051,'#925431')
+    s.lens(eye,'#7e452c',FUR,[0,.001,-.027],[.042,.041,.021],{sides:19})
+    s.lens(eye,'#653116',EYE,[0,0,-.006],[.039,.041,.024],{sides:21})
+    s.lens(eye,'#161013',EYE,[-side*.002,.001,.004],[.031,.033,.0165],{sides:18})
+    s.lens(eye,'#fff6d9',LIGHT,[-.011,.013,.019],[.007,.007,.004],{sides:10})
+    s.lens(eye,'#fbd79e',LIGHT,[.012,-.008,.018],[.0027,.0027,.0018],{sides:8,detail:true})
     eyes.push(eye)
     s.string(head,umber,FUR,[
-      [.082*side,.084,.119,.001],[.104*side,.09,.109,.008],[.146*side,.085,.055,.005],
-      [.16*side,.069,.038,.001],
+      [.063*side,.089,.125,.001],[.089*side,.096,.111,.007],
+      [.125*side,.092,.075,.006],[.145*side,.077,.043,.001],
     ],{sides:9,detail:true})
-    s.string(head,cream,FUR,[
-      [.085*side,-.127,.256,.008],[.116*side,-.113,.185,.021],[.139*side,-.071,.12,.013],
-      [.15*side,-.031,.049,.001],
-    ],{sides:9})
   }
-  s.loft(head,'#ce9565',FUR,[
-    [-.161,.039,.069,.303],[-.146,.087,.09,.297],[-.103,.11,.119,.285],
-    [-.064,.106,.104,.255],[-.03,.071,.064,.241],
-  ],{sides:21})
-  const nose=s.joint(head,0,-.072,.35)
-  s.loft(nose,'#251919',EYE,[
-    [-.056,.018,.021],[-.037,.069,.041],[-.015,.092,.051],
-    [.013,.086,.049],[.033,.057,.032],[.042,.016,.02],
-  ],{sides:27})
-  for(const side of sides){
-    s.lens(nose,'#0c0b0e',HIDE,[side*.061,-.015,.032],[.016,.012,.013],
-      {rot:[.1,side*.385,.2*side],sides:13})
-    s.stitch(head,'#532515',HIDE,.0035,[
-      [side*.007,-.136,.389],[side*.054,-.139,.365],[side*.086,-.133,.334],[side*.092,-.124,.321],
-    ],{sides:7,detail:true})
-  }
-  const hornSnow=s.joint(head)
+  const nose=noseTip(s,head)
+  const hornSnow=s.joint(head,0,.37,0)
   for(const side of sides)crown(s,head,side,hornSnow)
   s.volume(head,.174,0,-.004,.049)
   s.target(head,.222,0,-.017,.089)

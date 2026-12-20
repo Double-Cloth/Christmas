@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { Group, Quaternion, Ray } from 'three'
+import { Group, Quaternion, Ray, Triangle } from 'three'
 import { terrain } from '../src/clearing.js'
 import { planTree } from '../src/layout.js'
 import { v } from '../src/shared.js'
@@ -63,6 +63,35 @@ function separation(arm,nose){
   }
   return gap
 }
+
+test('驯鹿耳窝、鼻梁和角叉表面朝外，鹿角两侧略有错落',()=>{
+  const joints=[deer.head,deer.nose,...deer.ears].map(j=>j.userData.bone)
+  const count=joints.map(()=>0)
+  const face=new Triangle(),normal=v(),corner=v()
+  for(const {geometry} of deer.blocks){
+    const {bone,position,normal:vertexNormal}=geometry.attributes,faces=geometry.index.array
+    for(let i=0;i<faces.length;i+=3){
+      const k=joints.indexOf(bone.getX(faces[i]))
+      if(k<0)continue
+      face.a.fromBufferAttribute(position,faces[i])
+      face.b.fromBufferAttribute(position,faces[i+1])
+      face.c.fromBufferAttribute(position,faces[i+2])
+      if(face.getArea()<1e-10)continue
+      face.getNormal(normal)
+      for(let j=0;j<3;j++){
+        corner.fromBufferAttribute(vertexNormal,faces[i+j])
+        assert.ok(normal.dot(corner)>.25)
+      }
+      count[k]++
+    }
+  }
+  assert.ok(count.every(n=>n>0))
+  const forks=vertices(deer,deer.head).filter(p=>p.y>.38)
+  const top=side=>Math.max(...forks.filter(p=>side*p.x>0).map(p=>p.y))
+  const difference=Math.abs(top(1)-top(-1))
+  assert.ok(difference>.019&&difference<.037)
+})
+
 
 test('两次落蹄后雪粉从原脚印扬起，倒拖可复采，减少动态不喷粉',()=>{
   const leg=deer.legs[0]
