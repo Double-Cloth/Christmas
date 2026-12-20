@@ -2,6 +2,7 @@ import { Quaternion } from 'three'
 import { mix, smooth, up, v } from '../shared.js'
 import { terrain } from '../clearing.js'
 import { along, arc, goldBeat, ground } from './blocking.js'
+import { forks, loaded, perchWidth } from './climb.js'
 
 // 先锁定前掌的世界坐标，再绕前掌抬跟。每次从当前秒重算，暂停逆拖都不依赖上一帧。
 export function snowNormal(x,z,h=.016) {
@@ -70,4 +71,33 @@ export function basketSteps(a,b,t) {
     plant(leg,side,mark)
   }
   b.rabbitFeet=soles
+}
+
+export function forkSteps(a,b) {
+  const {from,to,loads,step,air,travel}=b.perchStep
+  const swinging=from!==to
+  b.squirrelFeet=a.legs.map((leg,i)=>{
+    const side=2*i-1
+    const target=id=>{
+      const mark=footTarget(leg,loaded(id,loads[id]),forks[id].yaw,side,id==='ground'?'snow':'branch',perchWidth)
+      mark.id=id
+      return mark
+    }
+    const at=target(from)
+    if(!swinging)return plant(leg,side,at)
+    const next=target(to)
+    const move=air?travel:smooth(.223+.063*i,.587+.079*i,step)
+    if(move<=0)return plant(leg,side,at)
+    if(move>=1)return plant(leg,side,next)
+    const lift=4*move*(1-move)
+    at.point.lerp(next.point,move)
+    if(air)at.point.y=b.squirrel.y+.039*lift
+    else at.point.y+=.027*lift
+    const delta=next.heading-at.heading
+    at.heading+=Math.atan2(Math.sin(delta),Math.cos(delta))*move
+    at.angle=lift*(air?.663:.399)
+    at.kind=air?'air':'step'
+    at.weight=0
+    return plant(leg,side,at)
+  })
 }

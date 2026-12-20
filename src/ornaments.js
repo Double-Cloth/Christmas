@@ -192,9 +192,9 @@ function tieBow(entry,t,hit,story,work) {
     const breeze=main?hold(1.86,2.07,2.34,3.06,uniforms.uWish.value):0
     ends[i].rotation.x=(1-g)*-1.31-.18*flick-.29*breeze+uniforms.uWind.value*(.35+.29*i)
     ends[i].rotation.z=(1-g)*side*1.83+side*.17*flick+.082*breeze
-    ends[i].scale.set(.74+.26*g,.33+.67*g,.61+.39*g)
+    ends[i].scale.set(.32+.68*g,.19+.81*g,.41+.59*g)
   }
-  knot.scale.setScalar(opening?1.42-.42*smooth(32.16,32.89,story):1)
+  knot.scale.setScalar(opening?.62+.38*smooth(32.16,32.89,story):1)
   ribbon.scale.setScalar(radius*Math.max(.001,width))
   if(!main||!work)ribbon.position.copy(point)
 }

@@ -1,0 +1,32 @@
+import { clamp, mix, smooth, v } from '../shared.js'
+import { terrain } from '../clearing.js'
+
+// 所有动作可从任意秒数直接采样。穿过中间控制点时，使用相邻割线的调和斜率保持速度连续。
+function velocity(a,b,c,k) {
+  if(!a||!c)return 0
+  const r=(b[k]-a[k])/(b[0]-a[0]), s=(c[k]-b[k])/(c[0]-b[0])
+  return r*s>0?2*r*s/(r+s):0
+}
+function interpolate(keys,i,k,t) {
+  const a=keys[i],b=keys[i+1],d=b[0]-a[0]
+  const f=clamp((t-a[0])/d), g=1-f
+  return mix(a[k],b[k],f*f*(3-2*f))
+    +d*f*g*(g*velocity(keys[i-1],a,b,k)-f*velocity(a,b,keys[i+2],k))
+}
+export function path(t,...keys) {
+  let i=0
+  while(i<keys.length-2 && t>keys[i+1][0])i++
+  return v(interpolate(keys,i,1,t),interpolate(keys,i,2,t),interpolate(keys,i,3,t))
+}
+export function pose(t,...keys) {
+  let i=0
+  while(i<keys.length-2 && t>keys[i+1][0])i++
+  return interpolate(keys,i,1,t)
+}
+export const arc=(a,b,t)=>{
+  const f=clamp((t-a)/(b-a))
+  return 4*f*(1-f)
+}
+export const hold=(a,b,c,d,t)=>smooth(a,b,t)*(1-smooth(c,d,t))
+export const along=(p,angle,x,y,z)=>v(p.x+x*Math.cos(angle)+z*Math.sin(angle),p.y+y,p.z+z*Math.cos(angle)-x*Math.sin(angle))
+export const ground=(x,z,offset=0)=>v(x,terrain(x,z)+offset,z)

@@ -1,36 +1,10 @@
 import { clamp, mix, polar, smooth, TAU, v } from '../shared.js'
 import { terrain } from '../clearing.js'
 import { gifts, span } from '../layout.js'
+import { climb, forks, station } from './climb.js'
+import { along, arc, ground, hold, path, pose } from './track.js'
 
-// 所有动作可从任意秒数直接采样。穿过中间控制点时，使用相邻割线的调和斜率保持速度连续。
-function velocity(a,b,c,k) {
-  if(!a||!c)return 0
-  const r=(b[k]-a[k])/(b[0]-a[0]), s=(c[k]-b[k])/(c[0]-b[0])
-  return r*s>0?2*r*s/(r+s):0
-}
-function interpolate(keys,i,k,t) {
-  const a=keys[i],b=keys[i+1],d=b[0]-a[0]
-  const f=clamp((t-a[0])/d), g=1-f
-  return mix(a[k],b[k],f*f*(3-2*f))
-    +d*f*g*(g*velocity(keys[i-1],a,b,k)-f*velocity(a,b,keys[i+2],k))
-}
-export function path(t,...keys) {
-  let i=0
-  while(i<keys.length-2 && t>keys[i+1][0])i++
-  return v(interpolate(keys,i,1,t),interpolate(keys,i,2,t),interpolate(keys,i,3,t))
-}
-export function pose(t,...keys) {
-  let i=0
-  while(i<keys.length-2 && t>keys[i+1][0])i++
-  return interpolate(keys,i,1,t)
-}
-export const arc=(a,b,t)=>{
-  const f=clamp((t-a)/(b-a))
-  return 4*f*(1-f)
-}
-export const hold=(a,b,c,d,t)=>smooth(a,b,t)*(1-smooth(c,d,t))
-export const along=(p,angle,x,y,z)=>v(p.x+x*Math.cos(angle)+z*Math.sin(angle),p.y+y,p.z+z*Math.cos(angle)-x*Math.sin(angle))
-export const ground=(x,z,offset=0)=>v(x,terrain(x,z)+offset,z)
+export { along, arc, ground, hold, path, pose }
 const onSnow=p=>ground(p.x,p.z,p.y)
 export const GOLD=22, RED=14, ICE=4
 export const globeShift=-.82
@@ -128,15 +102,12 @@ function parcels(t) {
 
 function deliver(t,plan,basket) {
   const gold=basket.clone().add(v(.038,.295,.053))
-  const red=path(t,[35.6,1.42,4.139,2.282],[36.05,1.621,4.166,2.13],
-    [36.59,1.861,3.677,1.827],[36.95,...plan.ornaments[RED].point])
-  const ice=path(t,[37.65,1.03,5.29,2.086],[38.17,.564,6.03,1.869],
-    [38.72,-.256,6.838,1.621],[39.15,-.731,7.308,1.184],[39.35,...plan.ornaments[ICE].point])
+  const red=plan.ornaments[RED].point.clone()
+  const ice=plan.ornaments[ICE].point.clone()
   const globe=path(t,[40,-2.54,.679,2.991],[40.87,-1.886,.556,3.313],[41.68,-1.475,.591,3.38],
     [44.94,-1.475,.591,3.38],[45.65,-1.492,.621,3.337],[46.46,-1.58,1.635,3.038],
     [47.45,-1.518,3.031,2.446],[47.62,...plan.ornaments[0].point])
-  const bow=path(t,[31.16,1.816,5.408,1.953],[31.613,1.544,5.527,1.941],
-    [32.26,1.484,5.368,1.906],[33.409,...plan.ornaments[3].point])
+  const bow=plan.ornaments[3].point.clone()
   const star=path(t,[48.5,2.24,5.39,1.629],[49.48,1.683,7.062,1.418],
     [50.53,.707,8.981,.723],[51.145,.026,9.596,.098],[51.48,.003,9.442,0])
   return {gold,red,ice,bow,globe,star}
@@ -228,20 +199,14 @@ export function blocking(plan,t=80,aspect=16/9) {
     [15.37,1.78],[20.23,2.176],[23.47,1.823],[24.9,.114],[25.59,1.219],[26.45,1.432],[27.88,1.754],[28.889,.767],
     [34.02,1.902],[37.03,1.934],[39.56,1.347],[41.281,1.316],[45.542,1.354],[47.819,2.326],
     [55.892,1.094],[63.708,.641],[65.118,1.046],[66.168,1.317],[67.482,.642],[68.622,.461])
-  const squirrel=path(t,[29.054,.467,1.902,2.924],[29.641,1.315,3.082,2.755],
-    [30.157,1.742,3.573,2.235],[30.651,1.966,4.53,1.71],[31.164,1.937,4.955,1.904],
-    [32.53,1.711,4.968,1.935],[33.543,1.443,4.987,1.935],[34.159,1.468,4.967,1.93],
-    [35.106,1.035,3.736,2.477],[35.67,1.264,3.861,2.365],[36.498,1.672,3.371,1.971],
-    [36.978,1.671,3.338,1.827],[37.687,.902,4.998,2.219],[38.195,.702,5.758,2.017],
-    [38.785,-.121,6.565,1.783],[39.361,-.539,6.963,1.338],[39.923,-1.517,4.883,2.095],
-    [40.68,-1.341,.142,3.199],[41.645,-.913,.124,3.301],[45.649,-.913,.112,3.301],
+  const squirrel=path(t,[41.645,-.913,.124,3.301],[45.649,-.913,.112,3.301],
     [46.664,-1.102,1.946,3.041],[47.61,-1.188,2.766,2.485],[48.238,.363,4.203,2.441],
     [48.543,1.998,4.793,1.797],[49.506,1.436,6.513,1.468],[50.544,.529,8.319,.865],
     [51.232,.255,8.904,.177],[51.68,.263,8.784,.133],[52.442,.41,8.111,.379],
-    [54.771,.41,8.111,.379],[58.21,1.845,1.795,2.768],[66.054,1.845,1.795,2.768],
+    [54.771,.41,8.111,.379],[58.21,...forks.home.at],[66.054,...forks.home.at],
     [66.634,1.11,1.238,3.372],[67.121,-.205,1.207,3.618],[67.447,.054,1.801,3.884],
     [67.857,.944,1.936,4.168],[68.058,1.271,1.768,3.918],
-    [69.63,1.602,.816,1.204],[70.423,1.595,.824,1.206],[71.274,1.789,1.684,2.322],[72.838,1.94,1.7,2.67])
+    [69.63,1.602,.816,1.204],[70.423,1.595,.824,1.206],[71.274,1.789,1.684,2.322],[72.838,...forks.home.at])
   if(t>67.447&&t<71.274) {
     const lean=hold(69.45,69.82,70.276,70.614,t)
     const low=hold(68.515,68.891,69.381,69.703,t)
@@ -250,9 +215,7 @@ export function blocking(plan,t=80,aspect=16/9) {
     squirrel.lerp(q,hold(67.447,67.882,70.423,71.274,t))
   }
   squirrel.y=mix(squirrel.y,terrain(squirrel.x,squirrel.z)+.029,hold(40.474,40.724,45.614,46.013,t))
-  const squirrelYaw=pose(t,[29,-1.041],[30.73,-2.358],[31.291,-.723],[32.84,-1.155],[33.371,-1.618],
-    [34.631,-1.76],[35.534,1.983],[36.916,2.096],[37.801,2.26],[38.389,4.381],[39.426,4.798],
-    [40.749,4.587],[41.704,4.931],[45.754,4.881],[47.682,4.714],[48.73,2.269],[49.787,2.306],
+  let squirrelYaw=pose(t,[41.704,4.931],[45.754,4.881],[47.682,4.714],[48.73,2.269],[49.787,2.306],
     [50.492,2.56],[51.235,4.212],[52.76,6.714],[54.074,7.324],[59.31,5.76],[66,5.762],
     [67.996,4.557],[69.838,4.529],[70.458,5.51],[72.841,5.731])
   // 先约束物件轨迹，再让承重者的重心跟随握点。预留吻部厚度与手掌接触深度。
@@ -264,11 +227,6 @@ export function blocking(plan,t=80,aspect=16/9) {
   }
   const lift=liftBasket(t,basket,plan.ornaments[GOLD],rabbit,rabbitYaw,work.gold)
   rabbitYaw=lift.yaw
-  const tie=hold(30.945,31.408,33.618,34.324,t)
-  const tieAim=work.bow.clone().add(v(.258,-.373,.114))
-  squirrel.lerp(tieAim,tie)
-  carry(work.red,squirrel,squirrelYaw,.327,hold(35.352,35.596,36.984,37.27,t),work.red.y-.297)
-  carry(work.ice,squirrel,squirrelYaw,.342,hold(37.367,37.61,39.371,39.68,t),work.ice.y-.278)
   carry(work.globe,rabbit,rabbitYaw,.571,hold(39.718,40,45.721,46.17,t))
   const beneath=mix(squirrel.y,work.globe.y-.417,smooth(45.523,45.973,t))
   carry(work.globe,squirrel,squirrelYaw,.562,hold(40.198,40.616,47.661,48.035,t),beneath)
@@ -282,7 +240,13 @@ export function blocking(plan,t=80,aspect=16/9) {
     rabbit.y+=terrain(rabbit.x,rabbit.z)-prev
     squirrel.y=mix(squirrel.y,terrain(squirrel.x,squirrel.z)+.018,hold(40.474,40.724,45.614,46.013,t))
   }
-  return {...work,...air,boxes,basket,lift,spool,rabbit,rabbitYaw,squirrel,squirrelYaw,
+  let perch
+  if(t>=29.013&&t<41.284){
+    perch=climb(t,work,plan)
+    squirrel.copy(perch.position)
+    squirrelYaw=perch.yaw
+  }else if(t>=72.838||t>=58.21&&t<=66.054)perch=station('home')
+  return {...work,...air,boxes,basket,lift,perchStep:perch,spool,rabbit,rabbitYaw,squirrel,squirrelYaw,
     santa,santaYaw,deer,deerYaw}
 }
 
