@@ -192,6 +192,28 @@ test('听琴时三条路线的踩雪、上板、碰窗和短跳都与姿态时�
   }
 })
 
+test('单独取姿的收起终点回到树下，实时收盒则按含盒身滑动的完整时钟退回',()=>{
+  const root=new Group(),show=6.8,before=untying+show
+  root.position.set(-1.63,.692,3.85)
+  const pose=extra=>stage(plan,{story:null,aspect:16/9,gift:{id:'musicBox',slot:'green',root,show,close:1,...extra}})
+  const rest=stage(plan,{story:null,aspect:16/9}).rabbit
+  for(const extra of [{},{age:before},{before},{age:0,before}]){
+    const b=pose(extra)
+    assert.deepEqual(b.rabbit,rest)
+    assert.equal(b.rabbitHop,undefined)
+  }
+  let last
+  for(let i=0;i<=300;i++){
+    const f=i/300
+    const age=f<=.45?before:untying*(1-f)/.55
+    const b=pose({before,age,close:Math.min(1,f/.48)})
+    if(i===144)assert.ok(b.rabbit.distanceTo(rest)>.4)
+    if(last)assert.ok(last.distanceTo(b.rabbit)<.025)
+    last=b.rabbit
+  }
+  assert.deepEqual(last,rest)
+})
+
 test('绿盒听众来回只响实际走过的雪步，提前返回不补发，减动保留安静的琴声',()=>{
   const root=new Group()
   const run=(show,t=0)=>{

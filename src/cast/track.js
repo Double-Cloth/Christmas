@@ -37,8 +37,12 @@ export const listenTime=(show,close=0)=>mix(Math.min(6.764,show),2.901,clamp(clo
 export const listeningSteps=[[.765,1.34],[1.494,2.016],[2.18,2.681]]
 export const listeningBackRate=1.253
 export const listeningEnd=2.816
-export function listeningTime({show,close=0,age=untying}){
-  const fold=close>0?Math.min(.45,close*.48)+.55*clamp(1-age/untying):0
+export function listeningTime({show,close=0,before,age}){
+  // 实时的 close 只记机构折叠，后半段盒身移动由 age 计时。
+  // 单独取姿时没有收盒起点，close 自身表示完整的收起进度。
+  const fold=close>0&&before!=null&&age!=null
+    ?Math.min(.45,close*.48)+.55*clamp(1-age/untying)
+    :clamp(close)
   return Math.min(show,listeningEnd)-fold*closingBeat(untying)*listeningBackRate
 }
 
