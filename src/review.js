@@ -1,4 +1,5 @@
 import { actors, untying } from './story.js'
+import { playSeconds } from './beats.js'
 import { giftIds, makeRound, performances, slots } from './selection.js'
 import { clamp, uniforms, v } from './shared.js'
 import { settings } from './settings.js'
@@ -89,7 +90,7 @@ export function reviewer(app,paint,invalidate) {
       }
       if(opts.orbit)Object.assign(g.orbit,opts.orbit)
       if(opts.close!=null)g.close=clamp(opts.close)
-      if(opts.closing!=null){story.close();story.tick(opts.closing)}
+      if(opts.closing!=null){story.close();story.tick(playSeconds('closing',opts.closing))}
     }
     if(s.gift?.action==='shutter'&&s.gift.elapsed>.6&&!s.gift.close) {
       const to=s.gift.elapsed

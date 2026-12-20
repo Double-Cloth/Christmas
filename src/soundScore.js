@@ -1,6 +1,5 @@
-import { delivery, lightUp, settled, wishBeat } from './beats.js'
+import { closingBeat, delivery, lightUp, settled, untying, wishBeat } from './beats.js'
 import { smooth } from './shared.js'
-import { untying } from './story.js'
 import { hoofOffset, trot } from './cast/riders.js'
 import { melody } from './treasures/musicBox.js'
 import { railLength, railPoint, trainDistance } from './treasures/train.js'
@@ -213,7 +212,7 @@ function shooting(side,speed) {
 
 function fold({before,id}) {
   const full=before>=untying
-  const end=full?2.46:.65+before*.38
+  const end=closingBeat(before)
   const shut=full?1.779:Math.max(.121,end*.319)
   const rows=[]
   if(full)rows.push([.086,id==='letter'?'paper':id==='whale'?'wave':'ribbon',.62],
@@ -252,7 +251,7 @@ export function soundCues(s) {
   if(s.mode==='ending')return ending(s.round)
   if(s.mode==='character')return actor(s.action)
   const g=s.gift
-  if(s.mode==='closing')return s.reduced?[[.103,'paper',.54],[.277,'latch',.44]]:fold(g)
+  if(s.mode==='closing')return s.reduced?fold(g).filter(([,voice])=>voice==='latch'||voice==='snow'):fold(g)
   if(s.mode!=='gift')return []
   if(!g.action)return s.reduced?[[.768,'ribbon',.51],[2.187,'paper',.57],boxes[g.id].at(-1)]:boxes[g.id]
   const a=g.action

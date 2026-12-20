@@ -7,6 +7,7 @@ import { makeGifts } from '../src/gifts.js'
 import { materials } from '../src/materials.js'
 import { slots, performances } from '../src/selection.js'
 import { makeStory, untying } from '../src/story.js'
+import { playSeconds } from '../src/beats.js'
 
 test('调整视口、复位机位、释放和恢复绘制缓冲均保留本轮内容与操作状态',()=>{
   globalThis.matchMedia=()=>({matches:false})
@@ -45,10 +46,10 @@ test('调整视口、复位机位、释放和恢复绘制缓冲均保留本轮�
     for(const [i,k] of slots.entries()) {
       const spec=performances[fixed[k]]
       story.open(k)
-      story.tick(spec.show+untying)
+      story.tick(playSeconds('gift',spec.show+untying))
       paint()
       assert.ok(story.operate(spec.core[0]))
-      story.tick(spec.duration+.01)
+      story.tick(playSeconds('gift',spec.duration)+.01)
       paint()
       const {gift}=s
       gift.orbit.x=.26

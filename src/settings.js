@@ -1,5 +1,7 @@
 // 修改文字时，若用了未收录的字，浏览器会逐字回退到系统字体。
 export const settings = {
+  // 每个实际播放秒对应的原片秒数。自由探索、用户输入和归家尾声独立计时。
+  playback: { story: .8, wish: 14/18, character: .8, gift: .8 },
   giftSelection: {
     pool: null, // null 表示全部六种。也可以填写礼物 ID 数组
     fixed: {},  // 按 green、ivory、red 锁定任意盒位

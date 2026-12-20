@@ -11,9 +11,9 @@
   <body>
     <main aria-label="星落圣诞夜">
       <canvas id="night" aria-label="雪夜里的圣诞树。拖动环绕，滚轮缩放。点击树顶许愿，轻触雪花刻纹挂球查看祝福。" tabindex="0"></canvas>
-      <button id="play" class="panel" type="button" aria-label="播放圣诞动画，时长一分二十秒">
+      <button id="play" class="panel" type="button" aria-label="播放圣诞动画">
         <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 3.8Q5 2.1 6.6 3L17 9Q18.6 10 17 11L6.6 17Q5 17.9 5 16.2Z"/></svg>
-        <span>播放圣诞动画</span><small>01:20</small>
+        <span>播放圣诞动画</span><small></small>
       </button>
       <div id="player" class="panel" role="group" aria-label="动画播放控制" hidden>
         <button id="pause" type="button" aria-label="暂停" title="暂停">
@@ -22,8 +22,8 @@
             <path d="M5 3.8Q5 2.1 6.6 3L17 9Q18.6 10 17 11L6.6 17Q5 17.9 5 16.2Z" hidden/>
           </svg>
         </button>
-        <time id="time">00:00</time><small>／ 01:20</small>
-        <input id="seek" type="range" min="0" max="80" step=".01" value="0" aria-label="动画进度">
+        <time id="time">00:00</time><small></small>
+        <input id="seek" type="range" min="0" step=".01" value="0" aria-label="动画进度">
         <button id="restart" type="button" aria-label="从头播放" title="从头播放">
           <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 4v12M16 4 6 10l10 6Z"/></svg>
         </button>

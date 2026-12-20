@@ -1,7 +1,6 @@
 import { settings } from './settings.js'
 import { smooth } from './shared.js'
-import { storyDuration } from './story.js'
-import { wishBeat } from './beats.js'
+import { playbackRate, storyDuration, wishBeat } from './beats.js'
 import { gust } from './snow.js'
 import { feedbackEvent, soundCues } from './soundScore.js'
 import { makeStudio } from './soundStudio.js'
@@ -133,7 +132,7 @@ export function musicBox() {
     const inStory=s.mode==='story'
     const gift=s.mode==='gift'
     const t=gift?(g.action?g.elapsed:g.age):s.mode==='character'?s.action.t:s.t
-    const speed=!s.reduced?1:gift?(g.action?5:11):s.mode==='character'?2.5:1
+    const speed=playbackRate(s.mode)
     const changed=version!==s.version||s.mode!==mode
     if(changed||!show||t<show.last-.001||t>show.last+.69*speed) {
       studio.silence(studio.effects)
@@ -175,7 +174,7 @@ export function musicBox() {
     }
     // 八音盒开始后不再生成新的伴奏音，已有声部退至背景。下一小节仍沿原时钟继续。
     const hush=gift&&g.action==='wind'?Math.max(0,(7.82-g.elapsed)/speed):0
-    queue(bed,studio.tune,stamp,1,hush)
+    queue(bed,studio.tune,stamp,inStory?speed:1,hush)
     const fire=gift&&g.id==='letter'?(g.action==='door'?smooth(.82,1.69,g.elapsed):g.action==='cups'?1:0):0
     const wind=s.reduced?0:gust(inStory?s.t:s.time)
     const weight=inStory?(1-smooth(70,74,s.t))*.487:gift?.23:mode==='wish'?.46:1
