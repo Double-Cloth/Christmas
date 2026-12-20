@@ -65,6 +65,36 @@ test('构建拒绝跨域、跳出子目录、大小写错误、漏发许可及�
   await assert.rejects(assemble(root,commit,'Christmas'),/非发布文件/)
 })
 
+test('入口必须能被浏览器实际执行，注释、替代属性和绝对基地址不能通过',async t=>{
+  const {root,put,files}=await fixture(t)
+  const html=files['index.html']
+  const entry='<script defer src="./assets/main.js"></script>'
+  for(const [bad,reason] of [
+    [html.replace(entry,'<!--'+entry+'-->'),/缺少网页入口/],
+    [html.replace(entry,'<template>'+entry+'</template>'),/缺少网页入口/],
+    [html.replace('defer src','defer data-src'),/script 缺少 src/],
+    [html.replace('defer src','title="src=\'./assets/main.js\'" data-src'),/script 缺少 src/],
+    [html.replace('defer','nomodule'),/离线普通脚本/],
+    [html.replace('defer','crossorigin'),/离线普通脚本/],
+    [html.replace('defer','type=MODULE'),/离线普通脚本/],
+    [html.replace('defer','type="application/json"'),/离线普通脚本/],
+    [html.replace('defer','src=""'),/重复属性/],
+    ['<base href="/">'+html,/改写项目子路径/],
+    [html.replace(' href=',' data-href='),/link 缺少 href/],
+    [html.replace('rel="icon"','rel="preload"'),/图标引用/],
+    [html.replace('rel="stylesheet"','rel="stylesheet" disabled'),/样式表未启用/],
+    [html+'<img src=./Star.svg>',/大小写错误/],
+    [html+'<source srcset="./star.svg 1x, ./Star.svg 2x">',/大小写错误/],
+  ]){
+    await put('index.html',bad)
+    await assert.rejects(assemble(root,commit,'Christmas'),reason,bad)
+  }
+  await put('index.html',html.replace(entry,
+    '<!--<base href="/">--><SCRIPT data-src="旧入口" title="a > b" SRC=./assets/main.js TYPE="text/javascript" defer></SCRIPT>'))
+  const hash=await assemble(root,commit,'Christmas')
+  assert.deepEqual((await verifySite(root,commit,hash)).scripts,['assets/main.js'])
+})
+
 test('线上复核必须匹配部署提交和每个文件，首页或字体等旧缓存返回 200 也算失败',async t=>{
   const {root}=await fixture(t)
   const hash=await assemble(root,commit,'Christmas')

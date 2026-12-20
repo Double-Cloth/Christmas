@@ -37,6 +37,27 @@ async function collect(root) {
   return files
 }
 
+// 只取构建页中生效的资源标签。注释、模板和文本里的示例不能充当真正的入口。
+function* resourceTags(html) {
+  const tags=/<!--[\s\S]*?(?:-->|$)|<(title|textarea|style|noscript|template)\b[^>]*>[\s\S]*?<\/\1\s*>|<([a-z][\w:-]*)((?:"[^"]*"|'[^']*'|[^>"'])*)>/gi
+  for(const [,,tag,body] of html.matchAll(tags)){
+    const kind=tag?.toLowerCase()
+    requireSite(kind!=='base','网页不能用 base 改写项目子路径')
+    if(!['script','link','img','source'].includes(kind))continue
+    // 顺序读完整属性，不把 data-src、title 内的 src= 等误作请求地址。
+    const attrs=new Map()
+    const field=/\s+([^\s"'<>/=]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>\x60]+)))?/y
+    while(!/^\s*\/?\s*$/.test(body.slice(field.lastIndex))){
+      const item=field.exec(body)
+      requireSite(item,'无法解析资源标签 '+kind)
+      const key=item[1].toLowerCase()
+      requireSite(!attrs.has(key),'资源标签出现重复属性 '+key)
+      attrs.set(key,item[2]??item[3]??item[4]??'')
+    }
+    yield {kind,attrs}
+  }
+}
+
 function references(files) {
   const base=new URL('http://localhost/project/')
   const seen=new Set()
@@ -51,20 +72,33 @@ function references(files) {
   }
   const html=files.get('index.html').toString()
   const scripts=[],styles=[]
-  const attr=(tag,name)=>new RegExp('\\b'+name+'\\s*=\\s*["\\x27]([^"\\x27]+)["\\x27]','i').exec(tag)?.[1]
-  for(const [tag] of html.matchAll(/<(?:script|link|img|source)\b[^>]*>/gi)){
-    const key=/^<link/i.test(tag)?'href':'src'
-    const value=attr(tag,key)
-    if(!value)continue
+  let icon=false
+  for(const {kind,attrs} of resourceTags(html)){
+    const key=kind==='link'?'href':'src'
+    const value=attrs.get(key)
+    if((kind==='img'||kind==='source')&&attrs.has('srcset')){
+      for(const candidate of attrs.get('srcset').split(','))resolve(candidate.trim().split(/\s+/)[0],'index.html')
+      if(!attrs.has('src'))continue
+    }
+    requireSite(value,'资源标签 '+kind+' 缺少 '+key)
     const name=resolve(value,'index.html')
-    if(/^<script/i.test(tag)){
-      requireSite(attr(tag,'type')!=='module'&&!/\bcrossorigin\b/i.test(tag)&&name.endsWith('.js'),
+    if(kind==='script'){
+      const type=(attrs.get('type')??'').trim().toLowerCase()
+      requireSite(['','text/javascript','application/javascript'].includes(type)&&
+        !attrs.has('nomodule')&&!attrs.has('crossorigin')&&name.endsWith('.js'),
         '入口必须支持离线普通脚本 '+name)
       scripts.push(name)
     }
-    if(attr(tag,'rel')==='stylesheet')styles.push(name)
+    if(kind==='link'){
+      const rel=(attrs.get('rel')??'').toLowerCase().split(/\s+/)
+      if(rel.includes('icon')&&name==='star.svg')icon=true
+      if(rel.includes('stylesheet')){
+        requireSite(name.endsWith('.css')&&!attrs.has('disabled')&&!rel.includes('alternate'),'样式表未启用或格式错误 '+name)
+        styles.push(name)
+      }
+    }
   }
-  requireSite(scripts.length>0&&seen.has('star.svg'),'缺少网页入口或图标引用')
+  requireSite(scripts.length>0&&icon,'缺少网页入口或图标引用')
   for(const name of scripts){
     const code=files.get(name).toString()
     new Script(code,{filename:name})
