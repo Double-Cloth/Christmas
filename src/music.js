@@ -97,18 +97,19 @@ function cursor(rows,t) {
   return {rows,index,last:t}
 }
 export function musicBox() {
-  let ctx, studio, enabled=false, paused=false
+  let ctx, studio, enabled=!!settings.music.enabled, paused=false
+  let joined=false, failed=false, attackAt=0, change=null
   let mode='',version=-1,section=-1,bed,show,origin=0,level=1
-  let hit=null, scene=null, rebuilding=false, revision=0, change=null
+  let hit=null, scene=null, rebuilding=false
   function ready() {
-    return enabled&&!paused&&ctx?.state==='running'
+    return enabled&&!paused&&joined&&ctx?.state==='running'
   }
   function queue(cursor,bus,t,rate=1,hush=0) {
     const edge=t+.527*rate, {rows}=cursor
     while(cursor.index<rows.length&&rows[cursor.index][0]<=edge){
       const note=rows[cursor.index++]
       const dt=(note[0]-t)/rate
-      if(dt>=-.074&&(!hush||dt>=hush))studio.play(bus,ctx.currentTime+Math.max(0,dt),note)
+      if(dt>=-.074&&(!hush||dt>=hush))studio.play(bus,Math.max(attackAt,ctx.currentTime+Math.max(0,dt)),note)
     }
     cursor.last=t
   }
@@ -157,7 +158,7 @@ export function musicBox() {
     queue(show,studio.effects,t,speed)
     if(feedback&&hit!==feedback&&s.time-feedback.at<.2){
       studio.silence(studio.bell)
-      for(const cue of feedbackEvent(feedback))studio.play(studio.bell,ctx.currentTime+cue[0],cue)
+      for(const cue of feedbackEvent(feedback))studio.play(studio.bell,Math.max(attackAt,ctx.currentTime)+cue[0],cue)
     }
     hit=feedback
     const gain=musicLevel(s)
@@ -184,48 +185,117 @@ export function musicBox() {
   function update(s,feedback=null) {
     if(s)scene=s
     if(!ready()||scene?.paused||scene?.scrubbing) {
+      // 恢复授权比画面落后超过一个排程容差，就不能再续播被冻结的旧拍。
+      if(joined&&change?.run&&scene?.time-change.at>.074)silence()
       hit=feedback
       return
     }
     arrangeScene(scene??{mode:'free',time:0,t:0,version:0},feedback)
   }
-  // Chrome 在同一音频线程周期内交叉调用 resume 和 suspend，可能留下不结算的 Promise。
-  // 仅等待在途的状态切换，完成后以最后一次用户选择为准，同时保持首次启用时的手势授权。
-  function reconcile() {
-    if(change)return change
-    const running=enabled&&!paused
-    if(ctx.state===(running?'running':'suspended'))return
-    const action=running?ctx.resume():ctx.suspend()
-    change=action.then(()=>{
-      change=null
-      if(running!==(enabled&&!paused))return reconcile()
-    },error=>{change=null;throw error})
-    return change
+  function join(){
+    if(joined)return
+    joined=true
+    failed=false
+    seek()
+    attackAt=studio.output(true)
+    update(scene,hit)
   }
-  async function set(value) {
-    if(enabled===value)return
-    enabled=value
-    const attempt=++revision
-    if(value) {
-      if(!ctx){
-        ctx=new AudioContext()
-        studio=makeStudio(ctx,settings.music.volume)
+  function silence(){
+    joined=false
+    if(!studio)return
+    studio.output(false)
+    studio.silence()
+    studio.echo(false)
+  }
+  // 暂停与恢复在同一上下文串行执行。浏览器可能把未获授权的 resume 一直挂起，
+  // 下一次真实手势必须能在当前调用栈重新申请，不能先等待旧 Promise。
+  function reconcile(gesture=false) {
+    const run=enabled&&!paused
+    if(change){
+      if(!change.run||ctx.state==='running'||run&&!gesture)return change.done
+      if(!run){
+        // 让同一轮已经成功的恢复先写回状态。授权仍被挂起时也能立即完成静音。
+        queueMicrotask(change.settled)
+        return change.done
       }
-      studio.master.gain.value=settings.music.volume
-      seek()
-      await reconcile()
-      if(attempt===revision&&ready())update(scene,hit)
-    } else {
-      studio.master.gain.value=0
-      studio.silence()
-      studio.echo(false)
-      await reconcile()
+      change.resolve()
+      change=null
     }
+    if(run&&ctx.state==='running')return join()
+    if(!run&&ctx.state==='suspended')return
+    const step={run,context:ctx,at:scene?.time??0}
+    step.done=new Promise(resolve=>{step.resolve=resolve})
+    change=step
+    function settled(){
+      if(change!==step){
+        if(!change&&ctx===step.context&&ctx.state==='running'&&(!enabled||paused))reconcile()
+        return
+      }
+      change=null
+      if(run!==(enabled&&!paused))return step.resolve(reconcile())
+      if(run){
+        if(ctx.state==='running')join()
+        else {
+          silence()
+          failed=true
+        }
+      }else if(ctx.state==='running')silence()
+      step.resolve()
+    }
+    step.settled=settled
+    try {
+      const request=run?ctx.resume():ctx.suspend()
+      Promise.resolve(request).then(settled,settled)
+    }catch{settled()}
+    return step.done
+  }
+  function watch(context){
+    context.addEventListener?.('statechange',()=>{
+      if(ctx!==context||!studio)return
+      if(change){
+        if(ctx.state===(change.run?'running':'suspended'))change.settled()
+        return
+      }
+      if(ctx.state==='running'){
+        // 晚到的授权不能推翻静音，系统中断后按当前时刻重新接入。
+        if(enabled&&!paused)join()
+        else reconcile()
+      }else if(!paused&&enabled&&joined){
+        silence()
+        failed=true
+      }
+    })
+  }
+  function set(value,gesture=true) {
+    enabled=value
+    if(!enabled){
+      failed=false
+      silence()
+      if(ctx&&ctx.state!=='closed')return reconcile()
+      return
+    }
+    if(!gesture||paused||ready())return
+    try {
+      if(!ctx||ctx.state==='closed'){
+        const Context=globalThis.AudioContext??globalThis.webkitAudioContext
+        ctx=new Context()
+        change?.resolve()
+        change=null
+        joined=false
+        studio=null
+        watch(ctx)
+      }
+      studio??=makeStudio(ctx,settings.music.volume)
+    }catch{
+      failed=true
+      return
+    }
+    return reconcile(true)
   }
   function pause(hidden) {
     if(paused===hidden)return
     paused=hidden
-    if(!ctx||!enabled)return
+    if(!studio||!enabled||ctx.state==='closed'||!joined&&!hidden)return
     // 暂停冻结当前余振。只有主动定位和模式切换才重建声音。
     return reconcile()
   }
@@ -235,11 +305,17 @@ export function musicBox() {
   function chime() {
     if(!ready())return
     stopChime()
-    studio.play(studio.bell,ctx.currentTime,[0,'chime',.72,0,90])
+    studio.play(studio.bell,Math.max(attackAt,ctx.currentTime),[0,'chime',.72,0,90])
   }
   return {
     set,update,pause,chime,stopChime,seek,
     get enabled(){return enabled},
+    get status(){
+      if(!enabled)return 'muted'
+      if(paused)return 'paused'
+      if(ready())return 'playing'
+      return failed||change?.run?'blocked':'waiting'
+    },
     get state(){return ctx?.state??'off'},
     get voices(){return studio?.voices??0},
     get context(){if(import.meta.env?.DEV)return ctx},

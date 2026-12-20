@@ -3,8 +3,16 @@ import { sequence } from './shared.js'
 // 所有音色都来自本地振荡器和同一块确定性噪声。瞬态各自有包络，结束时一并断开滤波与声像节点。
 export function makeStudio(ctx,volume) {
   const master=ctx.createGain()
-  master.gain.value=volume
+  master.gain.value=0
   master.connect(ctx.destination)
+  // 先在静音中接好所有声部，再用 9 毫秒推起总线。第一记短音等推子就位。
+  function output(on){
+    const now=ctx.currentTime
+    master.gain.cancelScheduledValues(now)
+    master.gain.setValueAtTime(0,now)
+    if(on)master.gain.linearRampToValueAtTime(volume,now+.009)
+    return now+.009
+  }
   function bus(level=1,destination=master) {
     const node=ctx.createGain()
     node.gain.value=level
@@ -400,5 +408,5 @@ export function makeStudio(ctx,volume) {
       default:throw Error('没有定义音色 '+name)
     }
   }
-  return {master,main,tune,effects,bell,play,weather,silence,echo,get voices(){return sounding.size}}
+  return {master,main,tune,effects,bell,play,weather,silence,echo,output,get voices(){return sounding.size}}
 }

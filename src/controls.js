@@ -1,5 +1,4 @@
 import { clamp, smooth } from './shared.js'
-import { settings } from './settings.js'
 import { projector } from './picking.js'
 import { musicBox } from './music.js'
 import { actors, storyDuration } from './story.js'
@@ -49,8 +48,13 @@ export function controls(canvas,rig,tree,plan,ornaments,cast,gifts,contents,hous
   function focusCanvas(){
     canvas.focus({preventScroll:true})
   }
-  function mute() {
-    audio.pause(hidden||s.paused||s.scrubbing)
+  const resumed=new WeakSet()
+  function mute(event) {
+    const stop=hidden||s.paused||s.scrubbing
+    const pending=audio.pause(stop)
+    // 同一次继续播放或拖动松手只发起一次恢复，下一次可信操作仍可重试。
+    if(!stop&&pending&&event?.isTrusted)resumed.add(event)
+    soundUI()
   }
   function cancelGesture(){
     tracks.clear()
@@ -80,7 +84,7 @@ export function controls(canvas,rig,tree,plan,ornaments,cast,gifts,contents,hous
     if(rig.focused)rig.leave(s.time)
     story.enter('return')
   }
-  function restart(){
+  function restart(event){
     interact()
     forget()
     if(s.mode!=='story'){
@@ -88,20 +92,20 @@ export function controls(canvas,rig,tree,plan,ornaments,cast,gifts,contents,hous
       enterView=rig.depart()
     }
     story.start()
-    mute()
+    mute(event)
     focusCanvas()
   }
-  function skip(){
+  function skip(event){
     interact()
     forget()
     if(s.mode==='story')story.endStory(true)
     else story.free()
     rig.frame(0)
     enterView=null
-    mute()
+    mute(event)
     focusCanvas()
   }
-  function reset() {
+  function reset(event) {
     interact()
     if(s.gift) {
       words.read(false)
@@ -109,7 +113,7 @@ export function controls(canvas,rig,tree,plan,ornaments,cast,gifts,contents,hous
       story.close()
       return
     }
-    if(s.mode==='story'||s.mode==='ending')return skip()
+    if(s.mode==='story'||s.mode==='ending')return skip(event)
     if(s.mode==='wish'||s.mode==='character')rig.take()
     forget()
     story.enter('return')
@@ -193,11 +197,11 @@ export function controls(canvas,rig,tree,plan,ornaments,cast,gifts,contents,hous
       feedback={key,n,at:s.time,type:String(key).startsWith('decor:')?ornaments.entries[n]?.item.type:null}
     }
   }
-  function togglePause(){
+  function togglePause(event){
     if(s.mode!=='story'||s.scrubbing)return
     interact()
     s.paused=!s.paused
-    mute()
+    mute(event)
   }
   play.addEventListener('click',restart)
   byId('restart').addEventListener('click',restart)
@@ -216,23 +220,55 @@ export function controls(canvas,rig,tree,plan,ornaments,cast,gifts,contents,hous
     // 键盘的 End 没有指针松开事件，暂停中定位到片尾也要回到可探索状态。
     if(!s.scrubbing&&s.t>=storyDuration)skip()
   })
-  function releaseSeek(){
+  function releaseSeek(event){
     if(!s.scrubbing)return
     s.scrubbing=false
-    if(s.t>=storyDuration)skip()
-    else mute()
+    if(s.t>=storyDuration)skip(event)
+    else mute(event)
   }
   for(const type of ['pointerup','pointercancel','lostpointercapture','blur'])seek.addEventListener(type,releaseSeek)
   back.addEventListener('click',()=>{clear();focusCanvas()})
   byId('read').addEventListener('click',()=>{interact();words.read(!words.expanded)})
-  async function toggleMusic() {
+  const soundLabels={
+    muted:'开启全部声音',
+    waiting:'关闭全部声音（等待首次操作授权）',
+    blocked:'关闭全部声音（暂时无法播放，下次操作重试）',
+    paused:'关闭全部声音（已暂停）',
+    playing:'关闭全部声音',
+  }
+  function soundUI(){
+    const status=audio.status
+    if(music.dataset.sound===status)return
+    music.dataset.sound=status
+    label(music,soundLabels[status])
+    music.setAttribute('aria-pressed',String(audio.enabled))
+    byId('sound-wait').toggleAttribute('hidden',status!=='waiting')
+    byId('sound-retry').toggleAttribute('hidden',status!=='blocked')
+    byId('sound-pause').toggleAttribute('hidden',status!=='paused')
+    byId('sound-off').toggleAttribute('hidden',status!=='muted')
+  }
+  function toggleMusic(event) {
     interact()
-    const value=!audio.enabled
-    await audio.set(value)
-    if(audio.enabled!==value)return
     mute()
-    label(music,value?'关闭音乐':'开启音乐')
-    music.setAttribute('aria-pressed',String(value))
+    audio.set(!audio.enabled,event.isTrusted)
+    soundUI()
+  }
+  function activateSound(event){
+    if(!event.isTrusted||!audio.enabled||hidden||music.contains(event.target)||resumed.has(event))return
+    if(audio.status==='playing'||audio.status==='paused')return
+    // 按钮用原生 click。让播放、暂停等先处理本次选择，避免先响出自由观赏的首拍。
+    const button=!!event.target.closest?.('button')
+    if((event.type==='click')!==button)return
+    if(event.type==='keydown'){
+      if(event.repeat||event.ctrlKey||event.metaKey||event.altKey||event.isComposing)return
+      if(event.key.length!==1&&!['Enter','Home','ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(event.key))return
+    }
+    if(event.type.startsWith('pointer')){
+      if(event.button!==0||!event.isPrimary)return
+      if((event.type==='pointerdown')!==(event.pointerType==='mouse'))return
+    }
+    audio.set(true)
+    soundUI()
   }
   async function toggleFullscreen() {
     interact()
@@ -250,11 +286,9 @@ export function controls(canvas,rig,tree,plan,ornaments,cast,gifts,contents,hous
   document.addEventListener('webkitfullscreenchange',()=>fullscreenUI(!!document.webkitFullscreenElement))
   window.desktop?.onFullscreen(fullscreenUI)
   music.addEventListener('click',toggleMusic)
+  soundUI()
   byId('reset').addEventListener('click',reset)
   fullscreen.addEventListener('click',toggleFullscreen)
-  if(settings.music.enabled)document.addEventListener('pointerdown',event=>{
-    if(!audio.enabled&&!music.contains(event.target))toggleMusic()
-  },{once:true})
 
   function take(){
     if(s.mode==='story'||s.mode==='ending'||s.mode==='closing'||words.expanded)return false
@@ -433,7 +467,7 @@ export function controls(canvas,rig,tree,plan,ornaments,cast,gifts,contents,hous
     }
     if(e.key==='Home'&&e.target!==seek) {
       e.preventDefault()
-      if(!e.repeat)reset()
+      if(!e.repeat)reset(e)
       return
     }
     if(e.target.closest('button')){
@@ -442,7 +476,7 @@ export function controls(canvas,rig,tree,plan,ornaments,cast,gifts,contents,hous
     }
     if(e.code==='Space'&&s.mode==='story'){
       e.preventDefault()
-      if(!e.repeat)togglePause()
+      if(!e.repeat)togglePause(e)
       return
     }
     if(e.target===seek||s.mode==='story')return
@@ -464,7 +498,10 @@ export function controls(canvas,rig,tree,plan,ornaments,cast,gifts,contents,hous
       commands[e.key]()
     }
   })
+  for(const type of ['pointerdown','pointerup','click','keydown'])window.addEventListener(type,activateSound)
+  if(!window.PointerEvent)window.addEventListener('touchend',activateSound,{passive:true})
   function syncUI(review) {
+    soundUI()
     const playing=s.mode==='story'
     if(current!==s.mode||watched!==s.watched) {
       current=s.mode
