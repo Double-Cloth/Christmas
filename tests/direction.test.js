@@ -7,7 +7,7 @@ import { growFir, trunkTime } from '../src/branches.js'
 import { planTree } from '../src/layout.js'
 import { blocking } from '../src/cast/blocking.js'
 import { stage } from '../src/cast/staging.js'
-import { v, TAU } from '../src/shared.js'
+import { v } from '../src/shared.js'
 import { windPhase } from '../src/snow.js'
 import { wishBeat, ascentProgress } from '../src/beats.js'
 
@@ -68,29 +68,35 @@ test('横竖四档、两侧和背面入镜。九幕定位可逆，遮挡剪接�
   }
 })
 
-test('星愿逐灯顺序、主段整圈累计角、金星停顿与手势接管不跳位',()=>{
+test('星愿逐灯顺序、主段单向短弧、零滚转、金星停顿与手势接管不跳位',()=>{
   const rig=makeCamera()
   for(let i=0;i<=300;i++){
     const t=wishBeat.join+i/300*(wishBeat.arrive-wishBeat.join)
     if(i)assert(ascentProgress(t)>ascentProgress(t-.013))
     if(i===0||i===300)near(ascentProgress(t),i/300)
   }
-  for(const [w,h] of sizes)for(const angle of [0,.31,Math.PI,-Math.PI*4]){
+  for(const [w,h] of sizes)for(const angle of [0,.31,-.79,1.57,Math.PI,-Math.PI*4]){
     rig.resize(w,h)
     rig.frame(angle)
     const base=rig.freeView(),front=rig.front()
     const sample=t=>wishView(t,base,front,w/h)
     const first=sample(2.57),last=sample(11.3)
-    near(first.yaw-last.yaw,TAU)
-    let yaw=first.yaw
+    const travel=last.yaw-first.yaw
+    assert(Math.abs(travel)>=Math.PI/4&&Math.abs(travel)<=Math.PI*5/12)
+    near(first.yaw,base.yaw)
+    assert.deepEqual(sample(0),base)
+    assert.deepEqual(sample(14),{...front,yaw:last.yaw})
+    let prev=base
     for(let i=0;i<=14*60;i++){
       const t=i/60
       const shot=sample(t)
       verify(shot)
-      if(t>=2.57&&t<=11.3){
-        assert(shot.yaw<=yaw+1e-6&&yaw-shot.yaw<.033)
-        yaw=shot.yaw
-      }
+      near(shot.roll,0)
+      assert((shot.yaw-prev.yaw)*travel>=-1e-8)
+      assert(Math.hypot(shot.yaw-prev.yaw,shot.pitch-prev.pitch)<.0045)
+      if(t<=2.57)near(shot.yaw,base.yaw)
+      if(t>=11.3)near(shot.yaw,last.yaw)
+      prev=shot
     }
     for(const t of [1.66,3.66,5.17,7.31,10.8,11.9,14]){
       const shot=sample(t)
@@ -168,11 +174,18 @@ test('横竖屏片尾的落脚点避开播放条，纪念球回程中换屏只�
     }
     const start=rig.freeView()
     rig.focus(plan.ornaments[0].point,0)
-    rig.update(.016,1.25)
-    rig.leave(1.26)
-    rig.update(.016,1.81)
+    rig.update(.016,1.59)
+    assert.ok(rig.moving)
+    rig.update(.016,1.9)
+    assert.ok(rig.focused&&!rig.moving)
+    near(rig.state.radius,rig.closeRadius)
+    rig.leave(1.91)
+    rig.update(.016,2.74)
     rig.resize(1920,1080)
-    rig.update(.016,2.53)
+    rig.update(.016,3.5)
+    assert.ok(rig.moving)
+    rig.update(.016,3.82)
+    assert.ok(!rig.focused&&!rig.moving)
     near(rig.state.radius,rig.distance)
     rig.resize(w,h)
     near(rig.freeView().radius,start.radius)

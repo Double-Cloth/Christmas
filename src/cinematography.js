@@ -1,4 +1,4 @@
-import { clamp, mix, polar, smooth, TAU, v } from './shared.js'
+import { clamp, mix, polar, smooth, v } from './shared.js'
 import { along, deerRoute, globeOffset, hold, pose } from './cast/blocking.js'
 import { actors, untying } from './story.js'
 import { performances } from './selection.js'
@@ -8,14 +8,14 @@ const rad=Math.PI/180
 export const eyeOf=view=>polar(view.radius*Math.cos(view.pitch),view.yaw,
   view.radius*Math.sin(view.pitch)).add(view.aim)
 
-export function blendViews(a,b,f,turn=false) {
+export function blendViews(a,b,f) {
   if(f<=0)return a
   if(f>=1)return b
   const delta=b.yaw-a.yaw
   return {
     aim:v().lerpVectors(a.aim,b.aim,f),
     radius:mix(a.radius,b.radius,f),
-    yaw:a.yaw+(turn?delta:Math.atan2(Math.sin(delta),Math.cos(delta)))*f,
+    yaw:a.yaw+Math.atan2(Math.sin(delta),Math.cos(delta))*f,
     pitch:mix(a.pitch,b.pitch,f),
     fov:mix(a.fov,b.fov,f),
     focus:mix(a.focus??a.radius,b.focus??b.radius,f),
@@ -44,36 +44,28 @@ function track(keys) {
 // 时间、目标三坐标、距离、方位、俯仰、视场、动作宽度、景深强度、相对焦平面。
 const wishRail=track([
   [0,     0,4.87,0,18.15,0,-.047,38,7.95,0,0],
-  [1.16,  0,7.33,0,10.48,0,-.048,39,4.54,.3,0],
-  [1.49,  0,6.86,0,10.02,0,-.057,39,4.65,.4,-.95],
-  [2.14,  0,3.68,0,11.21,0,-.023,40,6.84,.28,-1.4],
-  [2.8,   0,1.47,1.33,9.4,0,.119,41,7.86,.4,-.59],
-  [3.66,  0,.44,1.94,6.86,0,.694,41,6.91,.59,-.06],
-  [4.05,  0,.69,1.57,7.22,0,.542,41,7.5,.56,0],
-  [4.96,  0,2.61,0,10.82,0,.025,43,9.6,.29,-1.11],
-  [5.8,   0,3.78,0,13.3,0,-.021,43.8,10.21,.16,0],
-  [7.5,   0,4.79,0,16.53,0,.006,43,10.75,0,0],
-  [9.38,  0,5.72,0,14.59,0,.038,42.4,8.97,.1,0],
-  [10.61, 0,6.61,0,13.32,0,.029,42.1,8.28,.153,0],
-  [10.96, 0,6.49,0,13.93,0,.037,42.1,8.28,.1,0],
-  [11.79, 0,5.59,0,20.3,0,.047,42.4,8.97,0,0],
-  [12.57, 0,5.58,0,20.33,0,.049,42,8.95,0,0],
+  [1.19,  0,5.83,0,15.58,0,-.049,39,7.62,.08,0],
+  [1.78,  0,5.46,.27,14.83,0,-.022,39,7.42,.09,-.38],
+  [2.82,  0,2.64,1.42,12.43,0,.176,39,7.28,.18,-.51],
+  [3.94,  0,1.35,1.98,10.68,0,.379,39,6.59,.36,-.12],
+  [4.47,  0,1.52,1.67,11.24,0,.318,39,7.64,.27,-.26],
+  [5.91,  0,3.17,.26,15.38,0,.093,40,10.21,.09,-.32],
+  [7.64,  0,4.61,0,16.24,0,.006,40,10.48,0,0],
+  [9.57,  0,5.93,0,15.55,0,-.039,40,9.27,.07,0],
+  [10.68, 0,6.16,0,15.96,0,-.046,40,8.61,.06,0],
+  [11.94, 0,5.54,0,18.91,0,-.045,40,8.57,0,0],
   [14,    0,4.87,0,18.15,0,-.047,38,7.95,0,0],
 ])
 
 export function wishView(t,entry,front,aspect,reduced=false) {
   if(reduced)return entry
   const [x,y,z,d,,a,f,w,k,focus]=wishRail(t)
-  const q=clamp((t-2.57)/8.73)
-  // 先略偏离纯侧视，再用独立累计角转完一圈，最后一步也不做最短角归一化。
-  const delta=entry.yaw-Math.round(entry.yaw/Math.PI)*Math.PI
-  const bias=Math.sign(delta)*Math.max(0,Math.abs(delta)-.45)
-  const takeoff=entry.yaw-bias*smooth(.11,3.27,t)
-  const yaw=takeoff-TAU*(q-Math.sin(TAU*q)*.71/TAU)
+  // 让光点沿铜线绕树，镜头只走 54 度，尽量停在看得见星面的一侧。
+  const turn=Math.sin(entry.yaw*2)<-1e-6?1:-1
+  const yaw=entry.yaw+turn*54*rad*smooth(2.57,11.3,t)
   const view=frame(aspect,v(x,y,z),d,yaw,a,f,w,k,d+focus)
-  if(aspect>1.25)view.roll=.018*Math.sin(Math.PI*q)**2*Math.sin(TAU*q)
-  if(t<1.175)return blendViews(entry,view,smooth(0,1.175,t),true)
-  if(t>12.49)return blendViews(view,{...front,yaw},smooth(12.49,wishBeat.end,t),true)
+  if(t<1.46)return blendViews(entry,view,smooth(0,1.46,t))
+  if(t>12.07)return blendViews(view,{...front,yaw},smooth(12.07,wishBeat.end,t))
   return view
 }
 
