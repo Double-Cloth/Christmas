@@ -75,6 +75,9 @@ export function animateDeer(a,f,b) {
     -.089*idle+.084*pulse(1.33)+.251*listen+.197*watch-.21*push-.274*nuzzle+shakeYaw
     +.275*glance+(f.aspect<.77?0:.048*lower),
     .066*Math.sin(phase+.61)*movement+.087*snap+.077*listen+.041*idle,'YXZ')
+  const pivot=v(0,.094,.363)
+  a.sternum.quaternion.slerp(a.neck.quaternion,.373)
+  a.sternum.position.copy(pivot).sub(pivot.applyQuaternion(a.sternum.quaternion))
   a.head.rotation.set(-.102+.026*pulse(1.478,Math.PI*.5)-.331*shelter-.351*idle-.433*push-.137*ease
     -.172*bow+.136*photo+.104*nuzzle+.078*Math.sin(e*8.41)*nuzzle-.115*lower,
     .049+.133*movement+.223*watch+.202*listen+shakeYaw+.091*pulse(1.187)-.115*nuzzle+.12*glance,
@@ -89,14 +92,24 @@ export function animateDeer(a,f,b) {
     ear.rotation.set(-.321*twitch+.091*Math.sin(clock*1.613+i)+.14*movement,side*(.357*listen+.28*idle),
       side*(.492*twitch+.163*listen-.213*idle+.073*Math.cos(clock*1.474+i)+.174*shake))
   }
+  // 用重力在扣环局部坐标里的方向控制下垂。甩头和收蹄稍后传到三只铃，
+  // 最内侧的铃唇由皮袢托住，低头时不随胸带一起翻入皮毛。
+  const down=v(0,-1,0).applyQuaternion(a.collar.getWorldQuaternion(new T.Quaternion()).invert())
   for(const [i,bell] of a.bells.entries()){
-    const lag=.086+i*.043
+    const lag=.086+i*.043,yaw=bell.rotation.y
+    const radial=down.x*Math.sin(yaw)+down.z*Math.cos(yaw)
+    const tangent=down.x*Math.cos(yaw)-down.z*Math.sin(yaw)
     const decay=hold(2.611,2.934,3.321,3.986,e)
     const tide=Math.sin(2*phase-TAU*lag/trot)*movement
-    bell.rotation.x=.18*tide+.081*Math.sin(clock*4.19+i*.37)+.544*(idle+shelter)
-      +.26*ease+.529*push+.149*nuzzle-.288*movement
-    bell.rotation.z=.162*Math.sin(phase-3.02*lag)*movement+.261*decay*Math.sin((e-lag)*19.47)
-      +.117*paw+.112*nuzzle*Math.sin(clock*9.054)
+    const swing=.162*tide+.058*Math.sin(clock*4.19+i*.37)+.091*paw+.083*Math.sin((t-lag)*9.62)*ease
+    const pitch=Math.atan2(-Math.max(0,radial),-down.y)-.103+swing
+    const stop=i===1?-.709:-.559,slack=stop-pitch
+    bell.rotation.x=Math.max(-2.493,stop-.5*(slack+Math.sqrt(slack*slack+.027)))
+    const bank=Math.asin(clamp(tangent,-1,1))*.533+.137*Math.sin(phase-3.02*lag)*movement
+      +.214*decay*Math.sin((e-lag)*19.47)+.117*paw+.096*nuzzle*Math.sin(clock*9.054)
+    bell.rotation.z=.319*Math.tanh(bank/.319)
+    // 横摆时环沿扣底滚动，给两根金属丝留出管径。
+    bell.position.add(v(0,.0069*bell.rotation.z**2,0).applyQuaternion(bell.quaternion))
   }
   const goals=b.deerFeet=[]
   for(const leg of a.legs) {

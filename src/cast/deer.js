@@ -1,22 +1,53 @@
 import { color, smooth, TAU, v } from '../shared.js'
 import { EAR, EYE, FUR, HIDE, hinge, LIGHT, METAL, POWDER, WOOL, workshop } from './sculpt.js'
 import { hornRest, talon } from './perch.js'
+import { interpolate } from './track.js'
 
 const sides=[-1,1], umber='#593222', chestnut='#92512e', brass='#dbad68'
 const cloak='#873027', cream='#e7d0a4', scarlet='#862537'
 
 function bell(s,parent,a) {
-  const nod=s.joint(parent,.238*Math.sin(a),-.033,.251*Math.cos(a))
-  nod.rotation.y=a
-  s.band(nod,brass,METAL,.019,.004,[0,-.012,.011],{rot:[0,1.571,0],sides:13})
-  s.loft(nod,brass,METAL,[
-    [-.119,.008,.008],[-.113,.042,.041],[-.109,.051,.05],
-    [-.102,.049,.05],[-.077,.039,.039],[-.049,.032,.032],
-    [-.039,.027,.027],[-.033,.018,.018],[-.031,.006,.006],
-  ],{sides:19,plume:.011})
-  s.lens(nod,'#7a4828',METAL,[0,-.114,0],[.019,.015,.018],{sides:10})
-  s.band(nod,'#f2c780',METAL,.047,.0041,[0,-.101,0],{rot:[Math.PI*.5,0,0],sides:23})
+  const si=Math.sin(a),co=Math.cos(a)
+  const at=(x,y,z)=>[(.231+z)*si+x*co,y,(.236+z)*co-x*si]
+  const rot=[0,a,0]
+  // 皮袢压在胸带上，固定扣和可摆动的吊环一横一纵，扣轴是吊环的转心。
+  s.lens(parent,cloak,HIDE,at(0,-.018,.013),[.019,.031,.019],{rot,sides:16})
+  s.lens(parent,brass,METAL,at(0,-.001,.028),[.009,.009,.005],{rot,sides:11})
+  const lean=1.084
+  s.band(parent,brass,METAL,.014,.0031,at(0,-.062+.014*Math.cos(lean),.043-.014*Math.sin(lean)),{
+    rot:[-lean,a,0,'YXZ'],sides:24,
+  })
+  const nod=s.joint(parent,...at(0,-.062,.043))
+  nod.rotation.set(0,a,0,'YXZ')
+  s.band(nod,brass,METAL,.017,.0031,[0,-.0106,0],{rot:[0,Math.PI/2,0],sides:24})
+  s.loft(nod,'#cf9652',METAL,[
+    [-.103,.046,.046],[-.097,.047,.047],[-.084,.041,.041],
+    [-.052,.033,.033],[-.036,.028,.028],[-.029,.018,.018],[-.026,.007,.007],
+  ],{sides:22})
+  s.loft(nod,'#774822',METAL,[
+    [-.103,.046,.046],[-.094,.042,.042],[-.073,.033,.033],[-.045,.027,.027],[-.033,.005,.005],
+  ],{sides:19})
+  s.lens(nod,'#9a592c',METAL,[0,-.098,0],[.013,.018,.013],{sides:11})
+  s.stitch(nod,'#89592d',METAL,.004,[[0,-.034,0],[0,-.079,0],[0,-.096,0]],{sides:7,rings:5})
+  s.band(nod,'#f2c780',METAL,.046,.0039,[0,-.102,0],{rot:[Math.PI*.5,0,0],sides:23})
+  s.band(nod,'#e4b16d',METAL,.037,.0016,[0,-.068,0],{rot:[Math.PI*.5,0,0],sides:21,detail:true})
   return nod
+}
+
+function breastplate(s,neck) {
+  const collar=s.joint(neck,0,.191,.124)
+  collar.rotation.x=.426
+  s.loft(collar,cloak,HIDE,[
+    [-.057,.219,.225],[-.057,.228,.234],[-.053,.232,.238],[-.045,.231,.237],
+    [.041,.207,.211],[.048,.205,.209],[.052,.202,.205],[.052,.192,.194],
+  ],{sides:44})
+  for(const sign of sides){
+    const r=sign<0?.23:.208
+    s.band(collar,brass,METAL,r,.0039,[0,sign*.041,0],{
+      rot:[Math.PI/2,0,0],sides:44,shape:p=>{p.z*=sign<0?1.026:1.018},
+    })
+  }
+  return collar
 }
 
 function crown(s,head,side,flakes) {
@@ -254,51 +285,81 @@ function leg(s,body,side,fore) {
   return {...limb,side,fore,hoof}
 }
 
+// 沿脊背、胸骨两条轮廓取截面。腰背较平，肩胛处转成斜截面，胸骨连续抬升到锁带下沿。
+function coat(s,body,neck) {
+  const throat=s.joint(neck,0,-neck.position.y,-neck.position.z)
+  const sternum=s.joint(body)
+  const scarf=(y,w,d)=>{
+    const co=Math.cos(.426),si=Math.sin(.426)
+    const top=.298+y*co,center=.466+y*si
+    return [top+d*si,center-d*co,top-d*si,center+d*co,w]
+  }
+  const section=[
+    [.055,-.605,.039,-.605,.008],[.197,-.552,-.167,-.539,.167],
+    [.249,-.404,-.269,-.382,.24],[.244,-.231,-.301,-.209,.253],
+    [.238,-.054,-.327,-.016,.257],[.244,.035,-.324,.162,.25],
+    [.256,.111,-.288,.342,.245],[.271,.157,-.199,.509,.237],
+    [.287,.186,-.043,.611,.231],
+    scarf(-.094,.227,.236),scarf(-.053,.22,.226),scarf(.002,.207,.213),
+    scarf(.052,.193,.195),scarf(.124,.153,.164),scarf(.205,.129,.138),
+    scarf(.267,.093,.098),scarf(.304,.043,.042),
+  ]
+  const rings=(section.length-1)*4
+  const outline=section.map(([a,b,c,d,w])=>[(a+c)*.5,w,(d-b)*.5,(b+d)*.5])
+  const contour=section.map(([a,,c],i)=>[i,(a-c)*.5])
+  const tilt=Array.from({length:rings+1},(_,j)=>interpolate(contour,Math.min(section.length-2,j>>2),1,j*.25))
+  const honey=color('#ddb376'),ivory=color('#f2d29d'),mocha=color('#743f28')
+  s.loft(body,chestnut,FUR,outline,{
+    rings,sides:44,caps:true,
+    relief(p,u,t){
+      const a=TAU*u,front=Math.cos(a),row=t*(section.length-1)
+      p.y-=tilt[Math.round(t*rings)]*front
+      const chest=smooth(6,8.4,row)*(1-smooth(8.6,10.1,row))*smooth(.556,.991,front)
+      p.z+=chest*(.022+.011*Math.cos(22*a+.21*Math.sin(17*a)+row*.31))
+      p.y-=chest*(.016+.009*Math.cos(22*a+row*.31))
+      return p
+    },
+    bind(t,u){
+      // 低头时胸毛会聚，背皮相对展开。分两段分摊弯度，避免胸前在最深处反折。
+      const underside=.5+.5*Math.cos(u*TAU),row=t*(section.length-1)
+      const start=4.91-2.523*underside,mid=7.171-1.451*underside
+      return row<mid?[body,sternum,smooth(start,mid,row)]:[sternum,throat,smooth(mid,9.438,row)]
+    },
+    tint(c,p,u,t){
+      const a=TAU*u,front=Math.cos(a),row=t*(section.length-1)
+      const bib=smooth(5.4,8.25,row)
+      c.lerp(mocha,.386*smooth(.26,.939,-front))
+      c.lerp(honey,.768*smooth(.215,.93,front+.096*Math.cos(2.46*row+3*a)))
+      c.lerp(ivory,.827*bib*smooth(.526,.913,front+.036*Math.sin(32*a+.75*row)))
+      c.multiplyScalar(.908+.101*Math.sin(1.14*row)-.189*smooth(8.971,10.46,row)*(1-smooth(11.43,12.68,row)))
+    },
+  })
+  return sternum
+}
+
+
 export function makeDeer(parent) {
   const s=workshop(parent,'deer')
   const body=s.joint(s.base,0,.936,0)
-  const light=color('#dab27e')
-  s.string(body,chestnut,FUR,[
-    [0,.047,-.61,.012,.014],[0,.011,-.555,.141,.165],[0,-.011,-.383,.244,.256],
-    [0,-.031,-.197,.259,.281],[0,-.034,.058,.251,.293],[0,-.022,.266,.238,.289],
-    [0,.01,.411,.213,.254],[0,.025,.526,.137,.184],[0,.034,.573,.031,.034],
-  ],{sides:41,rings:32,plume:.017,tint:(c,p,u,t)=>{
-    c.lerp(light,smooth(-.071,-.253,p.y)*.829)
-    c.multiplyScalar(.821+.184*Math.sin(t*Math.PI))
-  }})
+  // 宽阔的躯干在肩胛处接入颈根，统一处理背脊和胸毛。
   const tail=s.joint(body,0,.133,-.479)
   s.string(tail,cream,FUR,[[0,0,0,.029],[0,.016,-.081,.076],[0,-.027,-.149,.058],[0,-.076,-.167,.003]],
     {sides:15,plume:.128})
   const neck=s.joint(body,0,.107,.342)
-  s.string(neck,'#ab7043',FUR,[
-    [0,-.16,-.025,.153,.162],[0,-.046,.052,.22,.227],[0,.085,.091,.231,.241],
-    [0,.188,.121,.197,.204],[0,.294,.166,.149,.164],[0,.39,.202,.122,.125],[0,.456,.237,.083,.072],
-  ],{sides:32,plume:.047,tint:(c,p,u,t)=>c.lerp(light,smooth(.152,.314,p.z)*.8)})
-  for(let j=0;j<13;j++) {
-    const x=(j-6)*.026
-    const z=.271-.057*Math.abs(j-6)/6
-    s.string(neck,j%2?'#dbb27c':'#cfa16e',FUR,[
-      [x,.218,z-.078,.02],[x,.079,z,.037],[x*.86,-.024,z+.021,.027],
-      [x*.861,-.126+.028*Math.sin(j*2.4),z-.019,.008],
-    ],{detail:true,sides:8})
-  }
-  const collar=s.joint(neck,0,.191,.124)
-  collar.rotation.x=.426
-  s.loft(collar,cloak,HIDE,[
-    [-.058,.219,.226],[-.052,.236,.241],[.044,.209,.212],[.052,.201,.204],
-  ],{sides:36})
-  for(const side of sides)s.band(collar,brass,METAL,.226-.013*side,.004,[0,side*.04,0],{rot:[Math.PI/2,0,0],sides:37})
+
+  const collar=breastplate(s,neck)
   const bells=[-.749,0,.749].map(a=>bell(s,collar,a))
   const features=headModel(s,neck)
   const saddle=harness(s,body)
   const legs=[]
   for(const side of sides)for(const fore of [true,false])legs.push(leg(s,body,side,fore))
+  const sternum=coat(s,body,neck)
   s.target(body,.287,0,.01,.256)
   s.target(body,.308,0,-.017,-.176)
   s.target(neck,.225,0,.144,.118)
   s.volume(body,.292,0,-.036,.25)
   s.volume(body,.283,0,-.037,-.244)
   s.volume(neck,.215,0,.105,.126)
-  return {...s.finish(),body,tail,neck,saddle,legs,bells,collar,...features}
+  return {...s.finish(),body,tail,neck,sternum,saddle,legs,bells,collar,...features}
 }
 
