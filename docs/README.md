@@ -206,6 +206,24 @@ npm run dev
 
 [设置文件](../src/settings.js) 还提供 `palette` 主题色，`light` 的月光、天光、微灯、窗、星与柔光强度，`snow` 的三层雪量，以及 `music.enabled` 和 `music.volume`。音量建议在 0 到 1 之间。源码改好后重新构建对应版本。原来保存的 EXE、ZIP 和视频都会保持原样。
 
+## 交给 GitHub 自动检查与发布
+
+[工作流](../.github/workflows/ci-cd.yml)已随源码提供。当前远程 [Double-Cloth/Christmas](https://github.com/Double-Cloth/Christmas) 是已有 `main` 的私有仓库。本轮只有本地提交，未推送、未开通 Pages、未创建线上发布。
+
+**维护者首次启用时**
+
+1. 在 [Pages 设置](https://github.com/Double-Cloth/Christmas/settings/pages) 确认账户套餐和权限支持从私有仓库发布。个人私有库需 GitHub Pro 等支持方案。网站可能对外公开，先核对祝福语和照片题字。请保留仓库私有属性。参见 [GitHub 的 Pages 说明](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site)。
+2. 确认 Actions 已启用，检查默认分支、`github-pages` 环境和标签保护规则。在 `Settings → Pages → Build and deployment → Source` 选择 `GitHub Actions`。如果套餐或权限不支持，检查和打包结果仍可保留，正式发布会停在部署环节。
+3. 准备公开站点内容后，按分支保护流程合并或正常推送。当前 `main` 已有上游，日常更新可用 `git push`。仅在另一次核实远程为空、工作流已备好且维护者决定首次推送时才用 `git push -u origin main`。
+
+**每次更新时**
+
+在 [Actions 运行记录](https://github.com/Double-Cloth/Christmas/actions) 打开对应提交。有效的分支或标签推送、面向默认分支的拉取请求都会执行检查。只有默认分支的正常推送才继续正式流程。Windows 复用同一次检查的网页包，打包成功才部署 Pages。线上逐文件核验成功后，才发布同一提交的便携版。
+
+- 网页预计为 [Christmas 项目站点](https://double-cloth.github.io/Christmas/)，大小写请保留，实际地址以部署输出的 `page_url` 为准。
+- 有仓库读取权限的人可在 [Releases](https://github.com/Double-Cloth/Christmas/releases) 下载同一版本的 `starfall-noel-windows-x64.exe` 和 `SHA256SUMS.txt`。按发布说明核对 SHA256。文件当前未签名。
+- 若首次推送早于 Pages 设置，补好设置后重跑失败作业。若网页已核实但附件上传中断，重跑会复查标签并续传未完的草稿。短期产物过期时重跑整轮。需要回退时用新的还原提交走相同流程，保留已有标签和版本。详见[首次设置、日志与故障处理](自动发布.md)。
+
 ## 看历史影片和分镜
 
 审片册与下面的旧操作录屏保留当时的画面、音轨和原片时码。要看这次的动作、字形、交互和归家，请运行精修版网页或便携程序。
