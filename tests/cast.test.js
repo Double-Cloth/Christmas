@@ -754,6 +754,85 @@ function stageGift(id) {
   return {packs,round,contents}
 }
 
+test('正反 60 Hz 雪兔分跳上观车板，趾垫不出边，收起时左轨下缘让开两条铜槽',()=>{
+  const {packs,round,contents}=stageGift('train')
+  const soles=rabbit.legs.map(l=>vertices(rabbit,l.end,p=>p.y<-.006))
+  const ray=new Raycaster(v(),v(0,-1,0)),p=v()
+  for(const [slot,pack] of Object.entries(packs.boxes)){
+    const seat=pack.root.getObjectByName('观车踏台'),panel=seat.children[0]
+    const guide=pack.root.getObjectByName('观车滑槽').children[0]
+    const track=pack.root.getObjectByName('左轨翻板').children[0]
+    const at=(show,close=0,elapsed=0)=>{
+      const gift={id:'train',slot,show,age:show+untying,action:elapsed?'engine':null,elapsed,serial:1,close,state:{}}
+      const frame={story:null,time:show,round,gift,aspect:16/9,quality:1}
+      packs.update(frame)
+      contents.update(frame)
+      pack.body.updateWorldMatrix(true,true)
+      return cast.update(frame)
+    }
+    const extent=(mesh,side)=>{
+      const matrix=seat.parent.matrixWorld.clone().invert().multiply(mesh.matrixWorld)
+      const attr=mesh.geometry.attributes.position
+      let x=-Infinity
+      for(let i=0;i<attr.count;i++)x=Math.max(x,side*p.fromBufferAttribute(attr,i).applyMatrix4(matrix).x)
+      return x*side
+    }
+    for(let i=0;i<=60;i++){
+      at(i/36)
+      assert.ok(extent(track,-1)-extent(guide,1)>.002)
+      at(6.4,i/60)
+      assert.ok(extent(track,-1)-extent(guide,1)>.002)
+    }
+    panel.geometry.computeBoundingBox()
+    const {min,max}=panel.geometry.boundingBox
+    for(const direction of [1,-1]){
+      const last=[null,null]
+      let printed=0,air=0
+      for(let i=0;i<=192;i++){
+        const t=(direction===1?i:192-i)/60
+        const b=at(t),local=seat.matrixWorld.clone().invert()
+        for(const [j,leg] of rabbit.legs.entries()){
+          const mark=b.rabbitFeet[j],foot=leg.end.localToWorld(leg.pad.clone())
+          assert.equal(leg.upper.userData.stretch,1)
+          near(foot,mark.point,.001)
+          if(!mark.weight){
+            assert.equal(mark.kind,'air')
+            last[j]=null
+            air++
+            continue
+          }
+          if(last[j])near(last[j],foot,.001)
+          last[j]=foot
+          if(mark.kind==='snow'){
+            near(foot,v(foot.x,terrain(foot.x,foot.z),foot.z),.001)
+            continue
+          }
+          assert.equal(mark.kind,'deck')
+          assert.equal(seat.rotation.z,0)
+          ray.ray.origin.copy(foot).y+=.036
+          const first=ray.intersectObject(panel)[0]
+          assert.ok(first&&Math.abs(first.distance-.036)<.001)
+          const sole=local.clone().multiply(leg.end.matrixWorld)
+          let depth=Infinity
+          for(const u of soles[j]){
+            p.copy(u).applyMatrix4(sole)
+            depth=Math.min(depth,p.y)
+            assert.ok(p.x>min.x+.012&&p.x<max.x-.012&&p.z>min.z+.012&&p.z<max.z-.012)
+          }
+          assert.ok(Math.abs(depth)<.001)
+          printed++
+        }
+      }
+      assert.ok(printed>=50&&air>180)
+    }
+    for(let i=1;i<=76;i++){
+      const b=at(6.4,0,i/10)
+      assert.ok(sight(rabbit,b.engine.aim)<.005)
+      assert.ok(b.rabbitFeet.every(mark=>mark.kind==='deck'&&mark.weight))
+    }
+  }
+})
+
 test('听琴踏台先升轴再翻平，松鼠正反 60 Hz 跳上实板，以指腹触窗后收回手肘',()=>{
   const {packs,round,contents}=stageGift('musicBox')
   const hand=squirrel.arms[0],palm=vertices(squirrel,hand.end)

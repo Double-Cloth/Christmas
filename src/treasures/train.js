@@ -86,15 +86,21 @@ function makeRails(parent,b,side) {
   const hinge=group(parent,v(side*.472,-.012,0))
   const tray=group(hinge,v(-side*.472,.012,0))
   const fixed=group(tray)
+  fixed.name=side<0?'左轨翻板':'右轨翻板'
   const x=side*.241
   // 翻板中央是真实的升降井。站台和松林收在井内，不会穿过整块底板。
-  b.block(fixed,'fir',side*.389,-.013,0,.186,.054,.372,.004)
+  // 下层外缘退一阶。收拢的 27.5 度里，上层仍托住黄铜包边，下层让出踏台的导槽。
+  const slab=(center,width,z,depth,bevel)=>{
+    b.block(fixed,'fir',center,-.004,z,width,.036,depth,bevel)
+    b.block(fixed,'fir',center-side*.006,-.031,z,width-.012,.018,depth-.002,.0029)
+  }
+  slab(side*.389,.186,0,.372,.004)
   b.block(fixed,'felt',side*.388,.014,0,.182,.015,.372,.002)
   b.block(fixed,'brass',side*.298,.022,0,.004,.004,.371)
   b.block(fixed,'gold',side*.474,.021,0,.006,.006,.735,.002)
   b.block(fixed,'brass',side*.482,-.009,0,.004,.011,.726)
   for(const sign of [-1,1]){
-    b.block(fixed,'fir',x,-.013,.279*sign,.482,.054,.187,.005)
+    slab(x,.482,.279*sign,.187,.005)
     b.block(fixed,'felt',x,.014,.277*sign,.477,.015,.181,.002)
     b.block(fixed,'brass',side*.149,.022,.188*sign,.296,.004,.003)
     b.block(fixed,'gold',x,.022,sign*.36,.477,.006,.005,.001)
@@ -159,15 +165,22 @@ function makeRails(parent,b,side) {
   return {hinge,tray,side}
 }
 
-// 折叠踏台竖藏在左侧壁与轨道翻板之间。先沿销槽抬高，完全越过盒沿后才向外放下。
-// 雪兔保持世界尺寸，红盒的踏台比白盒多伸出一截，确保两只后脚都能踩实。
-function footboard({root,slot},b) {
+// 雪兔保持世界尺寸，红盒的踏台比白盒多伸出一截。站位和两根销轴使用同一块木板。
+export function railSeat(slot) {
   const red=slot==='red'||!slot,green=slot==='green'
   const span=red?.338:green?.284:.261
   const depth=red?.426:green?.324:.362
   const z=red?.081:green?.219:.146
-  const seat=group(root,v(-.492,0,z))
+  return {span,depth,z,axis:-.492,height:.0085}
+}
+export const seatTime=(show,close=0)=>mix(Math.min(2.898,show),-.156,clamp(close/.963))
+
+// 折叠踏台竖藏在左侧壁与轨道翻板之间。先沿销槽抬高，完全越过盒沿后才向外放下。
+function footboard({root,slot,width=1},b) {
+  const {span,depth,z,axis,height}=railSeat(slot)
+  const seat=group(root,v(axis,0,z)),guide=group(root,v(0,0,z))
   seat.name='观车踏台'
+  guide.name='观车滑槽'
   const x=-span*.5
   b.block(seat,'bronze',x,-.00354,0,span,.00475,depth,.0019)
   b.block(seat,'fir',x,-.00119,0,span-.011,.00229,depth-.011,.00098)
@@ -177,6 +190,15 @@ function footboard({root,slot},b) {
   }
   for(const s of [-1,1]){
     const edge=s*(depth*.5-.015)
+    const rim=s*(depth*.5+.0041),gap=width*.5+axis-.003
+    for(const x of [-.003,.003]){
+      b.block(guide,'bronze',axis+x,-span*.5-.011,rim,.0024,span+.044,.006,.0007)
+    }
+    for(const y of [-.023,-span-.007]){
+      b.block(guide,'brass',axis-.003-gap*.5,y,rim,gap,.016,.005,.0007)
+    }
+    b.block(guide,'gold',axis,.0113,rim,.009,.0024,.006,.0008)
+    b.disc(seat,'brass',0,0,edge+s*.011,.00158,.022,forward,12)
     b.block(seat,'polish',x,0,edge,span-.029,.00082,.0027)
     b.block(seat,'brass',x+s*(span*.5-.015),0,0,.0026,.00082,depth-.027)
     b.disc(seat,'brass',-.0004,-.00214,edge*.664,.00323,.097,forward,12)
@@ -186,13 +208,15 @@ function footboard({root,slot},b) {
     }
     b.part(seat,star(.011,.00085),'gold',v(x,.0008,edge-s*.009),forward)
   }
+  press(guide)
   press(seat)
   const shadow=halo(seat,x,.0013,0,span*.982,depth*.994)
   return (t,close)=>{
     const stage=Math.min(1.55,Math.max(t,0))*(1-smooth(.414,.98,close))
-    seat.position.y=.0085-(span+.028)*(1-smooth(.319,1.019,stage))
-    seat.rotation.z=-half*(1-smooth(1.026,1.55,stage))
-    shadow.alpha.value=.92*smooth(2.13,2.767,t)*(1-smooth(0,.219,close))
+    guide.position.y=-.016*(1-smooth(.049,.293,stage))
+    seat.position.y=height-(span+.028)*(1-smooth(.319,1.019,stage))
+    seat.rotation.z=half*(smooth(1.026,1.55,stage)-1)
+    shadow.alpha.value=.92*smooth(2.493,2.764,seatTime(t,close))
     shadow.obj.visible=shadow.alpha.value>.001
   }
 }

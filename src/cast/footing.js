@@ -146,15 +146,18 @@ export function braceFeet(a,b,t) {
 
 export function leapFeet(a,b,hop) {
   const {from,to,position,yaw,travel,air}=hop
-  const width=a.name==='rabbit'?.094:perchWidth
+  const width=a.name==='rabbit'?.094-.009*(b.rail??0):perchWidth
+  const shift=hop.offset
+  if(shift)a.base.position.add(shift)
+  const center=shift?along(position,yaw,shift.x,shift.y,shift.z):position
   a.base.position.y-=.021*hop.press
   b[a.name+'Feet']=a.legs.map((leg,i)=>{
     const side=2*i-1
     const target=step=>footTarget(leg,step.at,step.yaw,side,step.kind,width)
-    const takeoff=target(from)
+    const takeoff=target(!air&&shift?{...from,at:center}:from)
     if(!air)return plant(leg,side,takeoff)
     const landing=target(to)
-    const mark=footTarget(leg,position,yaw,side,'air',width,.512*air)
+    const mark=footTarget(leg,center,yaw,side,'air',width,.512*air)
     mark.normal=takeoff.normal.clone().lerp(landing.normal,travel).normalize()
     mark.point.y+=mix(takeoff.point.y-from.at.y,landing.point.y-to.at.y,travel)+air*.033
     mark.weight=0
