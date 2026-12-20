@@ -416,7 +416,7 @@ export function makeCameraGift(ctx) {
     prints.update(frame)
   }
 
-  function view(frame) {
+  function view(frame,aspect=1,heightPx=Infinity) {
     const {show,action,elapsed}=frame
     // 后背、相夹和摆开的旧相纸随实际转轴居中。中间留一拍从右侧看清人、镜筒与盖板。
     const axis=frame.portrait??portrait(frame,root)
@@ -439,10 +439,22 @@ export function makeCameraGift(ctx) {
       const weight=pulse(show,2.688,3.241,4.446,5.037)
       if(weight){
         const aim=root.worldToLocal(axis.center.clone().lerp(axis.origin,.48))
-        aim.y=(1.147-axis.origin.y)/root.scale.x
         const turn=smooth(2.688,5.037,show)
-        out.insert={aim,radius:6.18/root.scale.x,yaw:.51+.08*turn,pitch:.28+.03*turn,
-          fov:34,wide:5.43/root.scale.x,weight}
+        const yaw=.51+.08*turn
+        // 先收住飞鸟和松鼠的弧顶，再随它们落位轻推到相机和队伍之间。
+        // 红盒比另外两盒窄，复开时鹿又向外让路。沿画面右轴平移，留足盒底和尾尖的余量。
+        const high=1-smooth(2.688,4.56,show)
+        const spread=axis.waiting
+        const shift=((frame.slot==='red'?.305:.165)+.31*high+.4*spread)/root.scale.x
+        aim.x+=shift*Math.cos(yaw)
+        aim.z-=shift*Math.sin(yaw)
+        // 横屏底栏占比越高，越从低处平视。窄竖屏本来就有足够的地面留白。
+        const rail=clamp((60/heightPx-.073)/.162)*smooth(.874,1.11,aspect)
+        aim.y=(mix(.862,.534,rail)+mix(.93,.59,rail)*high-axis.origin.y)/root.scale.x
+        const pitch=mix(.206,.16,rail)+.03*turn
+        const fov=mix(37.8,45.4,rail)+mix(15.95,17.14,rail)*high
+        out.insert={aim,radius:6.5/root.scale.x,yaw,pitch,fov,
+          wide:(6+2.1*high+.91*spread)/root.scale.x,weight}
       }
       return out
     }
