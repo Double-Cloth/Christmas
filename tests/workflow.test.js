@@ -254,7 +254,7 @@ function repository(){
       if(state.stop==='发布')throw new Error('中断发布')
       state.writes.push('发布')
       state.target=current
-      state.latest=current
+      if(!state.delayLatest)state.latest=current
       state.release.draft=false
     }else throw new Error('未预期的 CLI '+args.join(' '))
   }
@@ -297,6 +297,22 @@ test('先建同 SHA 的草稿，回读两份附件才发布，成品时间戳改
   assert.ok(state.notes.join('').includes(state.assets[0].browser_download_url))
 })
 
+test('重跑已发布版本也要确认 Latest，等待更新时提供既有链接且不重传或改标签',async()=>{
+  const state=repository()
+  state.delayLatest=true
+  await assert.rejects(state.run(),/未确认 Latest/)
+  assert.equal(state.release.draft,false)
+  assert.equal(state.target,current)
+  state.writes=[]
+  state.notes=[]
+  await assert.rejects(state.run(2),/未确认 Latest/)
+  const summary=state.notes.join('')
+  for(const value of [current,old,state.release.html_url,state.assets[0].browser_download_url])assert.ok(summary.includes(value))
+  state.latest=current
+  await state.run(3)
+  assert.deepEqual(state.writes,[])
+})
+
 test('单独重跑发布时即使缓存命中旧网页也必须匹配最近一次成功部署',async()=>{
   for(const deployed of [newer,old,null]){
     const state=repository()
@@ -310,6 +326,7 @@ test('单独重跑发布时即使缓存命中旧网页也必须匹配最近一�
   assert.deepEqual(state.writes,['草稿',file,sums])
   assert.equal(state.release.draft,true)
   assert.equal(state.latest,old)
+  assert.ok(state.notes.join('').includes(newer))
 })
 
 test('最后核对站点期间草稿标记、目标或附件被修改时保留草稿且不更新 Latest',async()=>{

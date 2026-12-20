@@ -440,7 +440,7 @@ jobs:
                 '草稿附件发生变化，停止发布')
               gh(['release','edit',tag,'--repo',repo,'--draft=false','--latest'])
               release=findRelease()
-              check(release&&!release.draft&&latest()?.release.id===release.id,'发布后未确认 Latest 与本次提交一致')
+              check(release&&!release.draft,'发布后未确认正式版状态')
               assets=inspect(release,size,digest)
             }
             check(assets.size===2,'正式版附件不完整，禁止覆盖')
@@ -448,10 +448,15 @@ jobs:
             check(download?.endsWith('/'+exe)&&release.html_url,'无法取得发布或下载地址')
             note('已核实提交 '+sha+'，Windows x64 便携版 SHA256 为 '+digest+'。')
             note('[网页版]('+page+') · [正式版 '+tag+']('+release.html_url+') · [下载 EXE]('+download+')')
+            // 如果上次发布已成功写入但 Latest 尚未更新，重试也不能忽略这一步。
+            check(latest()?.release.id===release.id,'未确认 Latest 指向本次正式版，请复核发布列表。已保留原附件和标签')
           }
           publish().catch(error=>{
             console.error(error.message)
-            note('站点 '+page+' 已通过提交 '+sha+' 的线上核验，正式版步骤失败。请检查 '+tag+' 及草稿附件后重试。')
+            note('站点 '+page+' 的前置检查对应提交 '+sha+'，正式版步骤失败。请核对 '+tag+' 和附件状态后重试。')
+            try{
+              note('最近成功的 Pages 部署提交为 '+(deployedCommit()||'未知')+'。')
+            }catch{note('无法确认最近的 Pages 部署，请查看环境记录。')}
             try{
               const now=latest()
               note(now?'当前 Latest 为 '+now.release.html_url+'，提交 '+now.commit+'。':'当前没有已发布的 Windows 正式版。')
