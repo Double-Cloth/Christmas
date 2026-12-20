@@ -5,7 +5,7 @@ import { homeBeat } from '../beats.js'
 import { along, arc, blocking, ground, hold, path, pose } from './blocking.js'
 import { hornRest } from './perch.js'
 import { forks, transfer } from './climb.js'
-import { lidTap } from './track.js'
+import { hopRoute, lidTap } from './track.js'
 
 const cup=angle=>Math.atan2(Math.sin(angle),Math.cos(angle))
 function place(b,id,to,yaw,a=1,lift=0) {
@@ -202,10 +202,73 @@ function tableau(b,gift) {
   b.swap=swap*f
 }
 
+function joinPitch(b,g) {
+  const {slot,root,show,action,elapsed}=g
+  const red=slot==='red',green=slot==='green'
+  const leave=clamp((g.close??0)/.964)
+  const t=mix(Math.min(show,7.301),4.864,leave)
+  if(t<=4.864)return
+  const clock=action==='replay'?.5*elapsed:action?elapsed:-1
+  const facing=root.getWorldDirection(v())
+  const angle=Math.atan2(facing.x,facing.z)
+  const sideline=(x,z)=>{
+    const p=root.localToWorld(v(x,0,z))
+    return ground(p.x,p.z)
+  }
+  const left=sideline(red?-1.128:green?-1.103:-1.051,.084)
+  const right=sideline(red?1.113:green?1.043:.938,.084)
+  const rabbit=green?[
+    [5.684,6.184,ground(-2.817,2.876),-.15,.249],
+    [6.441,7.003,left,angle+1.439,.303],
+  ]:red?[
+    [5.046,5.488,ground(-1.739,2.767),.952,.219],
+    [5.601,6.046,ground(-.541,3.113),1.161,.287],
+    [6.163,6.591,ground(.482,3.629),1.038,.238],
+    [6.742,7.167,left,angle+1.439,.263],
+  ]:[
+    [5.366,5.811,ground(-2.312,2.782),.738,.271],
+    [5.967,6.426,ground(-1.17,3.411),.988,.254],
+    [6.584,7.103,left,angle+1.439,.334],
+  ]
+  // 先从枝杈落到后盖外的雪上。红盒必须绕到铰轴右边才有下落空间。
+  const mouse=red?[
+    [5.248,5.986,ground(3.503,2.451),1.105,.493,.041,-.154],
+    [6.146,6.551,ground(3.557,3.175),-.412,.256],
+    [6.723,7.153,right,angle-1.436,.217],
+  ]:green?[
+    [5.165,5.913,ground(1.19,3.401),-1.083,.513],
+    [6.065,6.522,ground(.16,3.788),-1.16,.279],
+    [6.706,7.191,right,angle-1.436,.243],
+  ]:[
+    [5.517,6.311,ground(2.239,3.36),.083,.483,.124],
+    [6.516,7.097,right,angle-1.436,.307],
+  ]
+  function hop(id,steps,start,end,rise){
+    const name=id+'Yaw',kind=id==='squirrel'?'branch':'snow'
+    const route=hopRoute(t,b[id],b[name],steps,kind)
+    if(clock>=0&&clock<=end+.14){
+      const jump=arc(start,end,clock)*(1-smooth(0,.188,leave))
+      route.press=Math.max(route.press,arc(start-.137,start,clock),arc(end,end+.135,clock))
+      if(jump){
+        route.position=route.position.clone()
+        route.position.y+=rise*jump
+        route.air=jump
+      }
+    }
+    b[id]=route.position
+    b[name]=route.yaw
+    b[id+'Hop']=route
+  }
+  hop('rabbit',rabbit,1.968,2.484,.317)
+  hop('squirrel',mouse,2.064,2.618,.369)
+  b.cheer=hold(1.931,2.195,2.486,3.073,clock)*(1-smooth(0,.27,leave))
+  if(g.match)b.match={ball:g.match,look:smooth(6.875,7.174,t),turn:smooth(6.982,7.284,t)}
+}
+
 function present(b,frame) {
   const g=frame.gift
   if(!g?.root)return
-  const {id,show,elapsed,action,slot}=g
+  const {id,show,slot}=g
   if(id==='camera')tableau(b,g)
   else if(id==='train'){
     const w=gifts[['green','ivory','red'].indexOf(slot)]?.w??1.25
@@ -222,13 +285,7 @@ function present(b,frame) {
     const reach=slot==='green'?-.048:slot==='ivory'?.036:.06
     fromBox(b,g,'squirrel',v(span*.5-.044+(-.038+reach)*touch+.025*step,.014,.074-.235*step),-1.319-.097*step,f,.388)
   }else if(id==='cleats'){
-    const f=smooth(5.086,7.252,show)
-    const cheer=['kick','left','right'].includes(action)?hold(1.931,2.195,2.486,3.073,elapsed):0
-    for(const [who,x] of [['rabbit',-.81],['squirrel',.808]]) {
-      fromBox(b,g,who,v(x*1.161,0,.084),-x*1.777,f,.31)
-      b[who].y=mix(b[who].y,terrain(b[who].x,b[who].z)+cheer*.469,f*(1-(g.close??0)))
-    }
-    b.cheer=cheer*(1-smooth(0,.965,g.close??0))
+    joinPitch(b,g)
   }else if(id==='whale') {
     const data=gifts[['green','ivory','red'].indexOf(slot)]??gifts[0]
     const sx=g.root.scale.x

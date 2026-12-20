@@ -5,7 +5,7 @@ import { terrain } from '../clearing.js'
 import { homeBeat } from '../beats.js'
 import { gifts } from '../layout.js'
 import { along, arc, goldBeat, hold, pose } from './blocking.js'
-import { basketSteps, braceFeet, forkSteps, stirrupSteps } from './footing.js'
+import { basketSteps, braceFeet, forkSteps, leapFeet, stirrupSteps } from './footing.js'
 import { rigging } from './hoist.js'
 import { perchRobin, robinFeet } from './perch.js'
 import { forks, handhold, perchWidth } from './climb.js'
@@ -77,7 +77,7 @@ export function animateRabbit(a,f,b) {
   const acorn=alt?hold(2.118,2.363,2.908,3.221,e):0
   const tap=alt?0:hold(2.188,2.647,2.848,3.279,e)
   const jump=arc(.565,1.154,e)+arc(1.323,2.063,e)+arc(7.774,8.172,t)
-    +arc(8.274,8.721,t)+arc(9.431,9.742,t)+leap+first
+    +arc(8.274,8.721,t)+arc(9.431,9.742,t)+leap+first+(b.rabbitHop?.air??0)
   const compress=arc(.352,.613,e)+arc(1.075,1.36,e)+arc(1.989,2.263,e)
     +arc(7.591,7.812,t)+arc(8.097,8.319,t)+arc(8.604,8.86,t)+arc(9.281,9.483,t)
     +arc(9.668,9.973,t)+arc(25.942,26.231,t)+b.lift.landing+arc(28.384,28.547,t)+arc(28.926,29.144,t)
@@ -101,6 +101,7 @@ export function animateRabbit(a,f,b) {
   a.head.rotation.x-=.119*raise+.136*facing
   a.head.position.x+=.031*lift
   a.head.rotation.y+=.263*lift
+  a.body.rotation.x-=.184*(b.cheer??0)
   if(f.ending!=null){
     // 星光越过兔耳时把重心移回脚跟，分担颈部的仰角。
     a.body.rotation.x-=.234*hold(homeBeat.lift+.362,5.834,homeBeat.arrive+.079,8.398,f.ending)
@@ -132,6 +133,7 @@ export function animateRabbit(a,f,b) {
     a.head.position.y-=.021*compress
     basketSteps(a,b,t)
   }
+  else if(b.rabbitHop)leapFeet(a,b,b.rabbitHop)
   else if(brace)braceFeet(a,b,t)
   else animalFeet(a,true,gait,stride,jump+.711*settle,compress+prod,jump>0||photo>.29)
   const train=f.gift?.id==='train'?f.gift:null
@@ -149,7 +151,8 @@ export function animateRabbit(a,f,b) {
       .179+.046*clean+.026*turn)
     rest.y+=(i===1?.151:.056)*clean
     rest.y+=.217*(b.cheer??0)+.096*snap
-    rest.z+=.024*(b.cheer??0)+.049*snap
+    rest.z+=.049*snap-.019*(b.cheer??0)
+    rest.x+=side*.057*(b.cheer??0)
     let target, contact=0
     if(prod&&i===0){target=v(-.175,.386,.153);contact=prod}
     if(pull){target=b.basket.clone().add(v(-.214,.332,.138+side*.087));contact=pull}
@@ -195,7 +198,7 @@ export function animateRabbit(a,f,b) {
       target.y=terrain(target.x,target.z)+.041
       contact=settle
     }
-    paws(a,i,target,rest,contact,cheer*side*.736,onLift||brace?1:1.175)
+    paws(a,i,target,rest,contact,cheer*side*.736,onLift||brace||b.rabbitHop?1:1.175)
     if(catchGold)cradle(a.arms[i],b.gold,b.rabbitYaw,catchGold)
     if(globe)cradle(a.arms[i],b.globe,b.rabbitYaw,globe*(1-lift))
   }
@@ -207,7 +210,7 @@ export function animateSquirrel(a,f,b) {
   const grab=hold(1.231,1.542,2.644,2.99,e)
   const peek=hold(1.643,1.95,2.313,2.58,e)
   const hide=hold(2.16,2.393,2.641,2.929,e)
-  const leap=arc(.617,1.175,e)+arc(3.052,3.585,e)
+  const leap=arc(.617,1.175,e)+arc(3.052,3.585,e)+(b.squirrelHop?.air??0)
   const climb=hold(29.017,29.292,30.979,31.192,t)+hold(34.219,34.443,35.081,35.51,t)
     +hold(37.12,37.277,38.886,39.218,t)+hold(39.39,39.62,40.43,40.844,t)
     +hold(45.609,45.873,47.254,47.612,t)+hold(47.844,48.199,50.819,51.064,t)
@@ -313,6 +316,7 @@ export function animateSquirrel(a,f,b) {
     ear.rotation.set(.074*Math.sin(clock*1.943+i)-.15*climb,-.422+.747*i,(i?-.164:.137)-flick*.172)
   }
   const tailLift=b.cheer??0
+  a.body.rotation.x-=.099*tailLift
   for(const [i,k] of a.tail.entries()) {
     const h=clock-.059*i
     const flutter=Math.sin(h*2.94+i*.38)*.063+.064*Math.sin(h*16.201)*stride
@@ -340,13 +344,15 @@ export function animateSquirrel(a,f,b) {
     const offset=new T.Quaternion().setFromUnitVectors(local,aim.normalize())
     a.tail[0].quaternion.slerp(offset,Math.max(clear,hide,duck))
   }
-  if(route)forkSteps(a,b)
+  if(b.squirrelHop)leapFeet(a,b,b.squirrelHop)
+  else if(route)forkSteps(a,b)
   else if(riding)stirrupSteps(a,b,t)
   else animalFeet(a,false,gait,stride*(1-.84*lift),leap+climb*(1-.86*lift),tumble+.49*lift,true)
   for(const [i] of a.arms.entries()){
     const side=i*2-1
     const rest=v(side*(.069-.024*cozy),.131+.051*cozy+.097*stride*Math.sin(gait+i*Math.PI),.155+.044*climb)
     rest.y+=.19*tailLift+.042*(b.snap??0)
+    rest.x+=.054*side*tailLift
     let target,contact=0
     if(grab){
       const yaw=Math.atan2(b.catch.x-b.squirrel.x,b.catch.z-b.squirrel.z)
@@ -396,7 +402,7 @@ export function animateSquirrel(a,f,b) {
       target=close.root.localToWorld(v(.241,.389,.071))
       contact=touch
     }
-    paws(a,i,target,rest,contact,0,route||riding?1:1.175)
+    paws(a,i,target,rest,contact,0,route||riding||b.squirrelHop?1:1.175)
     if(route?.grip){
       const wrist=a.arms[i].end
       const down=new T.Quaternion().setFromEuler(new T.Euler(Math.PI/2,forks[route.limb].yaw,0,'YXZ'))

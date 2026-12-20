@@ -267,6 +267,7 @@ export function makeCleats(ctx) {
     for(const lift of lifts)lift(frame,foot,t)
     field.update(show,close,t,foot,reduced)
     ball.update(frame,foot,t)
+    frame.match=ball.ball.getWorldPosition(v())
   }
   function view(frame){
     const {foot,t}=strike(frame)

@@ -31,6 +31,28 @@ export const hold=(a,b,c,d,t)=>smooth(a,b,t)*(1-smooth(c,d,t))
 export const along=(p,angle,x,y,z)=>v(p.x+x*Math.cos(angle)+z*Math.sin(angle),p.y+y,p.z+z*Math.cos(angle)-x*Math.sin(angle))
 export const ground=(x,z,offset=0)=>v(x,terrain(x,z)+offset,z)
 
+// 每跳由上一处支点起飞，到达下一处后停稳再蹬地。转向只发生在腾空期间。
+export function hopRoute(t,origin,heading,steps,kind='snow') {
+  let from={at:origin,yaw:heading,kind},press=0
+  for(const [start,end,at,yaw,rise,dx=0,dz=0,surface='snow'] of steps){
+    press=Math.max(press,arc(start-.132,start,t),arc(end,end+.127,t))
+    if(t<=start)break
+    const turn=yaw-from.yaw
+    const to={at,yaw:from.yaw+Math.atan2(Math.sin(turn),Math.cos(turn)),kind:surface}
+    if(t>=end){from=to;continue}
+    const travel=(t-start)/(end-start),air=arc(start,end,t)
+    const position=from.at.clone().lerp(at,travel)
+    position.x+=air*dx
+    position.y+=air*rise
+    position.z+=air*dz
+    const angle=mix(from.yaw,to.yaw,smooth(.016,.948,travel))
+    const loads=from.kind==='branch'?{home:1-smooth(0,.178,travel)}:null
+    return {from,to,position,yaw:angle,travel,air,press,loads}
+  }
+  const loads=from.kind==='branch'?{home:1}:null
+  return {from,to:from,position:from.at,yaw:from.yaw,travel:0,air:0,press,loads}
+}
+
 // 手掌与纸盖共同使用这一刻的受力曲线，避免指节到达时纸面仍在上一次回弹的位置。
 export function lidTap(action,index) {
   if(action?.id==='rabbit'&&index===0)return Math.exp(-(((action.t-2.73)*17)**2))
