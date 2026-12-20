@@ -147,6 +147,29 @@ test('主片按实际秒检查角速度和机位连续性，剪接两端停稳�
   }
 })
 
+test('减动叠化两侧都能容纳继续拔高的树梢，底部按横屏和竖屏安全区留地',()=>{
+  const plan=planTree(),rig=makeCamera()
+  for(const [w,h,room]of [[568,320,77],[740,500,125],[1366,768,78],[390,844,149],[320,960,125],[768,1024,78],[1920,1080,78]]){
+    rig.resize(w,h,room)
+    const front=rig.front()
+    for(let i=0;i<=600;i++){
+      const t=14+i/60
+      const foot=blocking(plan,t,w/h).rabbit
+      for(const reduced of [false,true]){
+        const shot=storyView(t,front,front,w/h,reduced,h,room)
+        for(const view of [shot,shot.dissolve?.view]){
+          if(!view)continue
+          rig.direct(view)
+          const top=(1-trunkPoint(trunkHeight(t)).project(rig.camera).y)/2
+          const p=foot.clone().project(rig.camera)
+          assert.ok(top>.08&&((reduced&&t<22.75)||top<.12),`${w}×${h} 第 ${t} 秒树梢余量 ${top}`)
+          assert.ok(Math.abs(p.x)<.966&&(1+p.y)*h/2>room+6,`${w}×${h} 第 ${t} 秒兔脚 ${p.toArray()}`)
+        }
+      }
+    }
+  }
+})
+
 test('冷杉长高时横移二十到三十五度，远窗保持同侧，树梢和兔脚留有空间',()=>{
   const plan=planTree(),rig=makeCamera()
   for(const [w,h]of [[1920,1080],[1366,768],[568,320],[390,844],[320,960],[768,1024]]){

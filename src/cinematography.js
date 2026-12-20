@@ -174,7 +174,7 @@ const edits=[
 ]
 
 // 减少动态时用固定机位，两个视角同时观察当前时刻的动作，柔和叠化。
-const cuts=[0,1.27,5,7.18,9.15,11.36,15.08,18.3,21.53,24.08,26.57,29.17,31.46,34,
+const cuts=[0,1.27,5,7.18,9.15,11.36,13.52,15.08,16.73,18.3,21.53,24.08,26.57,29.17,31.46,34,
   35.82,37.43,38.67,39.94,41.32,43.23,45.71,46.94,48.4,50.22,52.47,54.32,56.32,
   58.43,60.12,62.89,64.353,65.21,67.051,68.94,70.49,71.74,74.26,76.914,80]
 function dissolve(current,previous,weight) {
@@ -189,10 +189,12 @@ export function storyView(t,entry,front,aspect,reduced=false,height=Infinity,roo
     function still(i) {
       if(i===0)return entry
       if(i>=cuts.length-2)return front
-      const at=mix(cuts[i],cuts[i+1],.6)
+      // 固定镜头须留住叠化结束前长出的树梢，幼苗和低枝各多停一档。
+      const growth=cuts[i]>=11.36&&cuts[i]<24.08
+      const at=growth?Math.min(24.05,cuts[i+1]+.38):mix(cuts[i],cuts[i+1],.6)
       const shot=storyView(at,front,front,aspect,false,height,room)
       const view=shot.dissolve?.weight>.5?shot.dissolve.view:shot
-      return {...view,dissolve:null,fov:Math.min(123,view.fov*(at<5?1.07:1.21))}
+      return {...view,dissolve:null,fov:Math.min(123,view.fov*(growth?1.019:at<5?1.07:1.21))}
     }
     const i=Math.max(0,cuts.findLastIndex(x=>x<=t))
     const view=still(i)
@@ -201,7 +203,8 @@ export function storyView(t,entry,front,aspect,reduced=false,height=Infinity,roo
   }
   const shot=storyShot(t,entry,front,aspect)
   // 矮横屏向下多取一条雪地容纳播放栏。保留眼点和空球透过远窗的光轴。
-  const inset=aspect>1?clamp((room/height-.09)*1.46,0,.215)*hold(4.524,5.526,75.973,78.273,t):0
+  const limit=.215-.045*hold(11.36,13.98,24.05,25.42,t)
+  const inset=aspect>1?clamp((room/height-.09)*1.46,0,limit)*hold(4.524,5.526,75.973,78.273,t):0
   if(!inset)return shot
   const fit=view=>({...view,shift:inset/2,fov:2*Math.atan(Math.tan(view.fov*rad/2)/(1-inset))/rad})
   const view=fit(shot)
