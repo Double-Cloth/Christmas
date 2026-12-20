@@ -381,7 +381,10 @@ export function animateSanta(a,f,b,deer) {
   const hush=action?.box?hold(3.923,4.664,5.389,6.165,note):0
   const knock=action?.box?hold(1.957,2.432,3.621,4.018,note):0
   const high=action?.box==='ivory'?knock:0
-  const pass=action?.box&&action.box!=='red'?hold(1.663,1.918,2.141,2.409,note)+hold(3.806,4.183,4.381,4.645,note):0
+  // 收回叩盖的手臂时先屈膝，再迈步穿过上方两排灯。
+  const retreat=action?.box==='ivory'?hold(3.458,3.887,4.381,4.645,note):hold(3.806,4.183,4.381,4.645,note)
+  const lowWire=action?.box==='ivory'?hold(1.72,1.946,2.087,2.28,note)+hold(3.941,4.143,4.339,4.516,note):0
+  const pass=action?.box&&action.box!=='red'?hold(1.663,1.918,2.141,2.409,note)+retreat:0
   const rap=arc(2.542,2.938,note)+arc(2.982,3.358,note)
   const ride=1-smooth(60.849,61.883,t)
   const trot=hold(53.122,54.147,59.265,60.632,t)
@@ -412,7 +415,7 @@ export function animateSanta(a,f,b,deer) {
   const stride=(t-53.099)*TAU/.408
   const hips=a.hip
   hips.position.y+=(b.santaStride?.017:.036)*walk*Math.sin(2*beat-.58)-.119*land-.19*crouch-.089*knock-.065*courtesy+.019*high-.165*pass
-  hips.position.y+=.005*Math.sin(clock*2.194)-.093*duck
+  hips.position.y+=.005*Math.sin(clock*2.194)-.093*duck-.105*lowWire
   hips.position.y=mix(hips.position.y,saddle.y-b.santa.y+.09-.016*Math.sin(2*stride-1.791)*trot,
     1-smooth(60.89,61.221,t))
   hips.position.z=-.139*ride-.119*crouch-.054*knock
@@ -464,7 +467,7 @@ export function animateSanta(a,f,b,deer) {
       +.139*wave-.232*hush-.32*hold(67.277,67.547,67.946,68.42,t)+knock*(b.knockHand===0?-.515:.53)
       +.315*nod*Math.sin((t-72.712)*11.042)-.13*photo+.14*pet+duck*(t<67?.664:-.561),
     -.061*Math.sin(clock*.98)-.288*hush-.086*wave-.173*photo+.101*nod+.091*salute+.069*high,'YXZ')
-  a.head.rotation.x+=.16*knock+.033*rap*knock
+  a.head.rotation.x+=.16*knock+.033*rap*knock+.103*lowWire
   if(pet)a.head.rotation.y+=(petHand*2-1)*.422*pet
   a.beard.forEach((node,i)=>{
     const delay=.061*i
