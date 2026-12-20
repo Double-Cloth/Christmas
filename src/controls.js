@@ -421,9 +421,12 @@ export function controls(canvas,rig,tree,plan,ornaments,cast,gifts,contents,hous
   objects.addEventListener('blur',()=>{hover=null})
   function buildList() {
     const g=s.gift
-    const key=[s.mode,g?.slot,g?.id,!g||story.ready(),g?.operation,g?.serial].join('/')
+    // 伙伴回应、星愿与树下共用选项。按下 Esc 后，不能在选择和回车之间把焦点改回星愿。
+    const list=g||s.mode==='story'||s.mode==='ending'?s.mode:'free'
+    const key=[list,g?.slot,g?.id,!g||story.ready(),g?.operation,g?.serial].join('/')
     if(key===model)return
     model=key
+    const selectedId=tabOrder[objects.selectedIndex]
     objects.replaceChildren()
     tabOrder=[]
     function add(id,description) {
@@ -452,6 +455,8 @@ export function controls(canvas,rig,tree,plan,ornaments,cast,gifts,contents,hous
       }
       for(const [i] of picker.banks.entries())add('snow:'+i,'轻摇覆雪树枝 '+(i+1))
     }
+    const index=tabOrder.indexOf(selectedId)
+    if(index!==-1)objects.selectedIndex=index
     choices.hidden=!tabOrder.length
   }
   window.addEventListener('keydown',e=>{
