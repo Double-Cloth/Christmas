@@ -353,6 +353,54 @@ test('回信按门缝、开门、读信、杯口相遇顺序展开，收纳先�
   near(letterPose({...cups,close:1}).t,0)
 })
 
+test('门环两声都敲到铜砧，回弹不入木，提前收盒不重敲',()=>{
+  const {item,sample}=sceneFor(makeLetter)
+  const pivot=item.targets.find(x=>x.action==='door').node.parent
+  const panel=pivot.parent.children.find(n=>n!==pivot).children[0]
+  const hammer=pivot.children[0].children[0]
+  const axis=new T.Vector3(0,0,-1)
+  const ray=new T.Raycaster(new T.Vector3(-.441,.237,.5),axis)
+  const surface=ray.intersectObject(new T.Mesh(panel.geometry,panel.material))[0].point
+  const matrix=new T.Matrix4(),p=new T.Vector3(),contact=p.clone()
+  const vertices=hammer.geometry.attributes.position
+  function gap(elapsed,close=0){
+    sample({action:'door',elapsed,close})
+    matrix.copy(panel.matrixWorld).invert().multiply(hammer.matrixWorld)
+    let distance=Infinity
+    for(let i=0;i<vertices.count;i++){
+      p.fromBufferAttribute(vertices,i)
+      if(p.y>-.17)continue
+      p.applyMatrix4(matrix)
+      const d=p.z-surface.z
+      if(d<distance){
+        distance=d
+        contact.copy(p)
+      }
+    }
+    return distance
+  }
+  for(const hit of [.281,.587]){
+    assert.ok(gap(hit-.001)>.002)
+    for(const t of [hit,hit+.8/30]){
+      near(gap(t),0,1e-7)
+      assert.ok(contact.distanceTo(surface)<.00021)
+      near(pivot.parent.rotation.y,0)
+    }
+    assert.ok(gap(hit+.043)>.003)
+  }
+  for(let t=0;t<=1.75;t+=1/240)assert.ok(gap(t)>=-1e-7)
+  for(const elapsed of [.16,.484,6.6]){
+    let last=gap(elapsed)
+    if(elapsed<.6)assert.ok(last>.13)
+    for(let n=1;n<=80;n++){
+      const d=gap(elapsed,n/80)
+      assert.ok(d>=-1e-7&&d<=last+1e-7)
+      last=d
+    }
+    near(last,0,1e-7)
+  }
+})
+
 for(const [id,make] of Object.entries({train:makeTrain,musicBox:makeMusicBox,letter:makeLetter})){
   test(id+' 在最小盒内完整收合，切换姿势、降动态和反复开关无新增节点',()=>{
     const {root,item,sample,state,box}=sceneFor(make)

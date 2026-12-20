@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { group, mix, random, smooth, TAU, v } from '../shared.js'
+import { clamp, group, mix, random, smooth, TAU, v } from '../shared.js'
 import { cutout, half, halo, motes, pineTree, press, star } from './heritage.js'
 
 // 保留远处木屋的立面坐标。缩浅侧墙与进深，给折页和后方灯片留出空间。
@@ -172,22 +172,29 @@ function wreath(b,door) {
 function entry(wall,b) {
   const joint=group(wall,v(.802,.052,.057))
   const door=group(joint)
+  const length=.203,depth=.027,rest=Math.asin(depth/length)
+  const anvilY=.438-length*Math.cos(rest)
+  const first=.281,second=.587
   b.block(door,'fir',-.374,.486,.0,.758,.969,.051,.013)
   for(let j=0;j<7;j++)b.block(door,'leaf',-.056-j*.107,.487,.029,.103,.936,.014,.004)
   for(const y of [.127,.863]){
-    b.block(door,'gunmetal',-.067,y,.047,.216,.043,.017,.006)
+    b.block(door,'gunmetal',-.067,y,.045,.216,.043,.022,.006)
     for(const x of [-.041,-.109,-.155])b.oval(door,'brass',x,y,.057,.011,.011,.008,8)
   }
-  b.block(door,'brass',-.441,.318,.057,.168,.177,.023,.011)
+  b.block(door,'brass',-.441,.303,.05,.168,.207,.036,.011)
   b.oval(door,'bronze',-.441,.299,.075,.067,.073,.023,13)
+  // 砧面和转轴同深。扣头静止时抵住砧心，向外提环才会离开。
+  b.disc(door,'brass',-.441,anvilY,.088,.041,.05,face,28)
+  b.band(door,'gold',-.441,anvilY,.111,.038,.004)
+  b.disc(door,'bronze',-.441,.437,.054,.03,.045,face)
   b.oval(door,'gold',-.441,.437,.083,.052,.036,.035)
-  b.block(door,'gold',-.423,.119,.051,.453,.018,.011)
+  b.block(door,'gold',-.423,.119,.043,.453,.018,.021)
   wreath(b,door)
   press(door)
   const ring=group(joint,v(-.441,.438,.113))
   const handle=group(ring)
   b.band(handle,'gold',0,-.097,0,.108,.022,null,46)
-  b.oval(handle,'brass',0,-.203,0,.031,.033,.027)
+  b.oval(handle,'brass',0,-length,0,.031,.033,depth,16).rotation.x=rest
   b.oval(handle,'polish',0,-.21,.016,.021,.018,.013)
   press(handle)
   const strike=group(ring,v(0,-.098,0))
@@ -201,18 +208,25 @@ function entry(wall,b) {
   b.oval(hanger,'pewter',0,-.127,0,.015)
   b.part(hanger,star(.018,.004),'gold',v(0,-.077,.054))
   press(hanger)
-  return {strike,set(t,signal,open,hover){
-    const bob=(when,back)=>smooth(when,when+.147,signal)*(1-smooth(when+.151,when+back,signal))
-    const knock=bob(.012,.269)+bob(.333,.587)
-    const hit=Math.max(0,signal-.589)
-    const tremor=Math.sin(57*hit)*Math.exp(-hit*11)
-    const wobble=signal>0?0:Math.sin(Math.max(0,t-5.781)*7)*Math.exp(-Math.max(0,t-5.781)*2.117)
-    ring.rotation.x=-.113-1.019*knock-.29*wobble-.078*tremor
+  return {strike,set(t,age,open,hover,close){
+    // 提起后加速落下，砧面只允许朝外回弹。收合中卸去余摆，不倒放两次敲击。
+    const free=1-smooth(0,.23,close)
+    const bob=(start,hit)=>{
+      const fall=clamp((age-start-.151)/(hit-start-.151))
+      // 贴砧停足一帧再回弹，30 帧画面也能看到接触点。
+      const bounce=clamp((age-hit-.028)/.052)
+      return smooth(start,start+.147,age)*(1-fall*fall)+.047*Math.sin(Math.PI*bounce)*(1-bounce)
+    }
+    const knock=bob(.012,first)+bob(.333,second)
+    const sway=Math.max(0,t-5.781)
+    const wobble=age>0?0:free*Math.sin(sway*7)**2*Math.exp(-sway*2.117)*(1-smooth(6.68,7.19,t))
+    ring.rotation.x=-rest-1.019*free*knock-.29*wobble
     ring.rotation.z=.097*wobble
     joint.rotation.y=-1.523*open
     bell.rotation.x=-half*(1-smooth(4.94,5.384,t))
+    const ringBell=dt=>dt>0?Math.sin(dt*19)*Math.exp(-dt*2.9):0
     bell.rotation.z=.23*Math.sin(Math.max(0,t-5.199)*14)*Math.exp(-Math.max(0,t-5.199)*2.71)
-       +.16*Math.sin(Math.max(0,signal-.26)*19)*Math.exp(-Math.max(0,signal-.24)*2.9)
+       +free*(.13*ringBell(age-first)+.11*ringBell(age-second))
     glint.alpha.value=smooth(5.8,6.39,t)*(.178+.448*Math.abs(wobble)+(hover==='door'?.33:0))*(1-open)
   }}
 }
@@ -466,7 +480,8 @@ export function cottage(book,b) {
     x:rand(-.419,.421),z:rand(.479,.551),speed:rand(.28,.42),phase:rand(),r:rand(.003,.009),
   }))
   const tip=v(),cabLight=v()
-  function animate(t,signal,show,open,blend,reduced,hover){
+  function animate({t,signal,show,open,blend,age},{reduced,hover,close=0}){
+    if(reduced)show=7.2
     const p=smooth(3.06,4.12,t)
     const warm=smooth(5.39,6.19,t)
     // 合拢时各纸层沿书脊压平，书页先张开，木屋才依次展开侧墙和屋瓦。
@@ -482,7 +497,7 @@ export function cottage(book,b) {
     paving(t,open)
     const pull=smooth(1.347,2.417,signal)
     kitchen.set(open,show,pull,blend,reduced)
-    latch.set(t,signal,open,hover)
+    latch.set(t,age,open,hover,close)
     for(let i=0;i<4;i++){
       const power=smooth(5.314+i*.165,5.65+i*.179,t)
       b.lamps.setComponent(i,power*(1.53+i*.137+.184*open))
