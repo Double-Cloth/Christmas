@@ -93,6 +93,63 @@ test('驯鹿耳窝、鼻梁和角叉表面朝外，鹿角两侧略有错落',()=
 })
 
 
+test('低头和收步时胸颈蒙皮不折返，三只铃保持下垂并在各自的扣底滚动',()=>{
+  const g=deer.blocks[0].geometry,faces=g.index.array
+  const {bone,position,normal}=g.attributes
+  const matrices=deer.mat.uniforms.bones.value
+  const hinge=deer.sternum.userData.bone
+  const pts=[],skin=[],ids=[],active=[]
+  for(let i=0;i<bone.count;i++){
+    if(bone.getX(i)!==hinge&&bone.getY(i)!==hinge)continue
+    pts[i]=v()
+    skin[i]=v()
+    ids.push(i)
+  }
+  for(let i=0;i<faces.length;i+=3)if(pts[faces[i]])active.push(i)
+  assert.ok(active.length>0)
+  const tri=new Triangle(),tmp=v(),n=v()
+  const spans=deer.bells.map(bell=>{
+    const ring=vertices(deer,bell).filter(p=>p.y>-.025&&Math.abs(p.x)<.0032)
+    const fixed=vertices(deer,deer.collar).filter(p=>bell.position.distanceTo(p)<.023)
+    assert.ok(ring.length&&fixed.length)
+    return {bell,ring,fixed}
+  })
+  assert.equal(spans.length,3)
+  const check=()=>{
+    for(const i of ids){
+      const a=matrices[bone.getX(i)],b=matrices[bone.getY(i)],w=bone.getZ(i)
+      pts[i].fromBufferAttribute(position,i).applyMatrix4(a)
+        .lerp(tmp.fromBufferAttribute(position,i).applyMatrix4(b),w)
+      skin[i].fromBufferAttribute(normal,i).transformDirection(a)
+        .lerp(tmp.fromBufferAttribute(normal,i).transformDirection(b),w).normalize()
+    }
+    for(const i of active){
+      tri.set(pts[faces[i]],pts[faces[i+1]],pts[faces[i+2]])
+      if(tri.getArea()<1e-10)continue
+      tri.getNormal(n)
+      for(let j=0;j<3;j++)assert.ok(n.dot(skin[faces[i+j]])>.12)
+    }
+    for(const {bell,ring,fixed} of spans){
+      assert.ok(bell.getWorldPosition(tmp).y-bell.localToWorld(v(0,-.103,0)).y>.074)
+      let near=Infinity
+      for(const p of ring){
+        tmp.copy(p).applyMatrix4(bell.matrix)
+        for(const q of fixed)near=Math.min(near,tmp.distanceToSquared(q))
+      }
+      assert.ok(near>0&&near<.003**2)
+    }
+  }
+  for(const aspect of aspects){
+    for(const t of [53.74,58.5,60.865,61.169,72.43,72.765,73.3]){
+      cast.update({story:t,time:t,seed:7177,quality:1,aspect})
+      check()
+    }
+    for(const t of [.91,1.765,2.184,2.519,2.868,3.164]){
+      for(const kind of [0,1]){sample(t,aspect,kind);check()}
+    }
+  }
+})
+
 test('两次落蹄后雪粉从原脚印扬起，倒拖可复采，减少动态不喷粉',()=>{
   const leg=deer.legs[0]
   assert.ok(leg.fore&&leg.side<0)
