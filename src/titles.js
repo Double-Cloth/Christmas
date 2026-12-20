@@ -44,52 +44,149 @@ export function captionFor(scene,{selected,homeAge,review=false}={},copy=setting
   return null
 }
 
+// 纸张落稳后再着墨，末行至少比礼物完成早 .08 原片秒。短笺不必等到最后才看齐。
+const firstInk=2.127,lastInk=performances.letter.finish-.08
+export function letterOpacity(index,count,elapsed) {
+  if(elapsed>=lastInk)return 1
+  const interval=Math.min(.64,(lastInk-firstInk)/count)
+  const start=firstInk+index*interval
+  return smooth(start,start+Math.min(.54,interval),elapsed)
+}
+
 export function titles(rig,picker,contents) {
   const caption=byId('caption'),sheet=byId('letter'),expand=byId('read'),tools=byId('controls')
   caption.setAttribute('aria-atomic','true')
   caption.setAttribute('aria-hidden','true')
-  const lines=settings.captions.letter.map(text=>{
+  sheet.setAttribute('aria-atomic','true')
+  expand.setAttribute('aria-controls','letter')
+  expand.setAttribute('aria-expanded','false')
+  const writing=document.createElement('div')
+  const marker=document.createElement('i')
+  marker.className='bookmark'
+  marker.setAttribute('aria-hidden','true')
+  writing.className='writing'
+  writing.setAttribute('role','region')
+  writing.setAttribute('aria-label','回信正文')
+  writing.addEventListener('keydown',event=>{
+    // 展开时让浏览器在信内滚动，保留 Esc、Tab 和全屏键。
+    if(['Home','End','PageDown','PageUp','ArrowDown','ArrowUp','ArrowLeft','ArrowRight',' '].includes(event.key)){
+      event.stopPropagation()
+    }
+  })
+  const ink=[]
+  for(const text of settings.captions.letter){
     const p=document.createElement('div')
     p.className='line'
     p.textContent=text
-    sheet.append(p)
-    return p
-  })
+    writing.append(p)
+    if(text.trim())ink.push(p)
+  }
+  if(ink.length>1){
+    ink[0].classList.add('salutation')
+    ink.at(-1).classList.add('signature')
+  }else ink[0]?.classList.add('single')
   const rect=new T.Matrix4(),cameraPlane=new T.Matrix4(),screen=new T.Matrix4()
   let expanded=false,previous=null
+  let pageWidth=0,pageHeight=0,lastFrame=-1,viewport=''
+  document.fonts.addEventListener('loadingdone',()=>{pageWidth=0})
+  function fit(w,h) {
+    // 量一次真实字体和折行。扩大排字平面的分辨率，再投回同一圈烫金边线内。
+    function size(width){
+      pageWidth=width
+      pageHeight=width*h/w
+      sheet.style.setProperty('--paper-width',width+'px')
+      sheet.style.setProperty('--paper-height',pageHeight+'px')
+    }
+    let lo=420,hi=lo
+    size(hi)
+    while(writing.offsetHeight>pageHeight*.882&&hi<100000){
+      lo=hi
+      hi*=2
+      size(hi)
+    }
+    while(hi-lo>2){
+      const mid=(lo+hi)/2
+      size(mid)
+      if(writing.offsetHeight>pageHeight*.882)lo=mid
+      else hi=mid
+    }
+    size(hi)
+  }
+  function progress() {
+    if(!expanded)return
+    const range=writing.scrollHeight-writing.clientHeight
+    marker.hidden=range<2
+    if(range>=2){
+      const available=writing.clientHeight-16
+      marker.style.top=writing.offsetTop+clamp(writing.scrollTop/range)*available+'px'
+    }
+  }
+  writing.addEventListener('scroll',progress,{passive:true})
+  function layoutReading() {
+    viewport=innerWidth+'x'+innerHeight
+    const top=expand.getBoundingClientRect().bottom+10
+    const floor=Math.min(tools.getBoundingClientRect().top,byId('back').getBoundingClientRect().top)
+    sheet.style.setProperty('--letter-top',top+'px')
+    sheet.style.setProperty('--letter-bottom',innerHeight-floor+10+'px')
+    progress()
+  }
   function read(on) {
+    if(expanded===on||on&&expand.hidden)return
     expanded=on
     byId('choices').inert=on
+    byId('night').inert=on
     sheet.classList.toggle('spread',on)
     expand.textContent=on?'回到小屋':'展开阅读'
     expand.setAttribute('aria-expanded',String(on))
+    writing.tabIndex=on?0:-1
+    if(on){
+      sheet.style.transform=''
+      writing.scrollTop=0
+      layoutReading()
+      writing.focus({preventScroll:true})
+    }else if(!expand.hidden)expand.focus({preventScroll:true})
   }
   function letter(g) {
-    const writing=g?.id==='letter'&&(g.action==='door'&&g.elapsed>2.047||g.action==='cups')
-    if(!lines.length||!writing||g.close>.101){
+    const open=g?.id==='letter'&&(g.action==='door'&&g.elapsed>2.047||g.action==='cups')
+    if(!ink.length||!open||g.close>.101){
+      if(sheet.hidden)return
       sheet.hidden=expand.hidden=true
       if(expanded)read(false)
+      writing.remove()
+      lastFrame=-1
       return
     }
     const {paper,paperSize}=contents.models[g.slot]
     if(!paper)return
-    const elapsed=g.action==='door'?g.elapsed:7
-    sheet.hidden=false
+    const elapsed=g.action==='door'?g.elapsed:lastInk
+    if(sheet.hidden){
+      sheet.setAttribute('aria-busy','true')
+      sheet.hidden=false
+      sheet.append(writing,marker)
+    }
     expand.hidden=elapsed<2.21||g.close>0
-    for(let i=0;i<lines.length;i++) {
-      const start=2.127+i*.556
-      lines[i].style.opacity=String(smooth(start,start+.541,elapsed)*(1-smooth(0,.099,g.close)))
+    const frame=Math.min(lastInk,elapsed)
+    if(lastFrame!==frame||g.close>0){
+      const fade=1-smooth(0,.099,g.close)
+      for(let i=0;i<ink.length;i++){
+        const opacity=String(letterOpacity(i,ink.length,frame)*fade)
+        if(ink[i].style.opacity!==opacity)ink[i].style.opacity=opacity
+      }
+      const busy=String(letterOpacity(ink.length-1,ink.length,frame)<1)
+      if(sheet.getAttribute('aria-busy')!==busy)sheet.setAttribute('aria-busy',busy)
+      lastFrame=frame
     }
     // 展开后由样式表按可读字号重新排版，收回才投影到三维纸页。
     if(expanded) {
-      if(sheet.style.transform)sheet.style.transform=''
+      if(viewport!==innerWidth+'x'+innerHeight)layoutReading()
       return
     }
     const x=innerWidth*.5,y=innerHeight*.5
     // 将纸页平面到裁剪空间的矩阵直接映射为 CSS 透视矩阵；纸页转动时文字仍然贴着纸面。
     const {camera}=rig
     const [w,h]=paperSize
-    rect.set(w/530,0,0,-w/2,0,-h/340,0,h/2,0,0,1,.002,0,0,0,1)
+    if(!pageWidth)fit(w,h)
+    rect.set(w/pageWidth,0,0,-w/2,0,-h/pageHeight,0,h/2,0,0,1,.002,0,0,0,1)
     cameraPlane.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse).multiply(paper.matrixWorld).multiply(rect)
     screen.set(x,0,0,x,0,-y,0,y,0,0,1,0,0,0,0,1).multiply(cameraPlane)
     sheet.style.transform='matrix3d('+screen.elements.join(',')+')'
