@@ -75,6 +75,42 @@ test('横竖四档、两侧和背面入镜。九幕定位可逆，遮挡剪接�
   }
 })
 
+test('减少动态时每个机位锁定视场、移轴和视线，叠化两路均不漂移',()=>{
+  const rig=makeCamera()
+  function check(a,b,t){
+    for(const key of ['fov','radius','pitch','yaw','macro','focus','roll','shift']){
+      if((a[key]??0)!==(b[key]??0))assert.fail(`第 ${t} 秒的 ${key} 改变 ${a[key]} → ${b[key]}`)
+    }
+    assert.ok(a.aim.equals(b.aim))
+  }
+  for(const [width,height,room] of [[568,320,64],[568,320,77],[844,390,77],[390,844,149],[1366,768,78]]){
+    rig.resize(width,height,room)
+    rig.frame(Math.PI)
+    const base=rig.freeView(),front=rig.front()
+    const sample=t=>storyView(t,base,front,width/height,true,height,room)
+    for(const hz of [30,60,120]){
+      let previous=sample(0),edits=0
+      assert.deepEqual(previous,base)
+      for(let i=1;i<=100*hz;i++){
+        const t=.8*i/hz,current=sample(t)
+        if(current.dissolve&&!previous.dissolve){
+          edits++
+          check(current.dissolve.view,previous,t)
+        }else{
+          check(current,previous,t)
+          if(current.dissolve){
+            check(current.dissolve.view,previous.dissolve.view,t)
+            assert.ok(current.dissolve.weight<previous.dissolve.weight)
+          }
+        }
+        previous=current
+      }
+      assert.ok(edits>30)
+      assert.deepEqual(previous,front)
+    }
+  }
+})
+
 test('主片按实际秒检查角速度和机位连续性，剪接两端停稳，星签落定后再退',()=>{
   const rig=makeCamera()
   for(const [w,h] of [[1366,768],[390,844],[320,960],[568,320]]){
