@@ -26,43 +26,51 @@ export const reflection = common + /* glsl */ `
   float lobe(vec3 d, vec3 center, float size) {
     return exp((dot(d,normalize(center))-1.)/(size*size));
   }
-  float pane(vec3 d, float rough) {
-    vec3 center=normalize(vec3(-.78,.78,.56));
+  vec3 windowAxis() {
+    return normalize(vec3(-9.4,13.3,7.6)-p);
+  }
+  float pane(vec3 d,float rough) {
+    vec3 center=windowAxis();
     vec3 right=normalize(cross(vec3(0.,1.,0.),center));
     vec3 top=cross(center,right);
     vec2 a=vec2(dot(right,d),dot(top,d));
-    vec2 corner=abs(a)-vec2(.209,.31);
-    float s=.023+rough*.97;
+    vec2 corner=abs(a)-vec2(.127,.217);
+    float s=.014+rough*.89;
     float frame=(1.-smoothstep(-s,s,max(corner.x,corner.y)))*smoothstep(.21,.56,dot(center,d));
-    return frame*mix(.47+.53*smoothstep(0.,.045,min(abs(a.x),abs(a.y+.01))),1.,sat(rough*4.));
+    float bars=smoothstep(.002,.029,min(abs(a.x),abs(a.y+.014)));
+    return frame*mix(.43+.57*bars,1.,sat(rough*4.));
   }
   vec3 backdrop(vec3 d,float rough) {
-    float h=d.y+.073*(noise2(d.xz*16.)-.52);
-    float soft=.022+rough*.33;
-    float b=smoothstep(.02-soft,.43+soft,h);
-    float ground=1.-smoothstep(-.54-soft,-.28+soft,h);
-    vec3 c=mix(vec3(.008,.009,.013),vec3(.092,.185,.359),b);
-    c=mix(c,vec3(.131,.184,.267)*(.61-.32*d.y),ground);
-    c*=.56+.44*noise2(d.xz*(13.-rough*22.));
+    float depth=noise2(d.xz*8.+p.xz*.19);
+    float h=d.y+(.29-.49*rough)*(depth-.51);
+    float soft=.023+rough*.54;
+    float b=smoothstep(.19-soft,.56+soft,h);
+    float ground=1.-smoothstep(-.58-soft,-.316+soft,h);
+    vec3 c=mix(vec3(.006,.009,.015),vec3(.092,.189,.356),b);
+    c=mix(c,vec3(.167,.202,.279)*(.83-.26*d.y),ground);
+    c*=mix(.57+.64*depth,.83,rough*2.);
     c*=uSky;
-    c+=ice*uMoon*(1.31*lobe(d,vec3(.45,.78,-.41),rough*.71+.23)
-        +3.1*lobe(d,vec3(-.97,.31,-.45),.045+rough*.55));
+    c+=ice*uMoon*(1.12*lobe(d,vec3(.48,.76,-.54),rough*.64+.17)
+        +2.71*lobe(d,vec3(-.97,.31,-.45),.035+rough*.47));
     return c;
+  }
+  float fireflies(vec3 d,float rough) {
+    float dots=0.;
+    for(int i=0;i<8;i++) {
+      float a=float(i)*2.4+.16;
+      vec3 lamp=normalize(vec3(cos(a),.79*sin(a*3.+.45),sin(a))-.043*p);
+      dots+=lobe(d,lamp,.024+rough*.36);
+    }
+    return dots;
   }
   vec3 room(vec3 d,float rough) {
     vec3 c=backdrop(d,rough);
     float wide=rough*.67;
-    c+=vec3(1.,.75,.49)*uWindow*(
-       pane(d,rough)*(1.14+2.15*exp(-rough*9.))
-       +.93*lobe(d,vec3(.83,.37,.41),.088+wide)
-       +.44*lobe(d,vec3(.63,-.72,.15),.126+wide));
-    float dots=0.;
-    for(int i=0;i<6;i++) {
-      float a=float(i)*1.72+.16;
-      vec3 lamp=normalize(vec3(cos(a),.68*sin(a*3.+.45),sin(a)));
-      dots+=lobe(d,lamp,.035+wide*.58);
-    }
-    c+=fire*dots*uLight*max(.09,1.67-4.94*rough);
+    c+=vec3(1.,.74,.43)*uWindow*(
+       pane(d,rough)*(.51+1.63*exp(-rough*7.))
+       +.94*lobe(d,vec3(.83,.37,.41),.074+wide)
+       +.43*lobe(d,vec3(.63,-.72,.15),.115+wide));
+    c+=fire*fireflies(d,rough)*bulbPower(.37,.73)*max(.1,1.62-4.72*rough);
     return c;
   }
   float finale() {
@@ -77,31 +85,39 @@ const goldFragment = reflection + /* glsl */ `
     vec3 V=normalize(cameraPosition-p);
     vec3 R=reflect(-V,N);
     float fres=pow(1.-sat(dot(N,V)),4.);
-    float brush=noise2(vec2(st.x*12.,st.y*916.))-.5;
-    float rough=roughness+brush*.025;
+    float brush=noise2(vec2(st.x*8.,st.y*1056.))-.5;
+    float rough=roughness+brush*.036;
+    vec3 light=vec3(1.,.675,.337);
     vec3 env=room(R,rough);
-    vec3 light=vec3(1.,.69,.35);
-    float fill=uLight*bulbPower(.3,.84);
-    vec3 C=env*mix(uGold*vec3(1.,.89,.68),vec3(.73,.77,.91),fres*.73);
-    C+=uGold*vec3(.038,.029,.016)*(.55+.45*N.y);
-    C+=light*(.028+.148*fill)*exp(-sq((R.y+.55)/(.12+rough)))*(.6+.32*cos(R.x*5.));
-    C+=ice*fres*(.061+.15*sat(N.y));
+    float warm=bulbPower(.32,.82);
+    float band=exp(-sq((R.y+.54)/(.047+rough*.712)));
+    vec3 C=env*mix(uGold*vec3(1.,.87,.72),vec3(.57,.67,.83),fres*.83);
+    C+=light*(.027+.132*warm)*band*(.64+.36*cos(R.x*5.));
+    C+=vec3(.126,.053,.016)*(.5+.5*R.x)*(.74-.53*R.y);
+    C+=vec3(.87,.51,.273)*lobe(R,windowAxis(),.046+rough*.96)*uWindow;
+    C+=vec3(.92,.67,.41)*lobe(R,windowAxis(),.036+rough*.33)*uWindow;
+    C+=ice*fres*(.066+.17*sat(N.y));
     if(star>.5) {
-      float side=sat(.5+.57*dot(N,normalize(vec3(-1.,.74,.12))));
-      float ridge=pow(sat(dot(N,normalize(vec3(.71,.73,.62)))),8.);
-      float gleam=smoothstep(-.02,.02,sin(5.*atan(local.x,local.y)));
-      C*=.23+.36*side;
-      C+=light*(.022+.29*side*side)+vec3(1.,.9,.63)*ridge*.29;
-      C=mix(C, .063*C+ice*.019+vec3(.081,.043,.013)*side,gleam);
-      C+=light*pow(1.-sat(length(local.xy)*1.89),3.)*.46;
-      C+=ice*pow(sat(dot(N,normalize(vec3(.45,.92,-.14)))),5.)*.72;
-      C*=1.+.19*noise2(local.xy*vec2(2.,276.));
       float radius=length(local.xy);
-      float wave=smoothstep(4.56+radius*.7,4.71+radius*.7,uWish)*(1.-smoothstep(5.15,6.,uWish));
       float a=atan(local.x,local.y);
-      float line=exp(-sq(sin(2.5*a)*radius*25.));
-      C+=light*(.09+.69*line)*exp(-radius*5.4)*uStar;
-      C+=wave*light*(.41+1.3*line);
+      float k=abs(mod(a+PI*.2,PI*.4)-PI*.2);
+      float d=radius*(cos(k)+2.606*abs(sin(k)))/.533;
+      float ridge=radius*abs(sin(k));
+      float bevel=1.-smoothstep(.001,.006,ridge);
+      float face=smoothstep(-.006,.006,sin(5.*a)*radius*sign(local.z));
+      float side=sat(.52+.81*dot(N,normalize(vec3(-1.,.51,.15))));
+      float sky=sat(.13+R.y*.83+N.x*.57);
+      float sheen=.7+.29*smoothstep(.27,.99,d)+.27*side;
+      C=light*(.076+.39*side+.19*R.x*R.x)*sheen;
+      C+=env*uGold*.23+ice*sky*sky*.22;
+      vec3 copper=vec3(.032,.018,.009)+vec3(.056,.042,.027)*side;
+      copper+=ice*.17*sky+.077*env;
+      C=mix(C,copper,face);
+      C+=vec3(1.,.83,.55)*(.43*bevel+.79*exp(-sq(radius*8.2)));
+      C+=.32*vec3(1.,.82,.59)*smoothstep(.938,1.,d)*(.36+.64*side);
+      C*=1.+.134*noise2(local.xy*vec2(3.,337.));
+      float wave=smoothstep(4.56+radius*.74,4.69+radius*.74,uWish)*(1.-smoothstep(5.15,6.,uWish));
+      C+=wave*light*(.19+1.36*exp(-sq(ridge*13.)));
       C*=.32+.68*uStar;
     }
     C*=shine*(1.+brush*.091);
@@ -119,16 +135,17 @@ const lacquer = reflection + /* glsl */ `
   void main(){
     vec3 N=normalize(n);
     vec3 V=normalize(cameraPosition-p), R=reflect(-V,N);
-    float edge=pow(1.-sat(dot(N,V)),3.5);
-    float f=.019+.48*edge;
-    float diff=sat(dot(N,normalize(vec3(-.66,.76,.37))));
-    vec3 C=uRed*(.061+.68*diff*diff);
-    C+=uRed*vec3(.52,.24,.29)*(.6+.4*R.y)*lobe(R,vec3(-.51,.75,.27),.61);
-    C+=vec3(.173,.009,.012)*lobe(R,vec3(.86,-.37,-.38),.23);
-    C+=room(R,.18)*f;
-    C+=vec3(1.,.82,.68)*(.61*pane(R,.035)+1.19*lobe(R,vec3(-.79,.7,.48),.079));
-    C+=vec3(.5,.77,1.)*edge*(.055+.23*sat(N.y));
-    C+=fire*uLight*(lobe(R,vec3(-.59,-.75,.17),.037)+lobe(R,vec3(.63,.08,.69),.042));
+    float edge=pow(1.-sat(dot(N,V)),3.23);
+    float diff=sat(dot(N,normalize(vec3(-.6,.76,.37))));
+    vec3 C=uRed*(.028+.38*diff*diff);
+    C+=vec3(.262,.009,.022)*lobe(R,windowAxis(),.544);
+    C+=vec3(.126,.004,.011)*lobe(R,vec3(.89,-.28,-.34),.184);
+    C+=vec3(.071,.001,.004)*lobe(R,vec3(-.7,-.53,-.43),.165);
+    C+=room(R,.181)*(.011+.39*edge);
+    C+=vec3(1.,.82,.69)*uWindow*(.32*pane(R,.031)+1.39*lobe(R,windowAxis(),.069));
+    C+=ice*uMoon*(.41*edge*sat(N.y+.15)+.27*lobe(R,vec3(-.87,.54,-.73),.081));
+    float glints=fireflies(R,.051)+lobe(R,vec3(-.59,-.75,.17),.054)+lobe(R,vec3(.63,.08,.69),.043);
+    C+=vec3(1.,.57,.247)*bulbPower(.42,.68)*glints*.85;
     gl_FragColor=vec4(min(C,vec3(1.61)),1.);
   }
 `
@@ -147,48 +164,62 @@ const textile = reflection + /* glsl */ `
     vec3 L=normalize(vec3(-.76,.84,.62));
     float upper=sat(dot(L,N));
     float bounce=sat(dot(N,normalize(vec3(.67,-.33,.69))));
-    float fiber=noise2(st*vec2(773.,659.));
-    float rim=pow(1.-facing,2.1);
-    float front=gl_FrontFacing?1.:.72;
-    float taillight=1.-.34*smoothstep(.21,1.27,-local.y);
-    vec3 C=uRed*(.05+.54*upper*upper+.071*bounce)*front;
-    C+=vec3(.43,.046,.069)*(.11+upper*.48+bounce*.2)*rim;
-    C+=vec3(.31,.23,.28)*pow(rim,1.9)*(.11+sat(dot(N,moon))*.57)*uMoon;
-    C+=uRed*vec3(.41,.18,.1)*pow(sat(dot(N,normalize(L+V))),7.);
+    float fiber=noise2(st*vec2(723.,659.));
+    float rim=pow(1.-facing,1.76);
+    float front=gl_FrontFacing?1.:.31;
+    float taillight=1.-.23*smoothstep(.21,1.27,-local.y);
+    vec3 C=uRed*(.022+.32*upper*upper+.069*bounce)*front;
+    float nap=(.41+upper*.57+bounce*.154)*(.25+.75*front);
+    C+=vec3(.286,.034,.058)*nap*rim;
+    C+=vec3(.34,.29,.34)*pow(rim,2.23)*(.147+sat(dot(N,moon))*.45)*uMoon;
+    C+=uRed*vec3(.451,.138,.103)*pow(sat(dot(N,normalize(L+V))),14.)*front;
     C*=taillight;
     if(satin>.5) {
-      float lobe1=pow(sat(dot(N,normalize(V+L))),11.);
-      C=uGold*(.059+.34*upper+.16*bounce+.21*rim+.29*lobe1)+room(R,.34)*uGold*.47;
-      C+=fire*uLight*(.14+.21*finale())*(.33+.67*upper);
+      float lobe1=pow(sat(dot(N,normalize(V+L))),36.);
+      float lobe2=lobe(R,windowAxis(),.17);
+      float ground=sat(dot(N,normalize(vec3(.1,-1.,.23))));
+      C=uGold*(.034+.195*upper+.056*bounce+.27*rim+.59*lobe1)
+        +room(R,.247)*uGold*.48+uGold*lobe2;
+      C+=fire*bulbPower(.048,.73)*(.061+.126*ground+.29*finale())*(.42+.58*upper);
     }
-    C*=.79+.31*fiber+.15*noise2(st*vec2(17.,356.));
+    C*=.68+.41*fiber+.23*noise2(st*vec2(29.,316.));
     gl_FragColor=vec4(C,1.);
   }
 `
 
+const crystalVertex = 'attribute vec3 corner; varying vec3 facet;\n'
+  + worldVertex.replace('st=uv;', 'st=uv; facet=corner;')
 const crystal = reflection + /* glsl */ `
+  varying vec3 facet;
   void main(){
     vec3 N=normalize(n);
     vec3 V=normalize(cameraPosition-p);
     vec3 R=reflect(-V,N);
-    vec3 refr=refract(-V,N,.67);
+    vec3 refr=refract(-V,N,.661);
     float f=pow(1.-sat(dot(V,N)),2.);
-    vec3 C=ice*(.069+.18*f)+room(R,.055)*(.29+.6*f);
-    C+=backdrop(refr,.025)*.83+ice*pow(sat(dot(R,moon)),9.)*1.4;
-    float flash=pow(sat(dot(R,normalize(vec3(-.6,.61,.45)))),35.);
-    C+=vec3(1.15,1.39,1.64)*flash;
-    gl_FragColor=vec4(min(C,vec3(1.63)),.67+.31*f);
+    vec3 distance=facet/max(fwidth(facet),vec3(.0001));
+    float edge=1.-smoothstep(.024,.71,min(distance.x,min(distance.y,distance.z)));
+    vec3 key=normalize(vec3(-.84,.58,.51));
+    float flash=pow(sat(dot(R,key)),29.);
+    float skew=sat(dot(R,moon));
+    float white=pow(skew,8.)+.86*flash;
+    vec3 C=ice*(.027+.32*f)+room(R,.051)*(.24+.63*f);
+    C+=backdrop(refr,.032)*.49;
+    C+=vec3(1.24,1.42,1.61)*white;
+    C+=vec3(.78,.93,1.)*edge*(.31+.38*sat(N.y+.27)+.79*white);
+    C+=vec3(1.,.67,.355)*pow(sat(dot(R,windowAxis())),11.);
+    gl_FragColor=vec4(min(C,vec3(1.63)),sat(.59+.29*f+.29*white+.34*edge));
   }
 `
 
 export function materials() {
   return {
     gold:gild(), polish:gild(.142,1.08), bronze:gild(.305,.32),
-    metal:gild(.24,1.14), star:gild(.24,.96,true), edging:gild(.15,1.54,true),
+    metal:gild(.24,1.14), inlay:gild(.32,1.78), star:gild(.24,.96,true), edging:gild(.15,1.54,true),
     red:shader(worldVertex,lacquer),
     velvet:shader(velvetVertex,textile,{satin:{value:0}},{side:T.DoubleSide}),
     satin:shader(velvetVertex,textile,{satin:{value:1}},{side:T.DoubleSide}),
-    crystal:shader(worldVertex,crystal,{},{transparent:true,depthWrite:false}),
+    crystal:shader(crystalVertex,crystal,{},{transparent:true,depthWrite:false}),
     string:gild(.26,.79),
   }
 }

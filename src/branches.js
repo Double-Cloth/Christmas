@@ -6,10 +6,11 @@ export function growFir(plan) {
   const rand = random(112), flurry = random(562)
   const twigs = [], wood = [], snow = [], sources = []
   const green = (a,b,gauge,twist,hue) => {
-    if (b.y < .75 || a.distanceToSquared(b)<.0015 || plan.inside(b,.057)) return
+    if(b.y<.75||a.distanceToSquared(b)<.0015||plan.inside(b,.112))return false
     const center=a.clone().lerp(b,.49)
-    if(plan.inside(center,.08)) return
+    if(plan.inside(center,.112)||plan.inside(a,.07))return false
     twigs.push({a,b,scale:gauge,twist,hue,center})
+    return true
   }
   const stick = (a,b,r,tip) => wood.push({a,b,r,tip})
   function powder(a,b,size,amount) {
@@ -39,11 +40,13 @@ export function growFir(plan) {
     const L=dir.length()
     const b=a.clone().add(dir)
     const bend=a.clone().lerp(b,.52).addScaledVector(up,-L*rand(.025,.134))
-    if(plan.inside(b,.07) || plan.inside(bend,.05)) return
-    stick(a,bend,.015*scale,.009*scale)
-    stick(bend,b,.009*scale,.003*scale)
-    green(a,bend,scale*.93,twist,hue)
-    green(bend,b,scale*1.04,twist,hue)
+    const cut=plan.inside(b,.07)||plan.inside(bend,.05)||plan.inside(a,.04)
+    if(!cut){
+      stick(a,bend,.015*scale,.009*scale)
+      stick(bend,b,.009*scale,.003*scale)
+      green(a,bend,scale*.93,twist,hue)
+      green(bend,b,scale*1.04,twist,hue)
+    }
     const n=Math.max(2,Math.round(L*rand(8,12)))
     const side=rand()<.5?1:-1
     for(let i=0;i<n;i++){
@@ -55,10 +58,10 @@ export function growFir(plan) {
       const radius=Math.min(.438,L*rand(.42,.78))*(1.07-.42*q)
       const h=dir.y/(L+.01)+rand(-.18,.49)+twist*offset*.72
       const end=start.clone().add(polar(radius,alpha,radius*h))
-      green(start,end,scale*rand(.79,1.06),twist+rand(-.3,.3),hue)
-      if(i<.6*n) powder(start,end,scale*.84,frost*.51)
+      const gauge=scale*rand(.79,1.06),rotation=twist+rand(-.3,.3)
+      if(!cut&&green(start,end,gauge,rotation,hue)&&i<.6*n)powder(start,end,scale*.84,frost*.51)
     }
-    powder(a,b,scale*1.03,frost)
+    if(!cut)powder(a,b,scale*1.03,frost)
   }
   function limb(root,angle,length,height,scale,age) {
     const yaw=rand(-.14,.14)
@@ -131,10 +134,10 @@ export function growFir(plan) {
   for(let i=0;i<7;i++) {
     const a=i*2.4
     const len=rand(.087,.276)
-    const base=trunk(8.38+i*.051)
-    fan(base,polar(len,a,rand(.094,.258)),a,.68,.07,.94,.19)
+    const base=trunk(8.32+i*.04)
+    fan(base,polar(len,a,rand(.085,.216)),a,.68,.07,.94,.19)
   }
-  for (let i=0;i<3;i++) green(trunk(8.48+i*.14),trunk(8.69+i*.14),.65,.1,1.2)
+  for (let i=0;i<3;i++) green(trunk(8.38+i*.14),trunk(8.56+i*.14),.65,.1,1.2)
 
   // 从已有承重枝上找相邻枝杈，长出专门承托挂线的叉枝。
   for(const item of plan.ornaments) {
@@ -194,6 +197,6 @@ export function makeOcclusion(twigs) {
       shade+=voxels[index(x,y,z)]
     }
     const edge=clamp(1.08-(span(p.y)-Math.hypot(p.x,p.z))*.89,.04,1)
-    return [Math.exp(-shade*.32),edge]
+    return [Math.exp(-shade*.263),edge]
   }
 }

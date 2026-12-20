@@ -23,10 +23,16 @@ const cabinFragment=common+/* glsl */`
     bleed+=exp(-sq(length(local-vec3(.018,1.48,.884))*3.04))*.63;
     bleed+=exp(-sq(length(local-vec3(1.03,.685,.172))*2.47))*.74;
     bleed+=exp(-sq(length(local-vec3(.75,.894,1.018))*4.81))*.69;
-    float warmth=bleed*(.56+.68*uHome);
+    float warmth=bleed*(.41+.67*uHome);
     vec3 lumber=vec3(.257,.105,.048)*grain*(.74+.42*knots);
     vec3 C=lumber*(ambient+light*warmth*1.8);
-    if(shade==1.) C*=.37;
+    if(shade==1.) C*=.32;
+    if(shade<2.){
+      float eave=2.026-.812*abs(local.x)-local.y;
+      C*=mix(.41,1.,smoothstep(.052,.43,eave));
+      C*=mix(.71,1.,smoothstep(.033,.296,local.y));
+      C*=.77+.23*smoothstep(.035,.131,abs(abs(local.x)-.95));
+    }
     if(shade==2.) {
       float crystals=noise2((local.xz+local.y*.5)*131.);
       C=uSnow*(ambient*(.83+.31*crystals)+light*warmth*.68);
@@ -35,7 +41,8 @@ const cabinFragment=common+/* glsl */`
     if(shade==3.) C=vec3(.14,.126,.109)*ambient*(.57+knots);
     if(shade==4.) {
       float lit=smoothstep(.26+.138*windowId,.47+.138*windowId,uHome);
-      float on=mix(.468+.26*uHome,.78+lit*.73,miniature);
+      float low=1.-smoothstep(.72,1.51,local.y);
+      float on=mix(.424+.217*uHome,.621+lit*.81,miniature)*(.781+.329*low);
       float pane=1.-.32*length(st-.5);
       C=light*on*pane*(.84+.36*st.y);
       C+=vec3(1.,.78,.31)*sat((st.y-.58)*2.)*on*.48*uWindow;
