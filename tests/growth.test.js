@@ -1,16 +1,65 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
-import { Group } from 'three'
+import { Group, Matrix4 } from 'three'
 import { shadowRig } from '../src/shadows.js'
 import { branchFlex, flexPoint, growFir, layerDelay, trunkHeight, trunkPoint, trunkTime, youngShoots } from '../src/branches.js'
 import { makeFir } from '../src/fir.js'
+import { makeCone } from '../src/pinecone.js'
+import { seedBed, seedRoot, snowAt, snowRise, terrain } from '../src/clearing.js'
 import { eyeOf, storyView } from '../src/cinematography.js'
 import { mix, uniforms, v } from '../src/shared.js'
 import { planTree, stringLights } from '../src/layout.js'
 
 const plan=planTree()
 const {wood,twigs,snow,branches,supports}=growFir(plan)
+
+test('种子贴坡滚入压窝，树根在同一处顶裂雪壳，碎雪滑到坡上停稳',()=>{
+  assert.ok(trunkPoint(seedRoot.y).distanceTo(seedRoot)<1e-10)
+  assert.ok(Math.abs(terrain(seedRoot.x,seedRoot.z)-seedRoot.y)<1e-10)
+  const height=t=>snowAt(seedRoot.x,seedRoot.z,snowRise(t))
+  assert.ok(height(10.3)<seedRoot.y-.02&&height(10.66)>seedRoot.y+.02)
+  assert.ok(trunkHeight(10.74)<height(10.74)&&trunkHeight(10.81)>height(10.81))
+  assert.equal(height(13.2),seedRoot.y)
+  const cone=makeCone(new Group()),p=v(),matrix=new Matrix4()
+  function contact(model,transform){
+    const pos=model.geometry.attributes.position
+    let bottom=Infinity,top=-Infinity
+    for(let i=0;i<pos.count;i++){
+      p.fromBufferAttribute(pos,i).applyMatrix4(transform)
+      const d=p.y-snowAt(p.x,p.z,seedBed)
+      bottom=Math.min(bottom,d)
+      top=Math.max(top,d)
+    }
+    return {bottom,top}
+  }
+  for(let i=0;i<=38;i++){
+    cone.update(9.819+i/125)
+    cone.root.updateMatrixWorld()
+    const {bottom}=contact(cone.kernel,cone.kernel.matrixWorld)
+    assert.ok(bottom<0&&bottom>-.003)
+  }
+  cone.update(10.418)
+  cone.root.updateMatrixWorld()
+  assert.equal(cone.seed.position.x,seedRoot.x)
+  assert.equal(cone.seed.position.z,seedRoot.z)
+  assert.ok(contact(cone.kernel,cone.kernel.matrixWorld).top<0)
+  const pieces=cone.root.children.find(o=>o.isInstancedMesh)
+  assert.equal(pieces.count,9)
+  cone.update(11.47)
+  const rest=pieces.instanceMatrix.array.slice()
+  for(let i=0;i<pieces.count;i++){
+    pieces.getMatrixAt(i,matrix)
+    const {top,bottom}=contact(pieces,matrix)
+    assert.ok(top>0&&bottom<0)
+    p.setFromMatrixPosition(matrix)
+    assert.ok(Math.hypot(p.x-seedRoot.x,p.z-seedRoot.z)>.07)
+  }
+  cone.update(10.8)
+  assert.notDeepEqual(pieces.instanceMatrix.array,rest)
+  cone.update(11.47)
+  assert.deepEqual(pieces.instanceMatrix.array,rest)
+})
 
 test('顶芽连续拔节并沿原轴收尖，39 个木段共用同一高度与速度',()=>{
   const stems=wood.filter(p=>p.layer===0)

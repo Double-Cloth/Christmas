@@ -1,6 +1,6 @@
 import { clamp, group, mix, polar, random, smooth, TAU, uniforms, up, v } from './shared.js'
-import { terrain } from './clearing.js'
-import { flexPoint, layerDelay } from './branches.js'
+import { seedRoot, terrain } from './clearing.js'
+import { flexPoint, layerDelay, trunkHeight } from './branches.js'
 import { makeCone } from './pinecone.js'
 import { starDust } from './sparks.js'
 import { arc, hold } from './cast/blocking.js'
@@ -59,7 +59,7 @@ export function makeMemory(scene,keepsake,house,fir,plan) {
       if(fraction===0)break
     }
   }
-  function seed(t) {
+  function seed(t,reduced) {
     if(t<5){
       keepsake.window.getWorldPosition(start)
       const f=smooth(3.983,5.13,t)
@@ -73,12 +73,17 @@ export function makeMemory(scene,keepsake,house,fir,plan) {
       p.lerpVectors(start.set(-.274,1.287,.645),mote,q)
       p.x+=Math.sin(q*5.9)*.1
       p.z+=Math.cos(q*3.31)*.045
-      p.lerp(end.set(-.015,.339,.012),smooth(9.21,10.537,t))
+      end.copy(cone.seed.position)
+      end.y+=.02
+      p.lerp(end,smooth(9.154,9.363,t))
+      end.copy(seedRoot)
+      end.y+=.012+.47*clamp(trunkHeight(t)-seedRoot.y,0,.13)
+      p.lerp(end,smooth(10.123,10.381,t))
       const size=.982-.6*smooth(6.341,7.181,t)+.374*arc(9.19,9.943,t)
-      glow(p,size*(1-smooth(10.384,11.354,t)),.16)
+      glow(p,size*(1-smooth(10.657,11.392,t)),.16-.074*smooth(9.16,9.43,t))
       dust(t-6.48,mote,.56,23)
-      dust(t-9.241,mote,.73,56)
-      dust(t-10.727,end,1.051,39)
+      dust(t-9.241,mote,.58,reduced?6:24)
+      dust(t-10.783,seedRoot,.473,reduced?2:11)
     }
   }
   function grow(t,reduced) {
@@ -111,8 +116,8 @@ export function makeMemory(scene,keepsake,house,fir,plan) {
     const memory=t!=null&&t<54
     root.visible=memory
     if(!memory)return
-    cone.update(t)
-    if(t>3.86&&t<11.61)seed(t)
+    cone.update(t,frame.reduced)
+    if(t>3.86&&t<11.61)seed(t,frame.reduced)
     grow(t,frame.reduced)
     if(t>27.919&&t<29.61)dust(t-28.05,plan.ornaments[22].anchor,1.492,71)
     if(t>32.302&&t<34.25)dust(t-32.89,plan.ornaments[3].anchor,1.04,41)

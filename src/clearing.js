@@ -1,5 +1,6 @@
 import * as T from 'three'
 import { gifts } from './layout.js'
+import { trunkPoint } from './branches.js'
 import { attribute, common, mesh, random, shader, smooth, surface, v } from './shared.js'
 
 const skyVertex = /* glsl */ `
@@ -88,6 +89,35 @@ export function terrain(x, z, drifts=null) {
   return height
 }
 
+// 用种子所在处的雪面反求树轴交点，松果、光点、压窝和嫩芽始终指向同一处。
+export const seedRoot=trunkPoint(.32)
+for(let i=0;i<12;i++){
+  const y=terrain(seedRoot.x,seedRoot.z)
+  if(y===seedRoot.y)break
+  seedRoot.copy(trunkPoint(y))
+}
+export const coneContact=new T.Vector4(0,0,0,0)
+export const seedContact=new T.Vector4(0,0,0,0)
+export const chips=Array.from({length:9},()=>new T.Vector4(0,0,0,0))
+export const seedBed=new T.Vector4(0,0,0,0)
+export function snowRise(t,target=new T.Vector4()){
+  const pit=smooth(9.993,10.294,t)*(1-smooth(10.358,10.668,t))
+  const crown=smooth(10.352,10.684,t)*(1-smooth(10.724,11.104,t))
+  const rim=smooth(10.519,10.831,t)*(1-smooth(11.319,13.147,t))
+  const split=smooth(10.592,10.798,t)*(1-smooth(11.486,12.83,t))
+  return target.set(pit,crown,rim,split)
+}
+// 滚落的种子和碎雪取样同一条雪面剖面。第四个分量打开根颈处的裂口。
+export function snowAt(x,z,bed) {
+  const u=x-seedRoot.x,w=z-seedRoot.z
+  const r=Math.hypot(u,w)*(1+.083*Math.sin(45*u+63*w)+.057*Math.sin(82*u-37*w))
+  const dent=1-smooth(0,.063,r)
+  const cap=1-smooth(.005,.093,r)
+  const rim=smooth(.014,.046,r)*(1-smooth(.046,.101,r))
+  const opening=1-smooth(.005,.027,r)
+  return terrain(x,z)-.023*dent*bed.x+.032*cap*bed.y+.012*rim*bed.z-.026*opening*bed.w
+}
+
 // 世界坐标取木篮底部中心。压力由实际拖行和踏板着力决定，暂停和跳转时无需保留上一帧。
 export const basketPressure = new T.Vector4(0,0,0,0)
 const snowVertex = /* glsl */ `
@@ -95,11 +125,30 @@ const snowVertex = /* glsl */ `
   uniform vec3 pressure;
   uniform vec4 basket;
   uniform float parcels;
+  uniform vec3 root;
+  uniform vec4 bed;
+  uniform float uStory;
   varying vec3 p, norm;
+  float profile(vec2 p){
+    float r=length(p)*(1.+.083*sin(45.*p.x+63.*p.y)+.057*sin(82.*p.x-37.*p.y));
+    vec4 shape=vec4(1.-smoothstep(0.,.063,r),1.-smoothstep(.005,.093,r),
+      smoothstep(.014,.046,r)*(1.-smoothstep(.046,.101,r)),1.-smoothstep(.005,.027,r));
+    return dot(shape*vec4(-.023,.032,.012,-.026),bed);
+  }
   void main(){
     p=position; norm=normal;
     vec3 h=drifts*pressure*parcels;
     p.y+=max(h.x,max(h.y,h.z))-max(drifts.x,max(drifts.y,drifts.z));
+    if(uStory>9.99&&uStory<13.15){
+      vec2 offset=p.xz-root.xz;
+      if(length(offset)<.122){
+        p.y+=profile(offset);
+        vec2 e=vec2(.002,0.);
+        norm.x-=(profile(offset+e)-profile(offset-e))/.004;
+        norm.z-=(profile(offset+e.yx)-profile(offset-e.yx))/.004;
+        norm=normalize(norm);
+      }
+    }
     if(basket.w>0.){
       vec2 d=(p.xz-basket.xz)/vec2(.324,.251);
       float r2=dot(d,d);
@@ -118,6 +167,8 @@ const snowVertex = /* glsl */ `
 const snowFragment = common + /* glsl */ `
   varying vec3 p, norm;
   uniform vec4 basket;
+  uniform vec3 root;
+  uniform vec4 bed,cone,seed,crumbs[${chips.length}];
   uniform float parcels;
   uniform vec4 footprints[3];
   uniform vec3 pressure;
@@ -157,7 +208,7 @@ const snowFragment = common + /* glsl */ `
     l=pow(l,1.71);
     float ripple=fbm(p.xz*.47);
     float high=smoothstep(.14,.88,ripple);
-    float canopy=smoothstep(12.,21.,uGrowth);
+    float canopy=smoothstep(15.12,21.66,uGrowth);
     float moonShadow=1.-.88*canopy*exp(-dot(p.xz-vec2(1.6,.8),p.xz-vec2(1.6,.8))*.076);
     float sky=.5+.5*n.y;
     vec3 c=vec3(.008,.019,.045)*sky*uSky;
@@ -167,8 +218,19 @@ const snowFragment = common + /* glsl */ `
     c*=1.-.76*smoothstep(3.,20.,d);
     c*=.715+.41*snow+.126*grain;
     float crystal=hash21(floor(p.xz*136.));
+    float fleck=step(.982,crystal),glitter=step(.993,crystal);
+    if(d<1.2&&uStory>5.&&uStory<15.){
+      // 雪面近景用圆粒晶光，退镜时过渡回远景的采样密度。
+      float near=(1.-smoothstep(2.5,5.,length(cameraPosition-p)))*(1.-smoothstep(.62,1.19,d));
+      vec2 cell=p.xz*481.;
+      float sparkle=hash21(floor(cell));
+      float spot=1.-smoothstep(.12,.45,length(fract(cell)-.5));
+      fleck=mix(fleck,step(.941,sparkle)*spot,near);
+      glitter=mix(glitter,step(.981,sparkle)*spot,near);
+      c*=1.+near*.23*(noise2(p.xz*621.)-.5);
+    }
     float spec=pow(sat(dot(n,normalize(view+moon))),9.);
-    c+=ice*(spec*.38+step(.982,crystal)*(.073+.54*spec))*moonShadow*l;
+    c+=ice*(spec*.38+fleck*(.073+.54*spec))*moonShadow*l;
     float ao=1.-.62*canopy*exp(-sq(d/1.18));
     ao*=1.-.75*smoothstep(10.8,16.,uGrowth)*exp(-sq(d/.37));
     if(basket.w>0.){
@@ -197,13 +259,29 @@ const snowFragment = common + /* glsl */ `
     warm*=.19+.69*ripple+.82*snow;
     warm*=bulbPower(.032,.78);
     warm+=.97*landing(p);
-    if(uStory>5.&&uStory<13.&&d<1.62) {
+    if(uStory>5.&&uStory<18.&&d<1.62) {
       float r=length(p.xz-vec2(-.155,.13));
       float ring=(uStory-6.314)*.671;
       warm+=exp(-sq((r-ring)/.044))*exp(-ring*2.1)*.66;
       warm+=exp(-sq((r-ring*.83)/.141))*exp(-ring*3.1)*.27;
-      ao*=1.-.681*exp(-sq(r/.164));
-      c+=ice*pow(spec,1.34)*.46*grain;
+      ao*=1.-cone.w*exp(-sq(length(p.xz-cone.xy)/max(.0001,cone.z)));
+      ao*=1.-seed.w*exp(-sq(length(p.xz-seed.xy)/max(.0001,seed.z)));
+      c+=ice*pow(spec,1.34)*.46*grain*(1.-smoothstep(12.41,13.61,uStory));
+      vec2 local=p.xz-root.xz;
+      float q=length(local);
+      if(q<.185){
+        // 雪壳被顶起后向外裂开，细缝分叉随雪粒略微转弯。
+        float angle=atan(local.y,local.x+.000001);
+        float fracture=abs(sin(2.5*angle+.32*sin(3.*angle)+.26*sin(107.*q)+.31*grain));
+        float spread=bed.w*(1.-smoothstep(.048,.094,q))*(1.-smoothstep(.061,.241,fracture));
+        ao*=1.-.79*spread;
+        ao*=1.-(.41*bed.x+.5*bed.w)*(1.-smoothstep(.006,.047,q));
+        c+=ice*(.048+.125*grain)*(.83*bed.z+bed.y)*smoothstep(.008,.039,q)*(1.-smoothstep(.047,.091,q));
+        if(uStory>10.6&&uStory<13.1)for(int i=0;i<${chips.length};i++){
+          vec4 chip=crumbs[i];
+          ao*=1.-chip.w*exp(-sq(length(p.xz-chip.xy)/max(.0001,chip.z)));
+        }
+      }
     }
     vec2 st=(p.xz-uLanding.xz+vec2(0.,.1))*vec2(.889,-.529);
     float finale=uRadiance*step(0.,uWish);
@@ -217,8 +295,8 @@ const snowFragment = common + /* glsl */ `
     warm+=1.36*boxLight(p)+glimmer(p)*.64;
     warm*=1.-.22*finale;
     warm+=starShape(st)*finale*1.89*(1.-uStill*.81);
-    c+=fire*warm*(.747+grain*.358+step(.981,crystal)*.59);
-    c+=vec3(.59,.76,.94)*step(.993,crystal)*(.082+warm*.79)*(.44+.76*spec);
+    c+=fire*warm*(.747+grain*.358+fleck*.59);
+    c+=vec3(.59,.76,.94)*glitter*(.082+warm*.79)*(.44+.76*spec);
     c*=ao*uSnow;
     float close=(1.-smoothstep(1.,12.,length(p-cameraPosition)))*smoothstep(5.,10.,d);
     c=mix(c,vec3(.006,.014,.031)*uSky+c*.36,close);
@@ -238,10 +316,17 @@ export function makeClearing(scene) {
     const a = t * 2 - 1
     return 9 * a + 100 * a ** 5
   }
-  const drifts=new Float32Array(411*411*3)
+  // 保留原来所有坡面采样点，只在中心六格加密，足以表现种子下方约两厘米的浅窝。
+  const ticks=[]
+  for(let i=0;i<=410;i++){
+    const divisions=i>=202&&i<208?8:1
+    for(let k=0;k<divisions;k++)ticks.push(axis((i+k/divisions)/410))
+  }
+  const n=ticks.length-1
+  const drifts=new Float32Array((n+1)*(n+1)*3)
   let index=0
-  const plane=surface(410,410,(i,j)=>{
-    const x=axis(i),z=axis(j)
+  const plane=surface(n,n,(i,j)=>{
+    const x=ticks[Math.round(i*n)],z=ticks[Math.round(j*n)]
     const levels=Math.abs(x)<4.52&&Math.abs(z)<4.52?drifts.subarray(index,index+3):null
     index+=3
     return v(x,terrain(x,z,levels),z)
@@ -250,7 +335,8 @@ export function makeClearing(scene) {
   const parcels={value:1}
   const pressure={value:v(1,1,1)}
   const footprints={value:gifts.map(g=>new T.Vector4(g.x,g.z,1,0))}
-  mesh(scene,plane,shader(snowVertex,snowFragment,{parcels,footprints,pressure,basket:{value:basketPressure}}))
+  mesh(scene,plane,shader(snowVertex,snowFragment,{parcels,footprints,pressure,basket:{value:basketPressure},
+    root:{value:seedRoot},bed:{value:seedBed},cone:{value:coneContact},seed:{value:seedContact},crumbs:{value:chips}}))
   function contact(i,x,z,amount,track=0) {
     pressure.value.setComponent(i,amount*(1-smooth(0,.46,track)))
     footprints.value[i].set(x,z,amount,track)
