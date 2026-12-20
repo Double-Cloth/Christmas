@@ -624,6 +624,61 @@ test('两只小兽的腕肘与后膝采用连续蒙皮，脚底保留整圈受�
   }
 })
 
+test('雪兔扶住松绿长盒的两侧，跟着退四小跳，盒子放稳才轻拍上盖',()=>{
+  const heels=rabbit.legs.map(leg=>vertices(rabbit,leg.end))
+  const palms=rabbit.arms.map(arm=>vertices(rabbit,arm.end))
+  const {yaw,w,band}=gifts[0],pt=v(),up=v(0,1,0)
+  const hops=[[63.731,64.138],[64.351,64.782],[65.125,65.288],[65.309,65.471],
+    [65.493,65.681],[65.706,65.927],[66.949,67.332],[67.451,67.851]]
+  const times=Array.from({length:318},(_,i)=>63.6+i/60)
+  times.push(...hops.flat(),65.117,66.096,66.57)
+  times.sort((a,b)=>a-b)
+  for(const t of [63.46,...hops.flat(),69]){
+    run(t-.0001)
+    const before=rabbit.nodes.map(world)
+    run(t+.0001)
+    rabbit.nodes.forEach((n,i)=>near(world(n),before[i],.001))
+  }
+  for(const dir of [1,-1]){
+    const last=[null,null]
+    for(const t of dir===1?times:[...times].reverse()){
+      const b=run(t),air=hops.some(([a,z])=>t>a&&t<z)
+      for(const [i,leg] of rabbit.legs.entries()){
+        const side=2*i-1,mark=b.rabbitFeet[i],arm=rabbit.arms[i]
+        assert.equal(leg.upper.userData.stretch,1)
+        assert.equal(arm.upper.userData.stretch,1)
+        assert.equal(mark.kind,air?'air':'snow')
+        assert.equal(mark.weight,air?0:1)
+        let low=Infinity
+        for(const p of heels[i]){
+          pt.copy(p).applyMatrix4(leg.end.matrixWorld)
+          low=Math.min(low,pt.y-terrain(pt.x,pt.z))
+        }
+        if(air){
+          assert.ok(low>-.01)
+          last[i]=null
+        }else{
+          const at=leg.end.localToWorld(leg.pad.clone())
+          assert.ok(Math.abs(low)<.01)
+          near(at,mark.point,.001)
+          if(last[i])near(at,last[i],.001)
+          last[i]=at
+        }
+        const pat=t===66.57&&i===0
+        if(!pat&&(t<65.117||t>66.096))continue
+        let gap=Infinity
+        for(const p of palms[i]){
+          pt.copy(p).applyMatrix4(arm.end.matrixWorld).sub(b.boxes[0]).applyAxisAngle(up,-yaw)
+          assert.ok(-pt.z*side>band*.5,'指尖避开缎带，原片 '+t)
+          if(pat&&pt.y<.616||pt.y>.679)continue
+          gap=Math.min(gap,-w*.5-(pat?.011:0)-pt.x)
+        }
+        assert.ok(gap>=0&&gap<.001,'爪尖距实盒 '+gap+'，原片 '+t)
+      }
+    }
+  }
+})
+
 test('雪兔拍爪两声落在掌垫上，腕肘各居一侧',()=>{
   const p=v(),q=v()
   const palms=rabbit.arms.map(a=>vertices(rabbit,a.end))

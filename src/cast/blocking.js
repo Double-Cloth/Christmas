@@ -5,6 +5,7 @@ import { hoist } from './hoist.js'
 import { guideStar } from './star.js'
 import { portage, uncover } from './carry.js'
 import { basketAt, drawBasket, inCup, pickup } from './tow.js'
+import { greenAt, receive } from './receive.js'
 import { landTime } from '../wrapping.js'
 import { boughs } from './perch.js'
 import { along, arc, ground, hold, hopRoute, path, pose } from './track.js'
@@ -91,11 +92,8 @@ export function deerRoute(t,aspect=16/9) {
 
 function parcels(t) {
   // 位置指盒底中心。盒身长宽与旋转在交接中保持不变。
-  const [g,i,r]=gifts
-  const green=path(t,[63.15,2.519,.131,2.783],[63.369,2.508,.641,2.796],[63.696,2.291,1.289,2.902],
-    [64.103,1.518,.628,3.39],[64.603,.211,.464,3.41],[65.06,-.805,.317,2.719],
-    [65.26,-1.18,.247,2.418],[65.59,-1.74,.265,1.74],
-    [65.96,g.x,-.086,g.z],[66.04,g.x,-.152,g.z],[66.19,g.x,-.137,g.z])
+  const [,i,r]=gifts
+  const green=greenAt(t)
   const ivory=path(t,[67.15,.746,.182,3.879],[67.361,.751,.692,3.889],[67.692,.829,1.026,3.919],
     [68.094,1.062,.706,3.707],[68.46,1.168,.411,3.386],[68.91,1.34,.169,2.251],[69.36,1.39,-.035,1.201],[69.63,i.x,-.154,i.z],[69.84,i.x,-.137,i.z])
   const red=path(t,[70.55,1.641,.171,3.833],[70.769,1.659,.717,3.856],[70.997,1.737,1.196,3.833],
@@ -286,12 +284,15 @@ export function blocking(plan,t=80,aspect=16/9) {
   const lift=liftBasket(t,basket,plan.ornaments[GOLD],rabbit,rabbitYaw,work.gold)
   rabbitYaw=lift.yaw
   const tow=t>=23.13&&t<25.55?drawBasket(t,basket):null
-  const rabbitHop=t>=23.588?tow?.hop:null
+  const rabbitHop=tow?(t>=23.588?tow.hop:null):receive(t)
   if(tow){
     const enter=smooth(23.13,23.588,t)
     rabbit.lerp(tow.hop.position,enter)
     if(enter<1)rabbit.y=ground(rabbit.x,rabbit.z).y
     rabbitYaw=mix(rabbitYaw,tow.hop.yaw,enter)
+  }else if(rabbitHop){
+    rabbit.copy(rabbitHop.position)
+    rabbitYaw=rabbitHop.yaw
   }
   const rig=t>=39.46&&t<48.52?hoist(t,plan.ornaments[0]):null
   if(rig) {
