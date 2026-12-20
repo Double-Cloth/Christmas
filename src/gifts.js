@@ -232,7 +232,9 @@ function parcel(parent,spec,index,m,clearing) {
     }
   }
   body.rotation.y=yaw
-  return {body,hinge,rim,root,lid:inside,anchor,focus,slot,spec,...dims,update}
+  const platform={point:travel,yaw:turn}
+  const photoPlatform={point:photoStage,yaw:photoAngle}
+  return {body,hinge,rim,root,lid:inside,anchor,focus,platform,photoPlatform,slot,spec,...dims,update}
 }
 
 function gleamPoint(body,h) {
