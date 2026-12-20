@@ -90,7 +90,7 @@ export function photoLayout(text,measure) {
             left=Math.min(left,x-m.actualBoundingBoxLeft)
             right=Math.max(right,x+m.actualBoundingBoxRight)
           }
-          x+=m.width+gap
+          x+=mark.advance+gap
         }
         // 中文句号等占满一个字格，墨迹只在左下角。按可见部分居中。
         const middle=left===Infinity?0:(left+right)*.5
@@ -103,7 +103,11 @@ export function photoLayout(text,measure) {
       for(const char of chars){
         if(!metrics.has(char))metrics.set(char,measure(char,size))
         const metric=metrics.get(char)
-        if(row.length&&width+metric.width>808){
+        // 全角句读常只有左下角着墨，保留末笔后的空隙，收回右侧空白给手写字。
+        const punctuation=/^[，。、：；]$/u.test(char)
+        const advance=punctuation?
+          Math.min(metric.width,Math.max(metric.width*.59,metric.actualBoundingBoxRight+size*.17)):metric.width
+        if(row.length&&width+advance>808){
           // 后半行有停顿时，先从停顿处分开。行首不单放句号，行尾不单放开引号。
           let cut=row.length
           if(cut>1&&(/[，、。！？；：）》」”]/u.test(char)||/[（《「“]/u.test(row.at(-1).char)))cut--
@@ -113,10 +117,10 @@ export function photoLayout(text,measure) {
           const carry=row.splice(cut)
           finish()
           row=carry
-          for(const mark of row)width+=mark.metric.width+gap
+          for(const mark of row)width+=mark.advance+gap
         }
-        row.push({char,metric})
-        width+=metric.width+gap
+        row.push({char,metric,advance})
+        width+=advance+gap
       }
       finish()
     }
@@ -160,7 +164,7 @@ function handwriting() {
     ctx.rotate(-.046)
     ctx.scale(scale,scale)
     ctx.fillStyle=ctx.strokeStyle='#502f22'
-    ctx.lineWidth=size*.021
+    ctx.lineWidth=size*.027
     ctx.lineJoin='round'
     ctx.font=font(size)
     for(const [j,row] of rows.entries()){
@@ -387,6 +391,7 @@ export function makePrints(ctx,body,glass) {
     if(action==='previous')return archive.length>1
     return true
   }
+  const present=(turn,amount)=>smooth(.64,1,turn)*smooth(.31,.975,amount)
   // 沿纸页法线留足翻面余量。相纸离开压辊前，按当前纸长反推夹持点，避免纸头穿过机背。
   function place(paper,image,amount,{turn=0,spread=0,shift=0,fan=0,lift=1,curl=0,recoil=0,dev=1}) {
     const angle=-.157-.059*spread
@@ -395,8 +400,11 @@ export function makePrints(ctx,body,glass) {
     paper.set(image,dev,amount,.066*(1-lift)*curl,Math.PI*turn,spread)
     paper.pivot.rotation.x=lean+recoil
     paper.pivot.rotation.y=-.122*fan
-    paper.pivot.position.set((.166+.089*spread+shift)*lift,(.017+.014*spread)*lift,
-      .008+(.222-.079*spread)*lift+reach+.273*Math.sin(Math.PI*turn)+.02*fan)
+    // 题字转到正面后滑夹向观众送出。松纸或合盒先退回，再把短边交给压辊。
+    const reading=present(turn,amount)
+    paper.pivot.position.set((.166+.089*spread+shift)*lift+.049*reading,
+      (.017+.014*spread)*lift+.104*reading,
+      .008+(.222-.079*spread)*lift+reach+.273*Math.sin(Math.PI*turn)+.02*fan+.34*reading)
   }
   function update(frame) {
     const {action,elapsed:t,state,serial,close,show}=frame
@@ -420,15 +428,17 @@ export function makePrints(ctx,body,glass) {
     if(exposing){
       // 重拍前把最近一张送到右边，把更早的那张沿原出片口收回。新片接用空出的夹子。
       const storage=smooth(.337,.579,t)
-      const file=smooth(0,.442,t)*(1-smooth(2.312,2.825,t))
+      const file=smooth(0,.538,t)*(1-smooth(2.312,2.825,t))
       const older=!!state.filedOlder&&archive.length>1
       const turn=state.filedBack?1-smooth(0,.358,t):0
+      const aside=.069*present(turn,ready)
       place(rear,archive[0],ready,{
-        turn:older?0:turn,spread:older?1:storage,shift:.46*file,fan:file*(older?1:storage),
+        turn:older?0:turn,spread:older?1:storage,shift:.46*file+(older?aside:0),fan:file*(older?1:storage),
       })
       if(t<.6){
         place(front,archive[1],ready*(1-smooth(.461,.591,t)),{
-          turn:older?turn:0,spread:older?0:1-smooth(.306,.404,t),shift:-.231*smooth(0,.316,t),
+          turn:older?turn:0,spread:older?0:1-smooth(.306,.404,t),
+          shift:-.274*smooth(0,.316,t)+(older?0:aside),
           lift:1-smooth(.346,.488,t),curl:smooth(.49,.578,t),
         })
         carriage(1-smooth(.449,.486,t),1-smooth(.486,.582,t))
@@ -449,7 +459,7 @@ export function makePrints(ctx,body,glass) {
       const pass=changing?smooth(.275,.445,t):0
       const old=!!state.older!==changing?1:0
       place(front,archive[old]??archive[0],ready,{turn,spread:pass,shift:(-.33-.089*pass)*open})
-      place(rear,archive[1-old],ready,{spread:1-pass,shift:(.18+.089*pass)*open})
+      place(rear,archive[1-old],ready,{spread:1-pass,shift:(.18+.089*pass)*open+.069*present(turn,ready)})
       carriage(1)
     }
   }
