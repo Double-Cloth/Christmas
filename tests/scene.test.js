@@ -1,0 +1,93 @@
+import { after, test } from 'node:test'
+import assert from 'node:assert/strict'
+import { Line3, Vector3 } from 'three'
+import { planTree, span, stringLights } from '../src/layout.js'
+import { growFir } from '../src/branches.js'
+import { makeCamera } from '../src/camera.js'
+import { terrain } from '../src/clearing.js'
+
+globalThis.matchMedia = () => ({ matches: false })
+after(() => { delete globalThis.matchMedia })
+
+const plan = planTree()
+const { wood, twigs } = growFir(plan)
+const { lights, cord, ascent } = stringLights(plan, twigs)
+const balls = plan.ornaments.filter(o => !['ice', 'bow'].includes(o.type))
+const globe = balls.find(o => o.type === 'glass')
+
+test('五颗雪花球各有编号，所有吊绳都连到枝杈，球壳与木枝及邻球留有空隙', () => {
+  assert.deepEqual(balls.flatMap(o => o.special ?? []).sort(), [0, 1, 2, 3, 4])
+  assert.ok(balls.length >= 45 && balls.length <= 60)
+  const line = new Line3(), nearest = new Vector3()
+  for (const item of plan.ornaments) {
+    if (item.type === 'bow') continue
+    assert.ok(wood.some(branch => branch.b.distanceTo(item.anchor) < .00001))
+    assert.equal(item.anchor.x, item.point.x)
+    assert.equal(item.anchor.z, item.point.z)
+    assert.ok(item.anchor.y > item.point.y + item.radius)
+  }
+  for (const ball of balls) {
+    for (const other of balls) {
+      if (ball === other) continue
+      assert.ok(other.point.distanceTo(ball.point) > ball.radius + other.radius)
+    }
+    for (const part of wood) {
+      line.set(part.a, part.b).closestPointToPoint(ball.point, true, nearest)
+      assert.ok(nearest.distanceTo(ball.point) > ball.radius + part.r)
+    }
+  }
+})
+
+test('星火按真实弧长穿过三百个灯座，灯线绕开玻璃球与漆球', () => {
+  assert.equal(lights.length, 300)
+  assert.equal(lights.filter(bulb => bulb.speed > 0).length, 30)
+  for (const [i, lamp] of lights.entries()) {
+    const base = lamp.pos.clone()
+    base.y -= .038
+    assert.ok(!i || lamp.t > lights[i - 1].t)
+    assert.ok(cord.getPoint(i / (lights.length - 1)).distanceTo(base) < 1e-6)
+    assert.ok(ascent.getPoint(lamp.t).distanceTo(base) < 1e-6)
+  }
+  for (const p of cord.getPoints(3600)) {
+    for (const ball of balls) assert.ok(p.distanceTo(ball.point) > ball.radius + .00335)
+  }
+  assert.ok(ascent.getPoint((2.74 - 1.4) / 3.1).z < -1.5)
+})
+
+test('横竖构图完整，最远缩放环绕时避开雪坡和木屋屋顶', () => {
+  const rig = makeCamera()
+  for (const [w, h] of [[1920, 1080], [390, 844], [320, 960]]) {
+    rig.resize(w, h)
+    rig.frame(0)
+    const top = new Vector3(0, 10, 0).project(rig.camera)
+    const base = new Vector3().project(rig.camera)
+    assert.ok(top.y < .9 && base.y > -.9)
+    for (const twig of twigs) assert.ok(Math.abs(twig.b.clone().project(rig.camera).x) < .919)
+    for (let degree = 0; degree < 360; degree += 2) {
+      rig.frame(degree * Math.PI / 180, rig.distance * 1.37, -.32)
+      const eye = rig.camera.position
+      assert.ok(eye.y > terrain(eye.x, eye.z) + .4)
+      assert.ok(Math.hypot(eye.x, eye.z) < 26.01)
+    }
+  }
+})
+
+test('推镜中途拖动与放大不穿枝，退出后恢复原方位和距离', () => {
+  const rig = makeCamera()
+  rig.resize(1920, 1080)
+  for (let step = 1; step <= 24; step++) {
+    for (const yaw of [-2, -.51, .28, 1.52]) {
+      rig.frame(-.396)
+      rig.focus(globe.point, 0)
+      rig.update(0, step / 20, false)
+      rig.drag(yaw, -.56)
+      rig.zoom(.01)
+      const eye = rig.camera.position
+      assert.ok(Math.hypot(eye.x, eye.z) > span(eye.y) + .45)
+      rig.leave(2)
+      rig.update(0, 3.3, false)
+      assert.ok(Math.abs(rig.state.yaw + .396) < 1e-6)
+      assert.ok(Math.abs(rig.state.radius - rig.distance) < 1e-6)
+    }
+  }
+})

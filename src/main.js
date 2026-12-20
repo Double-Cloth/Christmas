@@ -68,10 +68,16 @@ async function start() {
   function frame(now) {
     if(suspended)return
     pending=requestAnimationFrame(frame)
+    // 首个回调可能沿用建模前的时间戳。以画面就绪的时刻起算提示与静止时间。
+    if(!last) {
+      last=performance.now()
+      due=last+1000/60
+      return
+    }
     // 依照显示器的时间戳调度，高刷新率下也保持每秒约 60 次完整绘制。
     if(now<due-.65)return
     due=(due&&now-due<12?due:now)+1000/60
-    const dt=last?(now-last)*.001:0
+    const dt=(now-last)*.001
     last=now
     time+=dt
     paint(dt)

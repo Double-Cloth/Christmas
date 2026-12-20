@@ -6,7 +6,7 @@ export function makeCamera() {
   const center = v(0,4.87,0)
   const aim = center.clone()
   const state = { yaw: 0, pitch: -.047, radius: 18.15, macro: 0, aim }
-  let distance=state.radius, closeRadius=3.07
+  let distance=state.radius, closeRadius=3.07, tangent=Math.tan(19*Math.PI/180)
   let from=null, flight=null, velocity=0, coast=0, pitchSpeed=0
   const motion=matchMedia('(prefers-reduced-motion: reduce)')
   const save = () => ({...state, aim:aim.clone()})
@@ -21,11 +21,17 @@ export function makeCamera() {
     state.aim.lerpVectors(a.aim,b.aim,t)
   }
 
+  // 竖屏拉至最远时继续放宽视场，镜头本身停在木屋和林线之前。
+  function eyeDistance() {
+    return state.radius<=25?state.radius:25+Math.tanh(state.radius-25)
+  }
+
   function limitElevation() {
     const k=state.macro
-    const reach=state.radius+Math.hypot(aim.x,aim.z)
+    const range=eyeDistance()
+    const reach=range+Math.hypot(aim.x,aim.z)
     const floor=Math.max(.65,.139*reach+.156)
-    const bottom=Math.asin(clamp((floor-aim.y)/state.radius,-1,.48))
+    const bottom=Math.asin(clamp((floor-aim.y)/range,-1,.48))
     state.pitch=clamp(state.pitch,Math.max(bottom,mix(-.18,-.47,k)),mix(.68,.51,k))
   }
   function position() {
@@ -38,7 +44,13 @@ export function makeCamera() {
       state.radius=Math.max(state.radius,nearest/Math.cos(state.pitch))
       limitElevation()
     }
-    camera.position.copy(polar(state.radius*Math.cos(state.pitch),state.yaw,state.radius*Math.sin(state.pitch))).add(aim)
+    const range=eyeDistance()
+    const fov=Math.atan(tangent*state.radius/range)*360/Math.PI
+    if(Math.abs(fov-camera.fov)>.00001){
+      camera.fov=fov
+      camera.updateProjectionMatrix()
+    }
+    camera.position.copy(polar(range*Math.cos(state.pitch),state.yaw,range*Math.sin(state.pitch))).add(aim)
     camera.lookAt(aim)
     camera.updateMatrixWorld()
   }
@@ -47,8 +59,7 @@ export function makeCamera() {
     camera.aspect=w/h
     // 极窄的竖屏适当打开垂直视场，避免镜头为了容纳左右枝梢退到林后。
     const lens=Math.max(1,.46/camera.aspect)
-    const tangent=Math.tan(19*Math.PI/180)*lens
-    camera.fov=Math.atan(tangent)*360/Math.PI
+    tangent=Math.tan(19*Math.PI/180)*lens
     camera.updateProjectionMatrix()
     const old=distance, close=closeRadius
     distance=Math.max(18.15,3.46/(.884*camera.aspect*tangent))
