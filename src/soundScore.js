@@ -1,4 +1,4 @@
-import { closingBeat, delivery, homeBeat, lightUp, settled, untying, wishBeat } from './beats.js'
+import { closingBeat, delivery, homeBeat, lightUp, playSeconds, settled, untying, wishBeat } from './beats.js'
 import { smooth } from './shared.js'
 import { goldBeat, parcelBeat } from './cast/blocking.js'
 import { rigging } from './cast/hoist.js'
@@ -142,10 +142,12 @@ const unbox=[
   [.99,'ribbon',.64,.19],[1.34,'paper',.48,-.09],[1.467,'hook',.44,.15],
   [1.538,'latch',.56],[1.834,'paper',.82],[2.121,'grain',.37],[2.375,'wood',.48],
 ]
+// 起点沿用动作秒，电机滑音与包络需要真实播放时长。
+const motor=(start,end,gain,pan,key)=>[start,'motor',gain,pan,key,playSeconds('gift',end-start)]
 const display={
-  camera:[[.027,'paper',.72,-.19],[.212,'paper',.61,.19],[1.292,'motor',.65,.1,67,.52],
-    [1.828,'latch',.69],[1.95,'motor',.75,.08,72,.59],[2.535,'latch',.6],[2.73,'latch',.85],
-    [4.097,'motor',.47,.03,79,.867],[5.089,'hook',.46]],
+  camera:[[.027,'paper',.69,-.19],[.212,'paper',.53,.19],motor(1.3,1.83,.52,.1,67),
+    [1.83,'latch',.54],motor(1.95,2.54,.56,.08,72),motor(2.49,4.073,.27,-.12,57),
+    [2.54,'latch',.48],[2.731,'latch',.7],motor(4.13,5.03,.36,.03,79),[5.03,'hook',.46]],
   cleats:[[.057,'paper',.72,-.19],[.342,'paper',.66,.19],[1.195,'wood',.54,-.25],
     [1.429,'wood',.5,.26],[2.864,'latch',.47,-.23],[3.133,'lace',.78,-.24],
     [3.556,'lace',.63,.23],[4.198,'lace',.66,-.23],[4.788,'lace',.68,.24],
@@ -166,7 +168,7 @@ const display={
     [4.645,'fold',.56,.22],[5.097,'fold',.45,-.23],[5.322,'jingle',.51,-.06,90],
     [5.661,'snow',.45],[6.104,'snow',.38],[6.503,'snow',.31]],
   whale:[[.12,'latch',.45],[.843,'wave',.77,-.27],[2.717,'glass',.41,.25,81],
-    [3.864,'splash',.58,-.28],[4.613,'wave',.56,.16],[5.389,'jet',.8,-.03],
+    [3.864,'splash',.58,-.28],[4.613,'wave',.56,.16],[5.031,'wood',.3,-.19],[5.389,'jet',.8,-.03],
     [6.332,'chime',.57,.19,86]],
 }
 const boxes=Object.fromEntries(Object.entries(display).map(([id,rows])=>[
@@ -203,8 +205,8 @@ function engine({pause=false,fast=false}) {
 }
 
 const actions={
-  shutter:[[.134,'latch',.65,.213],[.6,'shutter',1,.07],[1.05,'motor',.84,.18,62,1.732],
-    [1.186,'paper',.59,.12],[1.796,'rail',.32,.08],[2.503,'paper',.69,.07],[2.821,'latch',.61,.02]],
+  shutter:[[.19,'latch',.51,.213],motor(.588,2.064,.55,.18,62),[.6,'shutter',1,.07],
+    [.66,'paper',.28,.12],[1.034,'paper',.54,.12],[1.951,'latch',.48,.02],[2.225,'paper',.43,.07]],
   flip:[[.083,'paper',.65],[.518,'fold',.53]],
   previous:[[.079,'paper',.71,-.22],[.447,'paper',.53,.21]],
   key:[[.059,'ratchet',.78],[.243,'ratchet',.61]],
@@ -309,6 +311,8 @@ export function soundCues(s) {
   }else rows=actions[a]??[]
   if(!s.reduced)return rows
   if(a==='wind')return rows.filter(([,voice],i)=>voice==='tine'||i===1||i===3)
+  if(a==='shutter')return rows.filter(([at,voice])=>voice==='shutter'||at===1.034||at===1.951)
+  if(a==='door')return rows.filter(([at,voice])=>voice==='knock'||voice==='fold'||voice==='paper'||at===2.341)
   if(a==='engine')return rows.filter(([,voice])=>voice==='whistle'||voice==='latch')
   return rows.filter(([at],i)=>!i||at-rows[i-1][0]>.449).slice(0,5)
 }
