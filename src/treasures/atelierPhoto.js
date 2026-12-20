@@ -280,7 +280,7 @@ function photo(parent,back) {
     pivot.rotation.z=spread*-.087
     eject(raised,bend)
   }
-  return {pivot,pick,corner,page,set}
+  return {pivot,face,pick,corner,page,set}
 }
 
 function clip(parent,m) {
@@ -307,16 +307,54 @@ export function makePrints(ctx,body,glass) {
   slot.rotation.y=Math.PI
   const front=photo(slot,back), rear=photo(slot,back)
   const clipper=clip(slot,ctx.mats)
-  const keeper=clip(rear.pivot,ctx.mats)
+  const keeper=clip(slot,ctx.mats)
   clipper.name='出片夹'
   keeper.name='旧片夹'
-  keeper.position.set(.179,.006,0)
-  const rail=cylinder(slot,ctx.mats.bronze,.007,1,.226,-.022,0,'z',13)
-  const peg=cylinder(slot,ctx.mats.gold,.009,1)
-  const axle=cylinder(slot,ctx.mats.bronze,.006,1,.241,-.052,0,'x',15)
-  const hinge=cylinder(slot,ctx.mats.bronze,.008,1,.232,-.092,0,'z',16)
-  const crossbar=cylinder(slot,ctx.mats.gold,.008,1,.232,-.092,0,'x',14)
-  const socket=cylinder(slot,ctx.mats.gold,.009,1,.232,-.092,0,'y',15)
+  // 转梁两端各托一只夹子。两张相纸交换深度时整根梁随之转动，避免两支伸缩杆相互穿插。
+  const rail=cylinder(slot,ctx.mats.bronze,.007,1,0,0,0,'z',16)
+  const axle=cylinder(slot,ctx.mats.bronze,.007,1,0,0,0,'x',16)
+  const joint=cylinder(slot,ctx.mats.gold,.011,.028)
+  const beam=cylinder(slot,ctx.mats.bronze,.008,1)
+  const rising=cylinder(slot,ctx.mats.gold,.008,1)
+  const resting=cylinder(slot,ctx.mats.gold,.008,1)
+  const axis=v(0,1,0),direction=v()
+  function grip(paper,clasp,peg,grasp,reach=1) {
+    clasp.visible=peg.visible=paper.pivot.visible&&reach>.001
+    if(!clasp.visible)return
+    clasp.quaternion.copy(paper.pivot.quaternion).multiply(paper.face.quaternion)
+    const tip=paper.page.geometry.attributes.position.getZ(0)
+    clasp.position.set(.207,0,tip).applyQuaternion(clasp.quaternion).add(paper.pivot.position)
+    // 夹子先伸到纸头下方再接住纸，退回时松开，让压辊独自吸完余下的一小段。
+    const p=clasp.position
+    p.x=mix(.214,p.x,reach)
+    p.y=mix(-.036,p.y,grasp)
+    p.z=mix(.082,Math.max(.082,p.z),reach)
+    const {x,y,z}=clasp.position
+    peg.position.set(x,(y-.051)*.5,z)
+    peg.scale.y=y+.051
+  }
+  function carriage(grasp,reach=1) {
+    grip(front,clipper,rising,grasp,reach)
+    grip(rear,keeper,resting,1)
+    const pair=clipper.visible&&keeper.visible
+    const active=clipper.visible||keeper.visible
+    rail.visible=axle.visible=joint.visible=active
+    beam.visible=pair
+    if(!active)return
+    const a=clipper.position,b=keeper.position
+    const balance=pair?reach*.5:clipper.visible?1:0
+    const x=mix(b.x,a.x,balance),z=mix(b.z,a.z,balance)
+    rail.position.set(.214,-.079,(z-.018)*.5)
+    rail.scale.y=z+.018
+    axle.position.set((.214+x)*.5,-.079,z)
+    axle.scale.y=Math.max(.001,Math.abs(x-.214))
+    joint.position.set(x,-.065,z)
+    if(!pair)return
+    beam.position.set((a.x+b.x)*.5,-.051,(a.z+b.z)*.5)
+    direction.set(a.x-b.x,0,a.z-b.z)
+    beam.scale.y=direction.length()
+    beam.quaternion.setFromUnitVectors(axis,direction.normalize())
+  }
   const archive=[]
   let draft=null,draftId=-1,ever=-1
   const targets=[
@@ -349,6 +387,17 @@ export function makePrints(ctx,body,glass) {
     if(action==='previous')return archive.length>1
     return true
   }
+  // 沿纸页法线留足翻面余量。相纸离开压辊前，按当前纸长反推夹持点，避免纸头穿过机背。
+  function place(paper,image,amount,{turn=0,spread=0,shift=0,fan=0,lift=1,curl=0,recoil=0,dev=1}) {
+    const angle=-.157-.059*spread
+    const lean=mix(-Math.PI*.5,angle,lift)
+    const reach=paperHeight*amount*(Math.sin(angle)*lift-Math.sin(lean))
+    paper.set(image,dev,amount,.066*(1-lift)*curl,Math.PI*turn,spread)
+    paper.pivot.rotation.x=lean+recoil
+    paper.pivot.rotation.y=-.122*fan
+    paper.pivot.position.set((.166+.089*spread+shift)*lift,(.017+.014*spread)*lift,
+      .008+(.222-.079*spread)*lift+reach+.273*Math.sin(Math.PI*turn)+.02*fan)
+  }
   function update(frame) {
     const {action,elapsed:t,state,serial,close,show}=frame
     const shooting=action==='shutter'
@@ -367,60 +416,41 @@ export function makePrints(ctx,body,glass) {
     const exposing=shooting&&serial!==ever
     const ready=smooth(4.16,5.32,show)*(1-smooth(.03,.35,close))
     const flip=state.back?1:0
-    const turning=action==='flip'?mix(1-flip,flip,smooth(.02,.65,t)):
-      action==='previous'&&state.turnBack?1-smooth(0,.38,t):flip
-    const change=action==='previous'?smooth(0,.72,t):1
-    const crossed=change<.5
-    const old=!!state.older!==crossed?1:0
-    const current=exposing?draft:(archive[old]??archive[0])
-    const stored=state.filedOlder&&t<.528?1:0
-    const behind=exposing?archive[stored]:archive[1-old]
-    const swap=Math.sin(change*Math.PI)
-    const travel=exposing?.111*smooth(.66,.908,t)+.889*smooth(1.034,1.889,t):1
-    const extend=travel*ready
-    const exit=exposing?smooth(1.866,2.225,t)*ready:ready
-    const recoil=exposing&&t>2.22?.047*Math.sin((t-2.22)*21)*Math.exp(-(t-2.22)*5):0
-    const lean=mix(-Math.PI*.5,-.157,exit)+recoil
-    front.set(current,exposing?smooth(2.08,4.8,t):1,extend,.066*(1-exit),turning*Math.PI,0)
-    front.pivot.rotation.x=lean
-    // 由纸张在出片方向上的实际投影决定底边位置。滑夹接住下沿后再抬起，
-    // 竖起时远端始终在压辊外；翻面时滑轨额外让出半张纸宽。
-    const reach=paperHeight*extend*(-Math.sin(lean-recoil)-Math.sin(.157)*exit)
-    front.pivot.position.set((.166+swap*.301)*exit,.017*exit,
-      .008+.222*exit+reach+.273*Math.sin(turning*Math.PI))
-    const storage=exposing?smooth(0,.58,t):1
-    const file=exposing?storage*(1-smooth(2.228,2.775,t)):0
-    const turn=exposing&&state.filedBack?Math.PI*(1-storage):0
-    rear.set(behind,1,ready,0,turn,storage)
-    rear.pivot.position.set(.166+(.089-swap*.263)*storage+.46*file,.017+.014*storage,
-      .23-.079*storage+.02*file+.267*Math.sin(turn))
-    rear.pivot.rotation.x=mix(-.157,-.216,storage)
-    rear.pivot.rotation.y=-.122*file
-    keeper.rotation.y=turn
-    keeper.position.set(.179,.006,0).applyQuaternion(keeper.quaternion)
-    const grasp=exposing?smooth(1.684,1.951,t):ready
-    clipper.visible=rail.visible=peg.visible=axle.visible=grasp>.005&&!!current
-    clipper.rotation.set(lean,turning*Math.PI,0)
-    clipper.position.set(.207,0,0).applyQuaternion(clipper.quaternion).add(front.pivot.position)
-    clipper.position.y-=.033*(1-grasp)
-    const x=clipper.position.x,z=clipper.position.z,y=clipper.position.y
-    const bottom=-.078
-    rail.position.set(.214,bottom,z*.5)
-    rail.scale.y=Math.max(.001,z)
-    peg.position.set(x,(bottom+y)*.5,z)
-    peg.scale.y=y-bottom
-    axle.position.set((.214+x)*.5,bottom,z)
-    axle.scale.y=Math.max(.001,Math.abs(x-.214))
-    hinge.visible=crossbar.visible=socket.visible=rear.pivot.visible
-    if(rear.pivot.visible){
-      const point=keeper.position.clone().applyEuler(rear.pivot.rotation).add(rear.pivot.position)
-      const base=-.045
-      hinge.position.set(.286,base,.5*point.z)
-      hinge.scale.y=Math.max(.001,Math.abs(point.z))
-      crossbar.position.set((.286+point.x)/2,base,point.z)
-      crossbar.scale.y=Math.max(.001,Math.abs(point.x-.286))
-      socket.position.set(point.x,(point.y+base)/2,point.z)
-      socket.scale.y=Math.max(.001,point.y-base)
+
+    if(exposing){
+      // 重拍前把最近一张送到右边，把更早的那张沿原出片口收回。新片接用空出的夹子。
+      const storage=smooth(.337,.579,t)
+      const file=smooth(0,.442,t)*(1-smooth(2.312,2.825,t))
+      const older=!!state.filedOlder&&archive.length>1
+      const turn=state.filedBack?1-smooth(0,.358,t):0
+      place(rear,archive[0],ready,{
+        turn:older?0:turn,spread:older?1:storage,shift:.46*file,fan:file*(older?1:storage),
+      })
+      if(t<.6){
+        place(front,archive[1],ready*(1-smooth(.461,.591,t)),{
+          turn:older?turn:0,spread:older?0:1-smooth(.306,.404,t),shift:-.231*smooth(0,.316,t),
+          lift:1-smooth(.346,.488,t),curl:smooth(.49,.578,t),
+        })
+        carriage(1-smooth(.449,.486,t),1-smooth(.486,.582,t))
+      }else{
+        const travel=.111*smooth(.66,.908,t)+.889*smooth(1.034,1.889,t)
+        place(front,draft,ready*travel,{
+          lift:smooth(1.866,2.225,t),curl:1-smooth(1.47,1.839,t),dev:smooth(2.08,4.8,t),
+          recoil:t>2.22?.047*Math.sin((t-2.22)*21)*Math.exp(-(t-2.22)*5):0,
+        })
+        carriage(smooth(1.706,1.906,t),smooth(1.273,1.697,t))
+      }
+    }else{
+      // 先横向分开两页，再交换前后深度。纸页合拢后才交换拾取和贴图，成片全程跟着夹子。
+      const changing=action==='previous'&&t<.72
+      const turn=action==='flip'?mix(1-flip,flip,smooth(.02,.65,t)):
+        changing&&state.turnBack?1-smooth(0,.353,t):flip
+      const open=changing?smooth(0,.314,t)*(1-smooth(.406,.72,t)):0
+      const pass=changing?smooth(.275,.445,t):0
+      const old=!!state.older!==changing?1:0
+      place(front,archive[old]??archive[0],ready,{turn,spread:pass,shift:(-.33-.089*pass)*open})
+      place(rear,archive[1-old],ready,{spread:1-pass,shift:(.18+.089*pass)*open})
+      carriage(1)
     }
   }
   function dispose(){

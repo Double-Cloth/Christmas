@@ -310,3 +310,74 @@ test('相纸从压辊外侧立起，重拍时旧片让出轨道，夹爪随翻�
   model.dispose()
 })
 
+test('两次换片、从正背面连拍与任意时刻收回时，纸面不穿插，合影和夹爪随纸移动',()=>{
+  const ctx=miniature('green')
+  ctx.renderer={getRenderTarget(){},setRenderTarget(){},render(){},readRenderTargetPixels(){}}
+  const camera=makeCameraGift(ctx),state={}
+  const pages=camera.targets.filter(t=>t.surface).map(t=>t.surface)
+  const clips=['出片夹','旧片夹'].map(name=>ctx.root.getObjectByName(name))
+  const slot=clips[0].parent
+  const local=new T.Matrix4(),p=v()
+  let serial=0,last=new Map()
+
+  function inspect(action,t,close){
+    ctx.root.updateMatrixWorld(true)
+    const now=new Map(),boxes=[]
+    for(const [i,page] of pages.entries()){
+      if(!page.parent.parent.visible)continue
+      const image=page.material.uniforms.image.value
+      const attr=page.geometry.attributes.position
+      local.copy(slot.matrixWorld).invert().multiply(page.matrixWorld)
+      const box=new T.Box3(),corners=[]
+      for(let k=0;k<attr.count;k++){
+        p.fromBufferAttribute(attr,k).applyMatrix4(local)
+        assert.ok(p.z>.005,'相纸抵住机背')
+        if(k===0||k===2||k===attr.count-3||k===attr.count-1)corners.push(p.clone())
+        p.z+=p.y*.16
+        box.expandByPoint(p)
+      }
+      boxes.push(box)
+      if(close)continue
+      if(action!=='shutter'||t>=2){
+        const grip=v(.207,-page.parent.position.y,0).applyMatrix4(local)
+        const anchor=slot.worldToLocal(clips[i].getWorldPosition(p))
+        assert.ok(clips[i].visible&&anchor.distanceTo(grip)<1e-7,'夹子离开纸边')
+      }
+      // 用曝光得到的纹理身份追踪四角。两只夹子在任何交接帧都不能靠换图代替移动。
+      const before=last.get(image)
+      if(before)for(const [j,q] of corners.entries())
+        assert.ok(q.distanceTo(before[j])<.08,`${action} 第 ${t} 秒成片跳位`)
+      assert.ok(!now.has(image))
+      now.set(image,corners)
+    }
+    if(boxes.length===2){
+      const [a,b]=boxes
+      assert.ok(Math.max(a.min.x-b.max.x,b.min.x-a.max.x,a.min.z-b.max.z,b.min.z-a.max.z)>.01,
+        `${action} 第 ${t} 秒收起 ${close} 时相纸交叠`)
+    }
+    if(close)return
+    if(action==='previous'||(serial>=3&&action==='shutter'&&t<.54)){
+      assert.equal(now.size,2)
+      for(const image of last.keys())assert.ok(now.has(image),'尚在交接的照片突然消失')
+    }
+    last=now
+  }
+
+  for(const action of ['shutter','flip','shutter','previous','flip','previous','shutter','previous','flip','shutter']){
+    if(action==='shutter')serial++
+    camera.onAction(action,state)
+    const duration={shutter:4.8,previous:.72,flip:.66}[action]
+    for(let i=0;i<=Math.ceil(duration*120);i++){
+      const t=Math.min(duration,i/120),shot=frame(5.6+t,action,t,state,serial)
+      camera.update(shot)
+      if(action==='shutter'&&i===72){camera.capture(shot);camera.update(shot)}
+      inspect(action,t,0)
+      if(i%6===0)for(const close of [.084,.157,.216,.286,.326]){
+        camera.update({...shot,close})
+        inspect(action,t,close)
+      }
+    }
+  }
+  camera.dispose()
+})
+
