@@ -1,0 +1,160 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { drawGifts, slots, giftIds, performances } from '../src/selection.js'
+import { makeStory } from '../src/story.js'
+
+test('六选三等价盒位、不同候选池及 0 种子，固定配置不被改写',()=>{
+  const counts=giftIds.map(()=>[0,0,0])
+  for(let seed=0;seed<2048;seed++){
+    for(let n=1;n<=6;n++){
+      const pool=giftIds.slice(0,n)
+      const input={pool:[...pool,pool[0]],fixed:{},seed}
+      const result=drawGifts(input)
+      assert.deepEqual(drawGifts({pool,seed}),result)
+      assert.deepEqual(input,{pool:[...pool,pool[0]],fixed:{},seed})
+      const hand=slots.map(k=>result.map[k])
+      assert.equal(new Set(hand).size,Math.min(n,3))
+      assert.ok(hand.every(id=>pool.includes(id)))
+      if(n===6) {
+        assert.deepEqual(result,drawGifts({seed}))
+        hand.forEach((id,i)=>counts[giftIds.indexOf(id)][i]++)
+      }
+    }
+  }
+  for(const row of counts)for(const count of row)assert.ok(count>261&&count<435)
+})
+
+test('锁定可重复或在池外，错误字段定位并回退',()=>{
+  const fixed={green:'whale',red:'train'}
+  for(const seed of [0,12,25,-193]){
+    assert.deepEqual(drawGifts({pool:['camera','whale'],fixed,seed}).map,{...fixed,ivory:'camera'})
+    const all={...fixed,ivory:'train'}
+    assert.deepEqual(drawGifts({pool:['camera'],fixed:all,seed}).map,all)
+    for(const pool of [null,[],['typo'],false,{}])assert.deepEqual(drawGifts({pool,seed}),drawGifts({seed}))
+  }
+  const warnings=[]
+  const bad=drawGifts({pool:['whale',null],fixed:{wrong:'train',green:'bad'},seed:1.5},i=>warnings.push(i))
+  assert.deepEqual(warnings,['seed','pool[1]','fixed.wrong','fixed.green'])
+  assert.ok(Number.isSafeInteger(bad.seed))
+  for(const id of Object.values(bad.map))assert.equal(id,'whale')
+})
+
+test('暂停、拖进度、跳过和本轮重放保留内容和进度，新一轮独立',()=>{
+  const film=makeStory({seed:0},1225)
+  const {s}=film,original=s.round
+  s.round.finish('ivory')
+  film.start()
+  film.tick(55)
+  s.paused=true
+  film.tick(120)
+  assert.equal(s.t,55)
+  film.seek(65)
+  assert.equal(s.paused,true)
+  film.seek(2.3)
+  film.start()
+  assert.equal(s.t,0)
+  film.tick(80)
+  assert.equal(s.mode,'free')
+  assert.equal(s.round,original)
+  assert.ok(s.round.boxes.ivory.done)
+  film.start()
+  assert.notEqual(s.round,original)
+  assert.deepEqual(s.round.map,original.map)
+  assert.equal(s.round.order.length,0)
+  const now=s.round
+  film.seek(10)
+  film.endStory(true)
+  assert.equal(s.mode,'free')
+  assert.equal(s.round,now)
+})
+
+test('六款×三盒可重开，任意顺序与同款互不串进度，提前退出不计，尾声唯一',()=>{
+  for(const id of giftIds)for(const reduced of [true,false]){
+    for(const a of slots)for(const b of slots){
+      if(a===b)continue
+      const order=[a,b,slots.find(k=>k!==a&&k!==b)]
+      const film=makeStory({pool:[id]})
+      const {s}=film,spec=performances[id]
+      s.reduced=reduced
+      for(const [i,slot] of order.entries()){
+        film.open(slot)
+        assert.ok(!film.operate(spec.core[0]))
+        film.tick(11)
+        assert.ok(film.operate(spec.core[0]))
+        assert.ok(!film.operate(spec.core[0]))
+        film.tick((spec.finish-.1)/(reduced?5:1))
+        assert.equal(s.round.order.length,i)
+        film.close()
+        film.tick(3)
+        assert.equal(s.round.order.length,i)
+        film.open(slot)
+        film.tick(11)
+        film.operate(spec.core[0])
+        film.tick(spec.finish/(reduced?5:1)+.001)
+        s.gift.state.chosen=slot
+        assert.equal(s.round.order.length,i+1)
+        assert.equal(s.mode,'gift')
+        film.close()
+        film.tick(3)
+        assert.equal(s.mode,i===2?'ending':'free')
+      }
+      assert.deepEqual(s.round.order,order)
+      film.tick(8)
+      for(const slot of slots) {
+        film.open(slot)
+        assert.equal(s.gift.state.chosen,slot)
+        film.close()
+        film.tick(3)
+        assert.equal(s.mode,'free')
+      }
+    }
+  }
+})
+
+test('按 60 帧在解除操作锁的第一帧收盒，六款均亮起，三份必有尾声',()=>{
+  for(const id of giftIds)for(const rate of [60,120,144]){
+    const film=makeStory({pool:[id],seed:0})
+    const {s}=film,spec=performances[id]
+    for(const slot of slots){
+      film.open(slot)
+      film.tick(11)
+      assert.ok(film.operate(spec.core[0]))
+      // 第一帧可重试时立刻返回，不能额外索取一帧才记录完成。
+      const frames=Math.ceil(spec.duration*rate)
+      for(let i=0;i<frames;i++)film.tick(1/rate)
+      assert.ok(film.ready())
+      assert.ok(s.round.boxes[slot].done,id+' 在 '+rate+' 帧时没有完成')
+      assert.ok(s.gift.elapsed>=spec.finish)
+      film.close()
+      film.tick(3)
+    }
+    assert.deepEqual(s.round.order,slots)
+    assert.equal(s.mode,'ending')
+    film.tick(8)
+    assert.equal(s.mode,'free')
+  }
+})
+
+test('故事、星愿和尾声在标定帧归位，动作尚差一毫秒就收盒不计完成',()=>{
+  for(const rate of [24,30,60,90,120,144]){
+    for(const [mode,length] of [['story',80],['wish',14],['ending',8]]){
+      const film=makeStory({seed:0})
+      film.enter(mode)
+      for(let i=0;i<length*rate-1;i++)film.tick(1/rate)
+      assert.equal(film.s.mode,mode)
+      film.tick(1/rate)
+      assert.equal(film.s.mode,'free')
+    }
+  }
+  for(const id of giftIds){
+    const film=makeStory({pool:[id]}),spec=performances[id]
+    film.open('green')
+    film.tick(2.4+spec.show)
+    assert.ok(film.operate(spec.core[0]))
+    film.tick(spec.finish-.001)
+    film.close()
+    film.tick(3)
+    assert.deepEqual(film.s.round.order,[])
+  }
+})
+

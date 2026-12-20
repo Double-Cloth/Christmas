@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { bow, etching, joinParts, ring, sphere, starPoint, tube, polygon } from './craft.js'
-import { attribute, common, group, mesh, surface, TAU, v, shader } from './shared.js'
+import { attribute, common, group, mesh, surface, TAU, v, shader, clamp, smooth, up, random, uniforms } from './shared.js'
+import { GOLD, RED, ICE, hold } from './cast/blocking.js'
 import { reflection, worldVertex } from './materials.js'
 
 function faces(triangles) {
@@ -24,7 +25,7 @@ function makeStar(parent,m) {
     void main(){
       vec3 N=normalize(n), V=normalize(cameraPosition-p);
       float a=sat(dot(N,V));
-      float t=1.-smoothstep(0.,.61,uWish)*(1.-smoothstep(4.4,4.59,uWish));
+      float t=1.-uBreath;
       float frost=.81+.32*noise2(st*vec2(187.,89.));
       float diffuse=.047+.953*pow(a,2.66);
       float glow=uStar*mix(pow(a,13.),diffuse,t)*frost*(7.62+10.*finale());
@@ -133,78 +134,213 @@ function capGeometry() {
   return cap
 }
 
+// 所有球由同一支点携带绳、环、压花帽与球身。普通件按原型实例化，移动时只改矩阵。
+function hardware(root) {
+  const sets=new Map(), all=[]
+  const m=new T.Matrix4()
+  function fit(node,entry,geo,mat,offset=v(),scale=1,theta=0) {
+    const key=geo.uuid+mat.uuid
+    if(!sets.has(key))sets.set(key,{geo,mat,items:[]})
+    const local=new T.Matrix4().makeRotationX(theta)
+    local.scale(typeof scale==='number'?v(scale,scale,scale):scale)
+    local.setPosition(offset)
+    const part={node,entry,local}
+    sets.get(key).items.push(part)
+    return part
+  }
+  function prepare() {
+    for(const set of sets.values()){
+      const layer=new T.InstancedMesh(set.geo,set.mat,set.items.length)
+      layer.frustumCulled=false
+      layer.instanceMatrix.setUsage(T.DynamicDrawUsage)
+      root.add(layer)
+      all.push({...set,layer})
+    }
+  }
+  function update() {
+    for(const {items,layer} of all){
+      let count=0
+      for(const {entry,node,local} of items){
+        if(!entry.pivot.visible)continue
+        layer.setMatrixAt(count++,m.multiplyMatrices(node.matrixWorld,local))
+      }
+      layer.count=count
+      if(count)layer.instanceMatrix.needsUpdate=true
+    }
+  }
+  return {fit,prepare,update,all}
+}
+
+function tieBow(entry,t,hit,story,work) {
+  const {ribbon,point,radius}=entry.item
+  const {loops,ends,knot}=ribbon.userData
+  const main=entry.index===3
+  const opening=main&&story>=31.16&&story<33.87
+  if(main&&work)ribbon.position.copy(work.bow)
+  const squeeze=Math.max(0,Math.sin(hit*9))*Math.exp(-hit*3.4)
+  ribbon.rotation.z=.055*squeeze+(opening?.22*(1-smooth(31.77,33.13,story))*Math.sin(story*10):0)
+  const start=main?31.16:entry.install-.45
+  const width=smooth(start,start+.45,t)
+  for(let i=0;i<2;i++) {
+    const side=i*2-1
+    const f=opening?smooth(32.13+i*.154,33.063+i*.13,story):1
+    const g=opening?smooth(32.48+.13*i,33.41+.111*i,story):1
+    loops[i].scale.set(.18+.82*f,(.28+.72*f)*(1-.31*squeeze),.37+.63*f)
+    loops[i].rotation.y=side*(1-f)*.76
+    const k=Math.max(0,hit-.09*i)
+    const flick=Math.sin(k*10.)*Math.exp(-k*2.24)
+    const breeze=main?hold(1.86,2.07,2.34,3.06,uniforms.uWish.value):0
+    ends[i].rotation.x=(1-g)*-1.31-.18*flick-.29*breeze+uniforms.uWind.value*(.35+.29*i)
+    ends[i].rotation.z=(1-g)*side*1.83+side*.17*flick+.082*breeze
+    ends[i].scale.set(.74+.26*g,.33+.67*g,.61+.39*g)
+  }
+  knot.scale.setScalar(opening?1.42-.42*smooth(32.16,32.89,story):1)
+  ribbon.scale.setScalar(radius*Math.max(.001,width))
+  if(!main||!work)ribbon.position.copy(point)
+}
+
+function secret(root,m,plan) {
+  const anchor=plan.ornaments[39].anchor
+  const g=group(root,anchor)
+  const hook=group(g)
+  // 背侧的双股细绳偏向承重枝根，避开同枝的蝴蝶结。
+  const p=v(.22,-.394,.156)
+  mesh(hook,tube([v(),v(.179,.018,.144),p],.005,19),m.bronze)
+  const bell=group(hook,p)
+  mesh(bell,ring(.024,.006),m.metal)
+  mesh(bell,new T.LatheGeometry([[0,-.024],[.044,-.031],[.066,-.053],[.073,-.125],
+    [.101,-.164],[.103,-.172],[.087,-.17],[.063,-.138],[.053,-.062],[0,-.041]]
+    .map(q=>new T.Vector2(...q)),36),m.polish)
+  mesh(bell,ring(.098,.006),m.gold,v(0,-.161,0)).rotation.x=Math.PI/2
+  mesh(bell,sphere(.032),m.bronze,v(0,-.172,0))
+  mesh(bell,etching(.029),m.bronze,v(0,-.093,-.072))
+  joinParts(g)
+  return g
+}
+
 export function makeOrnaments(scene,plan,m) {
   const root=group(scene)
   const star=makeStar(root,m)
-  const staticParts=group(root)
-  const ornamentSets={}
-  const special=[]
-  const cap=capGeometry()
-  const ice=crystalGeometry()
-  const hero=plan.ornaments[0]
+  const special=[],entries=[]
+  const cap=capGeometry(),ice=crystalGeometry(),hero=plan.ornaments[0]
   const cord=new T.CylinderGeometry(1,1,1,6)
-  const rim=ring(.203,.018)
-  const hook=ring(.093,.022)
+  const rim=ring(.203,.018),hook=ring(.093,.022)
   const seal=etching(.053)
   const lid=new T.CylinderGeometry(.188,.215,.044,32)
-  const bead=sphere(.058,12)
-  for(const item of plan.ornaments) {
-    const { type, point, anchor, radius:r, drop, angle, special:id }=item
-    const interactive=id!==undefined
+  const bead=sphere(.058,12),ball=sphere(1,30)
+  const parts=hardware(root)
+  const {fit}=parts
+  const times=random(1589)
+  for(const [i,item] of plan.ornaments.entries()) {
+    const {type,point,anchor,radius:r,drop,angle,special:id}=item
+    const install=34.34+point.y*.508+times(-.42,.39)
+    const entry={index:i,item,since:-99,phase:times(0,TAU),install,original:type}
+    entries.push(entry)
     if(type==='bow') {
       const ribbon=bow(root,m.velvet,m.metal,r,{short:r<1.05})
       ribbon.position.copy(point)
-      ribbon.rotation.y=point.y===5.29?.17:angle
+      ribbon.rotation.y=i===3?.17:angle
       item.ribbon=ribbon
+      entry.pivot=entry.body=ribbon
       continue
     }
-    const pivot=group(interactive?root:staticParts,anchor)
+    const pivot=group(root,anchor)
+    pivot.rotation.order='YXZ'
     pivot.rotation.y=angle
     const body=group(pivot,v(0,-drop,0))
+    entry.pivot=pivot
+    entry.body=body
     const top=type==='ice'?2.96:1.39
     const length=Math.max(.02,drop-r*top)
-    const line=mesh(pivot,cord,m.string,v(0,-length*.5,0))
-    line.scale.set(r*.009+.002,length+.019,r*.009+.002)
-    mesh(pivot,hook,m.bronze).scale.setScalar(r*.79)
-    const detail=group(body)
-    detail.scale.setScalar(r)
+    fit(pivot,entry,cord,m.string,v(0,-length*.5,0),v(r*.009+.002,length+.019,r*.009+.002))
+    fit(pivot,entry,hook,m.bronze,v(),r*.79)
     if(type==='ice') {
-      mesh(detail,ice,m.crystal)
-      mesh(detail,hook,m.metal,v(0,2.96,0))
-      mesh(detail,bead,m.polish,v(0,2.89,0)).scale.setScalar(2.96)
+      fit(body,entry,ice,m.crystal,v(),r)
+      fit(body,entry,hook,m.metal,v(0,2.96*r,0),r)
+      fit(body,entry,bead,m.polish,v(0,2.89*r,0),r*2.96)
       continue
     }
-    mesh(detail,cap,m.metal)
-    mesh(detail,lid,m.metal,v(0,1.21,0))
-    mesh(detail,rim,m.gold,v(0,1.18,0)).rotation.x=Math.PI/2
-    mesh(detail,hook,m.metal,v(0,1.321,0))
-    mesh(detail,seal,m.bronze,v(0,1.097,.249))
+    fit(body,entry,cap,m.metal,v(),r)
+    fit(body,entry,lid,m.metal,v(0,1.21*r,0),r)
+    fit(body,entry,rim,m.gold,v(0,1.18*r,0),r,Math.PI/2)
+    fit(body,entry,hook,m.metal,v(0,1.321*r,0),r)
+    fit(body,entry,seal,m.bronze,v(0,1.097*r,.249*r),r)
     if(type!=='glass') {
-      if(interactive) mesh(body,sphere(r,42),m[type])
-      else (ornamentSets[type]??=[]).push(item)
+      if(id!==undefined)mesh(body,sphere(r,42),m[type])
+      else entry.skin=fit(body,entry,ball,m[type],v(),r)
     }
-    if(interactive) {
-      const hover=snowflake(body,item)
-      special[id]={pivot,body,hover,item,since:-10}
-      if(type==='glass') {
-        // 木屋相对于世界的朝向独立于挂环，取景时露出右侧墙面。
-        hero.body=body
+    if(id!==undefined) {
+      entry.hover=snowflake(body,item)
+      special[id]=entry
+      if(type==='glass')hero.body=body
+    }
+  }
+  parts.prepare()
+  const trinket=secret(root,m,plan)
+  function vary(seed) {
+    const rng=random((seed|0)+5268)
+    for(const entry of entries)entry.item.type=entry.original
+    const pairs=[[21,10],[30,37],[43,35],[50,47],[28,33]]
+    for(const [i,j] of pairs){
+      const a=entries[i],b=entries[j]
+      if(rng()>.48||!a?.skin||!b?.skin||Math.abs(a.item.radius-b.item.radius)>.021)continue
+      if(!['gold','red'].includes(a.original)||!['gold','red'].includes(b.original))continue
+      a.item.type=b.original
+      b.item.type=a.original
+    }
+    for(const set of parts.all)if(set.geo===ball)set.items=[]
+    for(const entry of entries)if(entry.skin){
+      parts.all.find(set=>set.geo===ball&&set.mat===m[entry.item.type]).items.push(entry.skin)
+    }
+    trinket.rotation.y=rng(-.23,.23)
+  }
+  function update(time,hoverIndex=-1,reduced=false,story=null,work=null) {
+    const past=story!=null&&story>=5&&story<54
+    const t=past?story:80
+    star.visible=t>=48.5
+    if(work)star.position.copy(work.star)
+    const s=t-51.48
+    star.rotation.y=-.087+(s<0?(1-smooth(48.5,51.51,t))*3.69:0)
+    star.rotation.z=s<0?-.133*(1-smooth(50.4,51.48,t)):.061*Math.sin(15*s)*Math.exp(-5.12*s)
+    trinket.visible=t>=38.4
+    for(const e of entries) {
+      const {item,pivot,index:i}=e
+      const start=i===GOLD?5:i===RED?35.6:i===ICE?37.65:i===3?31.16:i===0?39.81:e.install-.46
+      pivot.visible=t>=start
+      if(!pivot.visible)continue
+      const hit=reduced?99:Math.max(0,time-e.since)
+      if(item.type==='bow'){
+        tieBow(e,t,hit,story,work)
+        continue
       }
+      const held=i===GOLD?'gold':i===RED?'red':i===ICE?'ice':i===0?'globe':null
+      const release=held==='gold'?28.03:held==='red'?36.95:held==='ice'?39.35:held==='globe'?47.62:e.install
+      const age=t-release
+      if(held&&work&&age<0)pivot.position.copy(work[held]).addScaledVector(up,item.drop)
+      else {
+        pivot.position.copy(item.anchor)
+        // 其余挂件从枝丛内部随镜头掠过向外勾到枝梢。
+        if(age<0) {
+          const amount=1-smooth(start,release,t)
+          pivot.position.x-=Math.sin(item.angle)*.697*amount
+          pivot.position.z-=Math.cos(item.angle)*.697*amount
+          pivot.position.y+=.31*amount
+        }
+      }
+      if(e.hover)e.hover.value=hoverIndex===item.special?1:0
+      const f=Math.max(0,age)
+      const settle=(i===GOLD?.146:.067+.03*Math.sin(e.phase))*Math.sin((9+Math.sin(e.phase)*2)*f)*Math.exp(-(1.37+.29*Math.sin(e.phase))*f)
+      const swing=.096*Math.sin(9.5*hit)*Math.exp(-1.71*hit)*(1-smooth(1.65,2.13,hit))
+      const wind=i%7===2?uniforms.uWind.value*.62*Math.sin(time*2.13+e.phase):0
+      pivot.rotation.z=reduced?0:swing+settle*.57+wind
+      pivot.rotation.x=reduced?0:settle*.87
+      if(i===GOLD&&age>=0)pivot.position.y-=.073*smooth(-.03,.088,age)*Math.cos(age*10)*Math.exp(-4*age)
     }
-  }
-  joinParts(staticParts)
-  for(const [name,set] of Object.entries(ornamentSets)) {
-    const layer=new T.InstancedMesh(sphere(1,26),m[name],set.length)
-    const mat=new T.Matrix4()
-    for(const [i,{point,radius:r}] of set.entries())layer.setMatrixAt(i,mat.makeScale(r,r,r).setPosition(point))
-    root.add(layer)
-  }
-  function update(time,hoverIndex=-1,reduced=false) {
-    for(const [i,s] of special.entries()){
-      const t=time-s.since
-      s.hover.value=hoverIndex===i?1:0
-      s.pivot.rotation.z=reduced||t>2.1?0:.096*Math.sin(9.5*t)*Math.exp(-1.71*t)*(1-Math.max(0,t-1.6)*2)
+    for(const entry of entries)if(entry.pivot.visible) {
+      entry.pivot.updateMatrixWorld(true)
     }
+    parts.update()
   }
-  return {root,star,hero,special,update}
+  update(0)
+  return {root,star,hero,special,entries,vary,update}
 }

@@ -1,0 +1,161 @@
+import { clamp } from './shared.js'
+import { settings } from './settings.js'
+import { makeRound, performances, slots } from './selection.js'
+
+import { wishBeat } from './beats.js'
+
+export const storyDuration=80, wishDuration=wishBeat.end, endingDuration=8, untying=2.4
+export const actors={ rabbit:3.5, squirrel:4, robin:4.6, deer:4, santa:6.2 }
+const duration={replay:7.2,previous:.72,flip:.66,beacon:2.8,mist:1.9,dome:2.31,figures:3.21,cups:2.86,pine:1.18}
+
+// 对齐逐帧累加的浮点尾差，让动作解锁、字幕与完成标记共用同一个落点。
+const atBeat=(time,beat)=>Math.abs(time-beat)<1e-7?beat:time
+
+// 只让真正走过的时间触发动作。拖动、跳过不补播被跨过的节拍。
+export function makeStory(config=settings.giftSelection,treeSeed) {
+  const s={
+    round:makeRound(config,treeSeed), mode:'free', t:0, time:0,
+    watched:false, paused:false, scrubbing:false, reduced:false,
+    gift:null, action:null, queued:null, tip:null, tipAge:0, version:0,
+  }
+  let visits={}
+  function enter(mode) {
+    s.mode=mode
+    s.paused=s.scrubbing=false
+    s.t=0
+    s.version++
+    s.action=null
+    s.queued=null
+    s.tip=null
+    s.tipAge=0
+    if(mode!=='gift'&&mode!=='closing')s.gift=null
+  }
+  function free(tip=null) {
+    enter('free')
+    s.tip=tip
+  }
+  function start() {
+    if(s.mode==='story'){
+      seek(0)
+      s.paused=false
+      return
+    }
+    if(s.watched){
+      s.round=makeRound(config)
+      visits={}
+    }
+    enter('story')
+  }
+  function seek(value) {
+    if(s.mode!=='story')return
+    s.t=clamp(value,0,storyDuration)
+    s.version++
+  }
+  function endStory(skipped=false) {
+    s.watched=true
+    free(skipped?'explore':'finale')
+  }
+  function character(id) {
+    if(!Object.hasOwn(actors,id))return
+    enter('character')
+    const count=visits[id]??0
+    visits[id]=count+1
+    const variant=id==='santa'?count%3:count%3===2?1:0
+    s.action={id,variant,box:slots.find(k=>!s.round.boxes[k].done)??null,t:0}
+  }
+  function open(slot) {
+    const box=s.round.boxes[slot]
+    if(!box)return
+    if(s.gift) {
+      if(s.gift.slot!==slot)close(slot)
+      return
+    }
+    enter('gift')
+    box.seen=true
+    s.gift={
+      slot,id:box.id,age:0,show:-untying,close:0,action:null,operation:0,
+      elapsed:0,serial:box.serial,state:box.state,locked:0,orbit:{x:0,y:0,zoom:1},
+    }
+  }
+  function close(next=null) {
+    if(s.mode==='gift'){
+      enter('closing')
+      s.gift.before=s.gift.age
+    }
+    if(s.mode==='closing')s.queued=next
+  }
+  function ready() {
+    const g=s.gift
+    return s.mode==='gift'&&g.show>=performances[g.id].show&&g.elapsed>=g.locked
+  }
+  function operate(action) {
+    if(!ready()||!action)return false
+    const g=s.gift
+    const spec=performances[g.id]
+    const first=spec.core.includes(action)
+    if(first)g.serial=++s.round.boxes[g.slot].serial
+    g.locked=first?spec.duration:duration[action]??.32
+    g.action=action
+    g.operation++
+    g.elapsed=0
+    s.version++
+    return true
+  }
+  function tick(dt) {
+    if(s.paused||s.scrubbing)return
+    s.time+=dt
+    s.t+=dt
+    s.tipAge+=dt
+    switch(s.mode) {
+      case 'story':
+        if(atBeat(s.t,storyDuration)>=storyDuration)endStory()
+        break
+      case 'gift': {
+        const g=s.gift
+        const spec=performances[g.id]
+        g.age+=dt*(s.reduced&&g.show<spec.show?11:1)
+        g.show=atBeat(g.age-untying,spec.show)
+        if(!g.action)break
+        g.elapsed=atBeat(atBeat(g.elapsed+dt*(s.reduced?5:1),g.locked),spec.finish)
+        if(spec.core.includes(g.action)&&g.elapsed>=spec.finish)s.round.finish(g.slot)
+        break
+      }
+      case 'closing': {
+        // 随开盖进度缩短中途返回，先收机构，再落盖，最后系好缎带。
+        const g=s.gift
+        const duration=closeTime()
+        const f=clamp(atBeat(s.t,duration)/duration)
+        g.close=clamp(f/.48)
+        const opened=clamp(g.before/untying)
+        if(opened===1&&f<=.45)g.age=g.before
+        else g.age=untying*opened*(1-clamp((f-(opened===1?.45:0))/(opened===1?.55:1)))
+        if(f<1)break
+        const next=s.queued
+        if(s.round.takeEnding())enter('ending')
+        else {
+          free()
+          if(next&&slots.includes(next))open(next)
+        }
+        break
+      }
+      case 'character':
+        s.action.t=s.t*(s.reduced?2.5:1)
+        if(atBeat(s.action.t,actors[s.action.id])>=actors[s.action.id])free({...s.action})
+        break
+      case 'ending':
+        if(atBeat(s.t,endingDuration)>=endingDuration)free('welcome')
+        break
+      case 'wish':
+        if(atBeat(s.t,wishDuration)>=wishDuration)free('wish')
+        break
+      case 'return':
+        if(atBeat(s.t,1.22)>=1.22||s.reduced)free()
+        break
+    }
+  }
+  function closeTime() {
+    return s.reduced?.38:s.gift.before>=untying?2.46:.65+s.gift.before*.38
+  }
+  return {s,enter,free,start,seek,endStory,character,open,close,operate,ready,tick,closeTime}
+}
+

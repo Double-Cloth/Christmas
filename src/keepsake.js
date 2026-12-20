@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { attribute, common, group, mesh, polar, random, shader, surface, TAU, v } from './shared.js'
+import { attribute, common, group, mesh, polar, random, shader, smooth, surface, TAU, v } from './shared.js'
 import { joinParts, sphere, tube } from './craft.js'
 import { reflection, worldVertex } from './materials.js'
 import { cabin } from './cabin.js'
@@ -16,6 +16,11 @@ const glass=reflection+/* glsl */`
     float arc=exp(-sq((R.y-.83+.127*R.z)*53.))*lobe(R,vec3(.539,.784,.314),.286);
     float lamp=1.86*lobe(R,vec3(.561,.782,.314),.042)+lobe(R,vec3(.74,.67,.08),.029);
     float streak=pane(R,.031)*.095;
+    float window=smoothstep(2.82,3.66,uStory)*(1.-smoothstep(4.42,4.99,uStory));
+    vec3 curved=normalize(R+vec3(.57*(uStory-4.),.056*(uStory-4.),0.));
+    streak+=pane(curved,.014)*window*.314;
+    float localGlow=glimmer(p);
+    streak+=.34*localGlow;
     float filament=lobe(R,vec3(-.88,.17,-.964),.146)*1.19;
     vec3 tint=mix(vec3(.152,.277,.429),vec3(.68,.8,.96),blue);
     // 薄壳表面的菲涅耳亮边和内壁反光之间留出一道清晰的深线。
@@ -29,7 +34,7 @@ const glass=reflection+/* glsl */`
     vec3 C=tint*(.35+blue*.59)+room(R,.08)*.259;
     C+=vec3(.44,.52,.66)*(glint+.81*filament);
     C+=vec3(1.,.59,.213)*(1.62*arc+lamp)*bulbPower(.26,.91);
-    C+=silver*line;
+    C+=silver*line+fire*(localGlow*.41+.27*window*streak);
     gl_FragColor=vec4(min(C,vec3(1.63)),alpha);
   }
 `
@@ -203,9 +208,11 @@ export function makeKeepsake(hero,m) {
     return polar(Math.sqrt(Math.max(0.,.997-y*y)),a,y)
   })
   mesh(landscape,under,frost)
-  littleTree(landscape,.556,.313,1.004,wood,frost)
-  littleTree(landscape,-.586,.264,.696,wood,frost)
   joinParts(landscape)
+  const trees=[group(globe),group(globe)]
+  littleTree(trees[0],.556,.313,1.004,wood,frost)
+  littleTree(trees[1],-.586,.264,.696,wood,frost)
+  trees.forEach(joinParts)
   const house=cabin(globe,true)
   house.position.set(-.039,h+.015,-.071)
   house.scale.setScalar(.435)
@@ -216,5 +223,22 @@ export function makeKeepsake(hero,m) {
     transparent:true, depthWrite:false, side:T.FrontSide,
   }))
   shell.renderOrder=4
-  return {globe,house,shell,snow}
+  const window=group(house,v(-.381,.739,.969))
+  function update(story,ending,effects) {
+    const t=story==null||story<40?80:story
+    const ground=smooth(42.181,42.969,t)
+    landscape.visible=ground>0
+    landscape.scale.set(.36+.64*ground,.28+.72*ground,.36+.64*ground)
+    landscape.position.y=-.719*(1-ground)
+    house.visible=t>42.716
+    house.userData.pose(t,smooth(5.236,6.293,ending??0)*(1-smooth(7.131,7.991,ending??0)))
+    for(let i=0;i<2;i++) {
+      const rise=smooth(44.031+i*.22,44.694+i*.21,t)
+      trees[i].visible=rise>0
+      trees[i].position.y=-.68*(1-rise)
+      trees[i].scale.y=.034+.966*rise
+    }
+    snow.visible=effects&&t>44.75
+  }
+  return {globe,house,shell,snow,window,update}
 }

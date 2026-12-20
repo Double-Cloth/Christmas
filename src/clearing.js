@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { gifts } from './layout.js'
-import { common, mesh, random, shader, smooth, surface, v } from './shared.js'
+import { attribute, common, mesh, random, shader, smooth, surface, v } from './shared.js'
 
 const skyVertex = /* glsl */ `
   varying vec3 direction;
@@ -43,7 +43,7 @@ function noise(x, z) {
       + dz * (noiseTable[b+j]*(1-dx) + noiseTable[b+k]*dx)
 }
 
-export function terrain(x, z) {
+export function terrain(x, z, drifts=null) {
   const d = Math.hypot(x, z)
   const ridge = smooth(4, 19, d)
   const base = (1.17 + .65 * Math.sin(x * .22 - z * .08) + noise(x*.11, z*.11)*1.38
@@ -55,14 +55,16 @@ export function terrain(x, z) {
   const apron=Math.exp(-Math.pow((d-3.93)/1.56,2))*(.134+.153*hummock)*(1.-trough*.86)
   const snowdrift=smooth(4,10,Math.abs(x))*(1.-smooth(12,29,d))*(.61+noise(x*.39,z*.56)*.57+.31*Math.sin(x*.68+z*1.33))
   let powder=0
-  if(d<4.52)for(const box of gifts){
+  if(d<4.52)for(const [index,box] of gifts.entries()){
     const u=x-box.x, w=z-box.z
     const c=Math.cos(box.yaw), s=Math.sin(box.yaw)
     const a=Math.abs(c*u-s*w)-box.w*.5
     const b=Math.abs(s*u+c*w)-box.d*.5
     const edge=Math.hypot(Math.max(0,a),Math.max(0,b))+Math.min(Math.max(a,b),0)
     const drift=.067+.028*noise(x*4.3,z*4.1)+.016*noise(x*9.,z*9.)
-    powder=Math.max(powder,drift*Math.exp(-((edge+.046)**2)/.035))
+    const h=drift*Math.exp(-((edge+.046)**2)/.035)
+    powder=Math.max(powder,h)
+    if(drifts)drifts[index]=h
   }
   // 在可环绕的内圈压低过陡的雪坡，留出朝向树脚的视线，越过林缘再逐渐升高。
   const slope=base+bank+snowdrift
@@ -73,13 +75,20 @@ export function terrain(x, z) {
     const rounded=start+room*Math.tanh((slope-start)/room)
     land+=(rounded-slope)*smooth(4,8,d)*(1.-smooth(33,48,d))
   }
-  return land+close*(1.-.64*trough)+apron+powder+.308*Math.exp(-d*d*1.99)-.015
+  // 雪沟从林缘弯到屋前，留出能从兔子眼高看清四格窗的视线。
+  const glade=smooth(11,17,-z)*(1-smooth(21,26,-z))*Math.exp(-(((x+.5*z+.59)/2.54)**2))
+  return land*(1-.59*glade)+close*(1.-.64*trough)+apron+powder+.308*Math.exp(-d*d*1.99)-.015
 }
 
 const snowVertex = /* glsl */ `
+  attribute vec3 drifts;
+  uniform vec3 pressure;
+  uniform float parcels;
   varying vec3 p, norm;
   void main(){
     p=position; norm=normal;
+    vec3 h=drifts*pressure*parcels;
+    p.y+=max(h.x,max(h.y,h.z))-max(drifts.x,max(drifts.y,drifts.z));
     gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
   }
 `
@@ -87,6 +96,8 @@ const snowVertex = /* glsl */ `
 const snowFragment = common + /* glsl */ `
   varying vec3 p, norm;
   uniform float parcels;
+  uniform vec4 footprints[3];
+  uniform vec3 pressure;
   float boxFade(vec2 center, vec2 halfSize, float theta, float softness) {
     vec2 t=p.xz-center;
     float s=sin(theta), c=cos(theta);
@@ -101,6 +112,18 @@ const snowFragment = common + /* glsl */ `
     float f=cos(k)+2.57*abs(sin(k));
     return 1.-smoothstep(.57,1.17,length(t)*f);
   }
+  // 将雪面折至一个 72° 扇区。线条按距离展开，雪粒与物体的遮挡仍由原雪面给出。
+  float lineStar(vec2 st,float t) {
+    float a=mod(atan(st.x,-st.y)+.62831853,1.25663706)-.62831853;
+    vec2 q=vec2(abs(sin(a)),cos(a))*length(st);
+    float l=length(q-vec2(0.,clamp(q.y,0.,smoothstep(.09,.56,t))));
+    vec2 turn=vec2(.251,-.655);
+    vec2 e=q-vec2(0.,1.);
+    float k=length(e-turn*clamp(dot(e,turn)/dot(turn,turn),0.,smoothstep(.46,.91,t)));
+    float outline=.92*exp(-sq(k/.018))+.27*exp(-sq(k/.074));
+    float ray=.51*exp(-sq(l/.013))+.15*exp(-sq(l/.062));
+    return (ray*smoothstep(.06,.22,t)+outline*smoothstep(.38,.52,t))*(1.-smoothstep(1.21,2.61,t));
+  }
   void main(){
     float d=length(p.xz);
     float grain=noise2(p.xz*156.);
@@ -111,7 +134,8 @@ const snowFragment = common + /* glsl */ `
     l=pow(l,1.71);
     float ripple=fbm(p.xz*.47);
     float high=smoothstep(.14,.88,ripple);
-    float moonShadow=1.-.88*exp(-dot(p.xz-vec2(1.6,.8),p.xz-vec2(1.6,.8))*.076);
+    float canopy=smoothstep(12.,21.,uGrowth);
+    float moonShadow=1.-.88*canopy*exp(-dot(p.xz-vec2(1.6,.8),p.xz-vec2(1.6,.8))*.076);
     float sky=.5+.5*n.y;
     vec3 c=vec3(.008,.019,.045)*sky*uSky;
     float bank=exp(-sq((p.x+6.48)*.39)-sq((p.z-1.26)*.24));
@@ -122,12 +146,19 @@ const snowFragment = common + /* glsl */ `
     float crystal=hash21(floor(p.xz*136.));
     float spec=pow(sat(dot(n,normalize(view+moon))),9.);
     c+=ice*(spec*.38+step(.982,crystal)*(.073+.54*spec))*moonShadow*l;
-    float ao=1.-.62*exp(-sq(d/1.18));
-    ao*=1.-.75*exp(-sq(d/.37));
-    float contact=${gifts.map(({x,z,w,d,yaw})=>
-      `boxFade(vec2(${x},${z}),vec2(${w/2},${d/2}),${yaw},.386)`
+    float ao=1.-.62*canopy*exp(-sq(d/1.18));
+    ao*=1.-.75*smoothstep(10.8,16.,uGrowth)*exp(-sq(d/.37));
+    float contact=${gifts.map(({w,d,yaw},i)=>
+      `footprints[${i}].z*boxFade(footprints[${i}].xy,vec2(${w/2},${d/2}),${yaw},.386)`
     ).join(' + ')};
     ao*=1.-.874*sat(contact)*parcels;
+    if(parcels>.5&&d<5.)for(int i=0;i<3;i++){
+      vec4 mark=footprints[i];
+      vec2 tail=p.xz-mark.xy;
+      float u=clamp(-tail.y,0.,mark.w);
+      float skid=abs(tail.x)-.329;
+      ao*=1.-.24*smoothstep(0.,.29,mark.w)*exp(-sq(skid/.066)-sq((tail.y+u)/.21));
+    }
     vec2 lamp=p.xz-vec2(0.,1.84);
     float warm=.31*exp(-dot(lamp,lamp)*.29)+.24*exp(-sq((d-2.38)/.68));
     warm+=.15*exp(-sq((d-.66)/.68))+.09*exp(-sq((p.z-2.14)/.7)-sq(p.x*.233));
@@ -135,8 +166,24 @@ const snowFragment = common + /* glsl */ `
     warm*=.19+.69*ripple+.82*snow;
     warm*=bulbPower(.032,.78);
     warm+=.97*landing(p);
+    if(uStory>5.&&uStory<13.&&d<1.62) {
+      float r=length(p.xz-vec2(-.155,.13));
+      float ring=(uStory-6.314)*.671;
+      warm+=exp(-sq((r-ring)/.044))*exp(-ring*2.1)*.66;
+      warm+=exp(-sq((r-ring*.83)/.141))*exp(-ring*3.1)*.27;
+      ao*=1.-.681*exp(-sq(r/.164));
+      c+=ice*pow(spec,1.34)*.46*grain;
+    }
     vec2 st=(p.xz-vec2(0.,1.98))*vec2(.889,-.529);
-    float finale=smoothstep(4.5,4.91,uWish)*(1.-smoothstep(5.05,5.96,uWish));
+    float finale=uRadiance*step(0.,uWish);
+    if(uWish>2.7 && uWish<5.5 && uStill<.5 && d<5.){
+      vec2 q=p.xz-vec2(0.,2.08);
+      float t=uWish-2.8;
+      warm+=lineStar(q/.94,t)*1.68;
+      warm+=exp(-sq(length(q)*4.6))*1.56*exp(-sq(t*4.));
+      warm+=.28*starShape(q/.94)*smoothstep(.37,.91,t)*(1.-smoothstep(1.1,2.4,t));
+    }
+    warm+=1.36*boxLight(p)+glimmer(p)*.64;
     warm*=1.-.22*finale;
     warm+=starShape(st)*finale*1.89*(1.-uStill*.81);
     c+=fire*warm*(.747+grain*.358+step(.981,crystal)*.59);
@@ -160,11 +207,22 @@ export function makeClearing(scene) {
     const a = t * 2 - 1
     return 9 * a + 100 * a ** 5
   }
-  const plane = surface(410, 410, (i, j) => {
-    const x = axis(i), z = axis(j)
-    return v(x, terrain(x, z), z)
+  const drifts=new Float32Array(411*411*3)
+  let index=0
+  const plane=surface(410,410,(i,j)=>{
+    const x=axis(i),z=axis(j)
+    const levels=Math.abs(x)<4.52&&Math.abs(z)<4.52?drifts.subarray(index,index+3):null
+    index+=3
+    return v(x,terrain(x,z,levels),z)
   })
+  attribute(plane,'drifts',drifts,3)
   const parcels={value:1}
-  mesh(scene, plane, shader(snowVertex, snowFragment,{parcels}))
-  return parcels
+  const pressure={value:v(1,1,1)}
+  const footprints={value:gifts.map(g=>new T.Vector4(g.x,g.z,1,0))}
+  mesh(scene,plane,shader(snowVertex,snowFragment,{parcels,footprints,pressure}))
+  function contact(i,x,z,amount,track=0) {
+    pressure.value.setComponent(i,amount*(1-smooth(0,.46,track)))
+    footprints.value[i].set(x,z,amount,track)
+  }
+  return Object.assign(parcels,{contact,pressure,footprints})
 }

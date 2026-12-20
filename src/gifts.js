@@ -1,14 +1,16 @@
 import * as T from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
-import { common, group, instances, mesh, random, shader, surface, TAU, v } from './shared.js'
-import { etching, joinParts, ring, tube } from './craft.js'
+import { clamp, common, group, instances, mesh, mix, random, shader, smooth, TAU, uniforms, v } from './shared.js'
+import { joinParts } from './craft.js'
+import { makeWrapping } from './wrapping.js'
+import { slots } from './selection.js'
 import { reflection, worldVertex } from './materials.js'
 import { terrain } from './clearing.js'
 import { gifts } from './layout.js'
 
 const paperFragment=reflection+/* glsl */`
   uniform vec3 dye;
-  uniform float deep;
+  uniform float deep, sweep, felt;
   void main() {
     vec3 N=normalize(n);
     float key=sat(dot(N,moon));
@@ -25,127 +27,211 @@ const paperFragment=reflection+/* glsl */`
     vec3 lamp=vec3(-p.x*.84,1.38-p.y,2.33-p.z);
     float angle=.127+.94*sat(dot(normalize(lamp),N));
     float amber=bulbPower(.042,.85)*.886;
-    float heat=landing(p)*1.79;
+    float heat=landing(p)*1.79+glimmer(p)*.37;
+    float candle=boxLight(p);
+    float glint=exp(-sq((st.x+.32*st.y-sweep)*16.));
     vec3 light=ice*(.185*uSky+.66*key*uMoon);
     float edge=min(.5-abs(st.x-.5),.5-abs(st.y-.5));
     float foldLight=1.-smoothstep(.0,.026,edge);
     float bounce=exp(-sq((p.y-.054)/.34))*sat(N.z*.62+.58);
     light+=vec3(.433,.627,.97)*(.04+.096*foldLight)*(.54+.46*top)*uMoon;
     light+=fire*(.035+angle*(amber+heat))*1.12;
-    light+=fire*amber*bounce*.39;
+    light+=fire*amber*bounce*.39+vec3(1.,.71,.396)*candle*(.57+.46*top);
+    light+=ice*felt*.17;
+    cord=mix(cord,1.,felt);
     float ao=.24+.76*smoothstep(-.024,.294,p.y);
     vec3 C=dye*pattern*light*ao*cord*deep;
     C+=ice*.034*key*key+.029*pow(sat(1.-dot(normalize(cameraPosition-p),N)),3.);
     C+=fire*(.043*foldLight+.011)*angle*amber;
+    C+=uGold*(.035+.27*foldLight)*glint+candle*fire*(.027+foldLight*.087);
+    C+=felt*(.017+.026*noise)*ice*(.33+top);
     gl_FragColor=vec4(C,1.);
   }
 `
 
-// 沿盒面连续绕过盒盖、圆角与侧壁。缎带的两侧留下极细的卷边。
-function tie(parent,w,h,d,width,mat,trim) {
-  function band(depth,offset,yaw) {
-    const z=depth*.5
-    const front=[
-      [0,z-.002],[h*.25,z-.002],[h*.6,z-.002],[h-.18,z+.002],
-      [h-.134,z+.01],[h-.054,z+.011],[h-.016,z+.009],
-      [h+.003,z-.003],[h+.009+offset,z-.036],[h+.009+offset,z*.58],
-    ]
-    const back=front.map(([y,z])=>[y,-z]).reverse()
-    const curve=new T.CatmullRomCurve3([...front,[h+.01+offset,0],...back].map(([y,z])=>v(0,y,z)))
-    const wrap=(t,s)=>{
-      const q=s*2-1
-      const p=curve.getPoint(t)
-      const tangent=curve.getTangent(t)
-      const n=v(0,-tangent.z,tangent.y)
-      const wrinkle=.0031*Math.cos(q*4.9+.81*Math.sin(t*12.))+.0047*Math.abs(q)**7
-      p.addScaledVector(n,.0037+wrinkle)
-      p.x=q*width*(.492+.011*Math.cos(t*7.1))+.0021*Math.sin(t*17.4)
-      return p
-    }
-    mesh(parent,surface(100,22,wrap),mat).rotation.y=yaw
-  }
-  band(d,0,0)
-  band(w,.019,Math.PI*.5)
+const clearSpace=[[-1.63,3.85,-.19],[.86,4.33,.16],[2.25,3.81,.22]]
+const release=[63.15,67.15,70.55],touch=[66.04,69.63,72.12]
+const cloth={train:'#124632',musicBox:'#711e35',letter:'#74253b',whale:'#103d5e',camera:'#265043',cleats:'#53333d'}
 
-  const knot=group(parent,v(0,h+.041,0))
-  const radius=Math.min(.451,w*.346)
-  const rand=random(Math.floor(w*1000))
-  const dirs=w>1.4?[.13,2.86,4.01,5.32]:[.38,2.71,3.73,5.61]
-  for(const [i,a] of dirs.entries()) {
-    const length=radius*rand(.83,1.07)*(i>1?.791:1.)
-    const high=rand(.52,.686)*radius*(i>1?.748:1.)
-    const loop=(t,s)=>{
-      const q=(s-.5)*2
-      const r=Math.sin(t*Math.PI)
-      const u=Math.sin(t*TAU)
-      const p=v(r*length*(1.-q*q*.065),.029+high*r*(.787+.99*Math.cos(t*Math.PI)),.082*u)
-      const roll=1.035*u+.56*Math.cos(t*3.67+i*.71)
-      const spread=q*width*(.358+.235*r)
-      p.z+=spread*Math.cos(roll)
-      p.y+=spread*Math.sin(roll)*.69-.019*q*q+.011*Math.cos(q*3.65+t)
-      return p.applyAxisAngle(v(0,1,0),a)
+export function clearances({w,h,d}) {
+  const width=w-.122,depth=d-.112,height=h-.115
+  const scale=Math.min(width,depth/.78,height/.49)
+  return {width:width/scale,depth:depth/scale,height:height/scale,scale}
+}
+
+function flecks(parent,w,d,index) {
+  const rand=random(848+index*271)
+  const fall=[]
+  for(let i=0;i<52;i++)fall.push(rand(-w*.46,w*.46),rand(-d*.42,d*.42),rand(),rand())
+  const age={value:0}
+  const material=shader(common+/* glsl */`
+    attribute vec4 seed;
+    uniform float age;
+    varying float alpha;
+    void main(){
+      float a=age-seed.z*.48-1.84;
+      float r=seed.w*6.28+a*2.71+uVariant;
+      vec3 pt=vec3(seed.x+.076*sin(r)*a, .04+a*(.726+.42*seed.w-.54*a),seed.y+.17*cos(r)*a);
+      alpha=smoothstep(0.,.18,a)*(1.-smoothstep(.3,1.17,a))*(.5+.5*cos(r*3.));
+      gl_Position=projectionMatrix*(modelViewMatrix*vec4(pt,1.)+vec4(position.xy,0.,0.));
     }
-    mesh(knot,surface(62,17,loop),mat)
-    if(i<2)mesh(knot,tube(Array.from({length:56},(_,j)=>loop(j/55,0)),.0026,64,5),trim)
-  }
-  const middle=mesh(knot,new RoundedBoxGeometry(width*.971,.132,width*.92,4,.058),mat,v(0,.061,0))
-  middle.rotation.z=.163
-  middle.rotation.y=.297
-  for(const side of [-1,1]) {
-    const reach=side*(w>.98?.255:side>0?.123:.199)
-    const length=w<1&&side>0?.219:side>0?.369:.426
-    const path=new T.CatmullRomCurve3([
-      v(0,.044,0),v(reach*.52,.046,.155),v(reach*.878,.014,d*.343),
-      v(reach,.009,d*.478),v(reach*1.046,-.029,d*.5+.046),
-      v(reach*1.116,-h*.145,d*.5+.081),v(reach*1.293,-h*length,d*.5+.129),
-    ])
-    const flap=(t,s)=>{
-      const p=path.getPoint(t)
-      const q=(.5-s)*2
-      const tangent=path.getTangent(t)
-      const across=v(1.,0,0).applyAxisAngle(tangent,.225*side+.396*Math.sin(5*t))
-      const n=tangent.clone().cross(across)
-      p.addScaledVector(across,width*q*(.306+.114*t))
-      p.addScaledVector(n,.014*Math.cos(q*3.48+t*2.)-.006*q*q)
-      p.y+=(.068*(1-Math.abs(q))+.012*q)*t**18
-      return p
-    }
-    mesh(knot,surface(53,16,flap),mat)
+  `,/* glsl */`
+    varying float alpha;
+    void main(){gl_FragColor=vec4(1.7,1.15,.47,alpha);}
+  `,{age},{blending:T.AdditiveBlending,depthWrite:false,transparent:true})
+  const pieces=instances(parent,new T.OctahedronGeometry(.009),material,{seed:[fall,4]})
+  return (time,reduced)=>{
+    age.value=time
+    pieces.visible=!reduced&&time>1.84&&time<3.5
+    if(pieces.visible)pieces.geometry.instanceCount=42+Math.round(5+5*Math.sin(uniforms.uVariant.value+index))
   }
 }
 
-export function makeGifts(scene,m) {
-  const g=group(scene)
-  function present(x,z,yaw,w,h,d,base,width,mat,tag=false) {
-    const obj=group(g,v(x,-.137,z))
-    h+=.071
-    obj.rotation.y=yaw
-    const paper=(deep)=>shader(worldVertex,paperFragment,{
-      dye:{value:new T.Color(base)}, deep:{value:deep},
-    })
-    mesh(obj,new RoundedBoxGeometry(w,h-.055,d,2,.023),paper(1),v(0,h*.5-.028,0))
-    mesh(obj,new RoundedBoxGeometry(w+.022,.139,d+.019,2,.017),paper(1.13),v(0,h-.07,0))
-    tie(obj,w+.015,h,d+.017,width,mat,m.gold)
-    if(tag) {
-      const seal=group(obj,v(.272,h-.238,d/2+.069))
-      seal.rotation.z=-.186
-      const badge=mesh(seal,new T.CylinderGeometry(.108,.111,.024,48),m.gold)
-      badge.rotation.x=Math.PI/2
-      mesh(seal,ring(.102,.006,48),m.metal,v(0,0,.011))
-      mesh(seal,ring(.088,.003,44),m.bronze,v(0,0,.013))
-      mesh(seal,etching(.061),m.bronze,v(0,0,.014))
-      mesh(obj,tube([
-        v(0,h+.071,0),v(.164,h+.039,.19),v(.261,h+.016,d*.49),
-        v(.284,h-.023,d*.5+.046),v(.29,h-.147,d*.5+.061),
-      ],.005,33,5),m.metal)
-      mesh(seal,ring(.012,.004,16),m.bronze,v(0,.09,.012))
+function parcel(parent,spec,index,m,clearing) {
+  const {x,z,yaw,w,d,dye}=spec,h=spec.h+.071
+  const [tx,tz,turn]=clearSpace[index]
+  const slot=slots[index]
+  const origin=v(x,-.137,z), travel=v(tx,terrain(tx,tz)-.087,tz)
+  const body=group(parent,origin)
+  const sweep={value:-1}
+  const paper=(deep,base=dye,felt=0)=>shader(worldVertex,paperFragment,{
+    dye:{value:new T.Color(base)},deep:{value:deep},sweep,felt:{value:felt},
+  })
+  const outer=paper(1),cap=paper(1.13),liner=paper(.87,'#542234',1)
+  const light={value:0}
+  const glow=shader(worldVertex,`
+    uniform float intensity;
+    void main(){gl_FragColor=vec4(vec3(2.98,1.63,.49)*intensity,1.);}
+  `,{intensity:light})
+  const round=(to,mat,l,h,b,x,y,z,r=.008)=>mesh(to,new RoundedBoxGeometry(l,h,b,2,r),mat,v(x,y,z))
+  const base=group(body)
+  const lower=h-.136
+  round(base,outer,w,.054,d,0,.027,0,.019)
+  round(base,liner,w-.091,.035,d-.083,0,.067,0)
+  for(const s of [-1,1]) {
+    round(base,outer,w,lower-.016,.046,0,lower*.5+.008,s*(d*.5-.023),.012)
+    round(base,outer,.046,lower-.016,d-.089,s*(w*.5-.023),lower*.5+.008,0,.012)
+    round(base,liner,w-.088,h-.154,.012,0,h*.5-.019,s*(d*.5-.049))
+    round(base,liner,.016,h-.154,d-.109,s*(w*.5-.052),h*.5-.019,0)
+    round(base,m.bronze,w-.064,.019,.028,0,h-.104,s*(d*.5-.044))
+    round(base,m.bronze,.032,.019,d-.107,s*(w*.5-.043),h-.104,0)
+    round(base,m.gold,w-.012,.007,.011,0,lower-.007,s*(d*.5-.006),.003)
+    round(base,m.gold,.011,.007,d-.013,s*(w*.5-.006),lower-.007,0,.003)
+    round(base,m.gold,.214,.085,.02,s*w*.29,lower-.039,-d*.5-.005)
+  }
+  joinParts(base)
+  // 单独做可滑动的榫轴。掀盖前先沿两根铜销上移，避免内衬刮过止口。
+  const hinge=group(body,v(0,lower,-d*.5-.014))
+  const lid=group(hinge,v(0,0,d*.5+.014))
+  const slab=group(lid)
+  round(slab,cap,w+.022,.064,d+.019,0,.104,0,.016)
+  round(slab,liner,w-.049,.017,d-.056,0,.067,0,.006)
+  for(const s of [-1,1]){
+    round(slab,cap,w+.022,.11,.024,0,.055,s*(d*.5-.002),.008)
+    round(slab,cap,.024,.11,d-.027,s*(w*.5-.001),.055,0)
+    round(slab,m.gold,w-.078,.007,.008,0,.057,s*(d*.5-.038),.002)
+    round(slab,m.gold,.008,.007,d-.074,s*(w*.5-.039),.057,0,.002)
+    const pivot=mesh(slab,new T.CylinderGeometry(.027,.027,.239,16),m.gold,v(s*w*.29,.023,-d*.5-.016))
+    pivot.rotation.z=Math.PI/2
+    for(let j=0;j<6;j++){
+      const u=(j+.5)*Math.PI/12
+      const stamp=round(slab,m.bronze,.018,.006,.066,s*(w*.5-.134+.062*Math.sin(u)),.057,
+        d*.5-.126+.062*Math.cos(u),.003)
+      stamp.rotation.y=u
     }
-    return obj
   }
-  for(const {x,z,yaw,w,h,d,dye,band,velvet,tag} of gifts){
-    present(x,z,yaw,w,h,d,dye,band,velvet?m.velvet:m.satin,tag)
+  joinParts(slab)
+  const slides=[]
+  for(const s of [-1,1]){
+    slides.push(round(body,m.bronze,.139,.095,.014,s*w*.29,lower,-d*.5-.006))
   }
-  joinParts(g)
+  const seam=round(body,glow,w-.025,.008,d-.027,0,lower+.004,0)
+  const dims=clearances(spec)
+  const rim=group(body,v(0,h-.096,0))
+  const root=group(rim)
+  const inside=group(lid,v(0,.055,0))
+  inside.rotation.x=Math.PI*.5
+  root.scale.setScalar(dims.scale)
+  inside.scale.setScalar(dims.scale)
+  const wrapping=makeWrapping(body,spec,m)
+  const spark=gleamPoint(body,h)
+  const dust=flecks(rim,w,d,index)
+  const anchor=group(body,v(0,.52*h,0))
+  const focus=group(body,v(0,h+.096,0))
+  let lining=null
+  function update(frame) {
+    const {story,work,gift,round,hover,reduced,action}=frame
+    const t=story==null||story<5?80:story
+    const box=round.boxes[slot]
+    const active=gift?.slot===slot
+    const age=active?gift.age:0
+    const press=hover===slot&&story==null
+    const arrival=t-touch[index]
+    const moving=smooth(.048,.716,age)
+    body.visible=t>=release[index]
+    body.position.copy(work?.boxes[index]??origin)
+    body.position.lerp(travel,moving)
+    const pos=body.position
+    pos.y+=.068*Math.sin(moving*Math.PI)-.021*h*Math.sin(Math.PI*smooth(.015,.367,age))
+    body.rotation.y=mix(yaw,turn,moving)
+    clearing.contact(index,pos.x,pos.z,smooth(-.18,.012,arrival)*Number(body.visible),moving*(tz-z))
+    const tap=action?.id==='rabbit'&&index===0?Math.exp(-(((action.t-2.73)*17)**2)):
+      action?.id==='santa'&&action.variant===2&&action.box===slot?
+        Math.exp(-(((action.t-2.74)*21)**2))+Math.exp(-(((action.t-3.17)*21)**2)):0
+    const settle=arrival>=0?Math.sin(arrival*23)*Math.exp(-arrival*7):0
+    const help=index===1?Math.exp(-(((t-69.84)*6)**2)):index===0?Math.exp(-(((t-66.57)*8)**2)):0
+    const snoot=index===2?Math.exp(-(((t-73.26)*7)**2)):0
+    const shake=settle+help+snoot+tap
+    if(!body.visible)return
+    body.position.y-=.011*tap
+    if(lining!==box.id) {
+      lining=box.id
+      liner.uniforms.dye.value.set(cloth[lining])
+    }
+    wrapping(age,shake,box.done,smooth(72.143,72.401,t)*(1-smooth(72.713,73.912,t)))
+    sweep.value=age>0?mix(-.186,1.51,smooth(.05,.61,age)):press?.55+.72*Math.sin(frame.time*3.1):-1
+    const lift=.089*smooth(1.538,1.79,age)
+    const open=smooth(1.834,2.375,age)
+    hinge.position.y=lower+lift
+    hinge.rotation.x=-1.977*open-.029*Math.sin(open*Math.PI*2)*open
+    for(const slide of slides)slide.position.y=lower+lift*.55
+    const answer=action?.id==='santa'&&action.variant===2&&action.box===slot?
+      smooth(2.72,2.974,action.t)*(1-smooth(3.78,4.36,action.t))*(.57+.27*Math.cos(13.86*(action.t-3.17))):0
+    seam.visible=age>1.502&&age<1.943||answer>.007
+    light.value=smooth(1.499,1.628,age)*(1-smooth(1.753,1.936,age))+answer
+    seam.scale.set(1+.044*answer,1+lift*73+1.93*answer,1+.058*answer)
+    if(answer>0)uniforms.uParcel.value.set(pos.x,pos.y+lower,pos.z+.27*d,answer*.63)
+    seam.position.y=lower+.004+lift*.42
+    dust(age,reduced)
+    root.visible=inside.visible=active&&age>1.535
+    spark.visible=box.done&&age<.62
+    spark.rotation.z=frame.time*.7
+    if(active){
+      const power=.414*smooth(1.512,1.952,age)+.423*light.value
+      uniforms.uParcel.value.set(pos.x,pos.y+h-.031,pos.z+.19,power)
+    }
+  }
+  body.rotation.y=yaw
+  return {body,hinge,rim,root,lid:inside,anchor,focus,slot,spec,...dims,update}
+}
+
+function gleamPoint(body,h) {
+  const star=group(body,v(0,h+.159,.049))
+  const hot=shader(worldVertex,`void main(){gl_FragColor=vec4(2.7,1.61,.62,1.);}`)
+  for(const axis of [-1,1]){
+    const tip=mesh(star,new T.OctahedronGeometry(.061),hot)
+    tip.scale.set(.13,1,.13)
+    tip.rotation.z=axis<0?Math.PI*.5:0
+  }
+  return star
+}
+
+export function makeGifts(scene,m,clearing) {
+  const g=group(scene)
+  const packs=group(g)
+  const parcels=gifts.map((spec,i)=>parcel(packs,spec,i,m,clearing))
+  const boxes=Object.fromEntries(parcels.map(p=>[p.slot,p]))
+
 
   const rand=random(414)
   const pins=[]
@@ -166,5 +252,6 @@ export function makeGifts(scene,m) {
   `)
   const needle=new T.ConeGeometry(.0047,.112,4).rotateX(Math.PI*.5)
   instances(g,needle,ground,{pin:[pins,4]})
-  return g
+  function update(frame){for(const parcel of parcels)parcel.update(frame)}
+  return {root:g,packs,boxes,update}
 }

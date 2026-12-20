@@ -1,0 +1,268 @@
+import { delivery, lightUp, settled, wishBeat } from './beats.js'
+import { smooth } from './shared.js'
+import { untying } from './story.js'
+import { hoofOffset, trot } from './cast/riders.js'
+import { melody } from './treasures/musicBox.js'
+import { railLength, railPoint, trainDistance } from './treasures/train.js'
+
+// 每行依次为秒、音色、力度、左右声像、MIDI 音高、时长。以动作接触点为准，不用独立计时器。
+const ordered=rows=>rows.sort((a,b)=>a[0]-b[0])
+const pan={green:-.41,ivory:.06,red:.419}
+
+function storySounds() {
+  const notes=[
+    [3.304,'glass',.56,.08,81],[4.279,'air',.34,.21],[5.395,'snow',.55,-.21],
+    [5.465,'tine',.58,-.13,78],[7.499,'powder',.63,-.49],[8.172,'snow',.76,-.4],
+    [8.721,'snow',.95,-.24],[9.197,'wood',.45],[9.431,'split'],[9.742,'snow',.88,-.33],
+    [9.957,'split',.63,.1],[10.278,'wood',.57,.17],[10.424,'snow',.47,.22],
+    [10.596,'powder',.8],[10.907,'sprout',.8],
+    [23.847,'snow',.43,-.28],[24.086,'grain',.97,-.21],[24.472,'snow',.53,-.16],
+    [24.912,'grain',.63,-.1],[25.244,'snow',.41],[25.554,'glass',.54,.13,78],
+    [26.63,'snow',.79,-.14],[27.163,'wood',.32],[27.402,'snow',.81,-.09],
+    [28.027,'hook'],[28.107,'glass',.73,.13,83],[28.184,'powder',.69,.26],
+    [28.521,'snow',.97,-.07],[28.663,'pat',.65,-.18],[28.883,'pat',.61,-.18],
+    [29.159,'leaf',.76,-.39],[29.66,'leaf',.59,-.29],[30.172,'leaf',.72,-.2],
+    [30.704,'leaf',.88,-.12],[31.15,'grain',.32],[31.52,'ribbon',.71,-.16],
+    [32.152,'ribbon',.85,.08],[32.65,'lace',.62,.2],[33.344,'ribbon',.74,.18],
+    [33.711,'leaf',.49,.23],[34.168,'feather',.66,.58],[34.939,'feather',.59,.31],
+    [35.312,'hook',.43,-.07],[35.648,'grain',.4,-.38],[36.032,'feather',.45,-.53],
+    [36.944,'hook',.75,.28],[37.056,'glass',.53,.28,81],[37.642,'leaf',.77,.18],
+    [38.231,'feather',.38,.48],[39.335,'crystal',.59,-.25,88],[39.401,'hook',.65,-.24],
+    [39.775,'leaf',.49,-.08],[40.28,'snow',.51,-.18],[40.915,'leaf',.52,.25],
+    [41.519,'glass',.53,.11,74],[42.228,'air',.44,.16],[42.822,'powder',.43,-.1],
+    [43.383,'wood',.37,-.13],[43.725,'wood',.47,.18],[44.512,'tine',.65,.24,81],
+    [45.193,'leaf',.46,-.15],[45.592,'powder',.32,.18],[46.165,'snow',.47,-.16],
+    [46.9,'leaf',.53,.32],[47.602,'hook',.75,.06],[47.733,'glass',.4,.02,78],
+    [48.214,'leaf',.71,-.22],[48.638,'ribbon',.51,.17],[49.503,'feather',.72,.31],
+    [50.187,'grain',.47],[50.985,'hook',.71],[51.48,'latch',.67],
+    [lightUp.star,'star',.62,0,86],[lightUp.start,'air',.56,-.13],
+    [lightUp.end,'tine',.44,.22,78],[53.529,'leaf',.53,-.33],
+    [55.163,'leaf',.38,-.44],[59.973,'breath',.52,.38],
+    [61.068,'ribbon',.71,.28],[61.579,'grain',.46,.22],[62.058,'boot',.97,.14],
+    [62.289,'boot',.66,.23],[62.421,'jingle',.35,.28,86],
+    [64.471,'boot',.66,-.12],[65.012,'snow',.59,-.31],[65.541,'boot',.52,-.23],
+    [66.305,'ribbon',.66,-.4],[66.672,'leaf',.51,.15],[68.197,'boot',.55,.16],
+    [68.819,'ribbon',.49,.23],[69.912,'pat',.5,.17],[70.41,'leaf',.49,.24],
+    [71.147,'boot',.63,.34],[71.788,'ribbon',.66,.36],[72.338,'hook',.43,.38],
+    [72.754,'breath',.67,.46],[73.063,'snow',.57,.37],[73.317,'jingle',.43,.38,81],
+    [74.382,'pat',.73,.27],[74.485,'powder',.5,.28],[74.777,'pat',.52,.31],
+  ]
+  for(const [i,at] of [11.349,11.987,13.286,14.123,15.666,16.294,17.614,18.783,19.484,20.685,21.296,22.501].entries()) {
+    const side=Math.sin(i*2.397)*.37
+    notes.push([at,'grain',.49+Math.sin(i*1.83)*.159,side],
+      [at+.294+.071*Math.cos(i*.961),'sprout',.47+.07*(i%4),side*.7])
+    if(i%2)notes.push([at+.693,'leaf',.43,side])
+    if(i===6||i===9||i===11)notes.push([at+.565,'powder',.54,-side])
+  }
+  // 两只对角蹄同时落地。第一枚铃铛从右后方传来，三枚铃的音高和迟滞各不相同。
+  for(let i=0;i<37;i++){
+    const at=hoofOffset(1,true)+(i+1)*trot*.5
+    const near=smooth(53.26,59.209,at)
+    const level=(.18+.77*near)*(1-.619*smooth(59.479,60.718,at))
+    const x=.792-.517*near
+    notes.push([at,'hoof',level*(i%2?.65:.87),x+(i%2?.05:-.049)])
+    if(i%2===0||i===33)notes.push([at+.086+.043*(i%3),'jingle',.157+level*.787,x,[86,81,90][i%3]])
+  }
+  for(let i=0;i<3;i++) {
+    const x=[-.397,.099,.41][i]
+    notes.push([delivery[i],'ribbon',.7,x*.42],[delivery[i]+.37,'paper',.51,x*.5],
+      [settled[i],'parcel',[.89,.96,1][i],x],[settled[i]+.087,'powder',.73,x])
+  }
+  return ordered(notes)
+}
+const story=storySounds()
+const W=wishBeat
+const wish=[
+  [.064,'air',.65],[.213,'glass',.39,-.42,81],[.734,'glass',.43,.34,86],
+  [W.release,'air',.91,.32],[1.493,'glass',.47,.21,85],[1.933,'glass',.42,-.21,81],
+  [2.337,'glass',.37,.11,78],[W.land,'bloom',.79],[W.land+.178,'powder',.6,-.31],
+  [3.372,'crystal',.48,.29,74],[W.lift,'air',.76,-.24],
+  ...[62,69,74,78,81,85,88].map((key,i)=>[W.join+i*(W.arrive-W.join)/6,'chime',.58+i*.037,Math.sin(i*2.72+.44)*.56,key]),
+  [W.chord,'star',1,0,90],
+]
+
+function actor({id,variant,box}) {
+  if(id==='rabbit')return [
+    [.513,'powder',.45,-.22],[1.154,'snow',.91,-.12],[2.063,'snow',1,.12],
+    ...(variant?[[2.296,'snow',.55],[2.479,'wood',.55],[2.783,'snow',.7],[3.071,'powder',.52]]:
+      [[2.695,'pat',.8,.17],[2.849,'ribbon',.53,.24]]),
+  ]
+  if(id==='squirrel')return [
+    [.321,'leaf',.74,-.14],[.746,'leaf',.39],[1.175,'leaf',.57,.08],
+    [1.465,'glass',.83,.18,81],[2.213,'ribbon',.33,.12],[2.988,'leaf',.59],[3.585,'leaf',.74,-.27],
+  ]
+  if(id==='robin')return [
+    [.162,'feather',.66,.21],[.638,'feather',.62,-.13],[1.438,'feather',.41,-.53],
+    [2.722,'feather',.43,.54],[3.407,'feather',.74,.17],[3.775,'leaf',.46,.15],
+    [3.93,'bird',.91,.12,95],[4.26,'bird',.83,.14,98],
+  ]
+  if(id==='deer')return [
+    [.344,'jingle',.43,.21,81],[.864,'hoof',.93,-.19],[1.143,'snow',.89,-.22],
+    [1.471,'hoof',.7,-.19],[1.842,'breath',.74,.24],[2.825,'jingle',.87,.21,81],
+    [2.98,'jingle',.74,.23,86],[3.064,'powder',.71,.26],[3.207,'jingle',.69,.23,90],
+    [3.447,'jingle',.39,.23,86],
+  ]
+  if(variant===0)return [
+    [.733,'ribbon',.63,.05],[1.242,'jingle',.47,-.19,86],[2.153,'ribbon',.45,-.32],
+    [3.566,'ribbon',.38,-.25],[4.716,'pat',.47],[4.819,'jingle',.39,.08,81],
+  ]
+  if(variant===1)return [
+    [.629,'ribbon',.56],[1.482,'breath',.81],[1.824,'powder',.55,.13],
+    [2.74,'chime',.65,-.17,81],[3.408,'chime',.53,.13,86],[4.177,'air',.37],
+  ]
+  return box?[[1.184,'boot',.79],[2.74,'knock',.86,pan[box]],[3.17,'knock',.72,pan[box]]]:
+    [[1.221,'ribbon',.57],[2.673,'chime',.61,.13,86],[3.614,'air',.41]]
+}
+
+const unbox=[
+  [.073,'snow',.54],[.291,'grain',.51],[.637,'ribbon',.69,-.14],
+  [.99,'ribbon',.64,.19],[1.34,'paper',.48,-.09],[1.467,'hook',.44,.15],
+  [1.538,'latch',.56],[1.834,'paper',.82],[2.121,'grain',.37],[2.375,'wood',.48],
+]
+const display={
+  camera:[[.027,'paper',.72,-.19],[.212,'paper',.61,.19],[1.292,'motor',.65,.1,67,.52],
+    [1.828,'latch',.69],[1.95,'motor',.75,.08,72,.59],[2.535,'latch',.6],[2.73,'latch',.85],
+    [4.097,'motor',.47,.03,79,.867],[5.089,'hook',.46]],
+  cleats:[[.057,'paper',.72,-.19],[.342,'paper',.66,.19],[1.195,'wood',.54,-.25],
+    [1.429,'wood',.5,.26],[2.864,'latch',.47,-.23],[3.133,'lace',.78,-.24],
+    [3.556,'lace',.63,.23],[4.198,'lace',.66,-.23],[4.788,'lace',.68,.24],
+    [5.157,'lace',.62,-.24],[5.447,'lace',.61,.24],[5.811,'grass',.77,.18],
+    [6.194,'net',.38],[6.62,'wood',.45,.34],[7.254,'grass',.45],[7.401,'grass',.67]],
+  train:[[.084,'ribbon',.62],[.775,'motor',.41,0,58,.62],[1.41,'latch',.78,-.25],
+    [1.504,'latch',.74,.25],[2.124,'leaf',.67,-.33],[2.57,'wood',.46],
+    [2.982,'rail',.43,-.33],[3.11,'rail',.59,-.26],[3.25,'rail',.51,-.1],
+    [3.37,'steam',.58,-.13],[3.451,'rail',.62],[3.542,'ratchet',.54,.19],
+    [3.843,'ratchet',.47,.21],[3.85,'steam',.48],[4.163,'rail',.42,.13],[4.728,'wood',.49,.13]],
+  musicBox:[[.084,'ribbon',.52],[.586,'ratchet',.53,-.18],[.857,'ratchet',.56,.194],
+    [1.148,'latch',.66],[1.689,'motor',.41,.06,55,1.26],[2.82,'ratchet',.42,-.21],
+    [3.276,'leaf',.49],[4.968,'glass',.5,-.05,78],[5.559,'glass',.42,.25,86],[5.731,'tine',.73,-.12,78]],
+  letter:[[.089,'paper',.43],[.479,'latch',.49],[.775,'paper',.68,-.22],
+    [1.369,'paper',.74,.14],[2.123,'fold',.87],[2.802,'fold',.66,-.28],
+    [3.174,'fold',.59,.31],[3.643,'fold',.69,-.05],[4.079,'fold',.67,.07],
+    [4.645,'fold',.56,.22],[5.097,'fold',.45,-.23],[5.322,'jingle',.51,-.06,90],
+    [5.661,'snow',.45],[6.104,'snow',.38],[6.503,'snow',.31]],
+  whale:[[.12,'latch',.45],[.843,'wave',.77,-.27],[2.717,'glass',.41,.25,81],
+    [3.864,'splash',.58,-.28],[4.613,'wave',.56,.16],[5.389,'jet',.8,-.03],
+    [6.332,'chime',.57,.19,86]],
+}
+const boxes=Object.fromEntries(Object.entries(display).map(([id,rows])=>[
+  id,[...unbox,...rows.map(([at,...cue])=>[at+untying,...cue])],
+]))
+
+// 同一对车轮越过枕木接缝才发声。由位置反求音点，调速、刹停与轮轨声不会错位。
+const journeys=new Map()
+function engine({pause=false,fast=false}) {
+  const key=Number(pause)+2*Number(fast)
+  if(journeys.has(key))return journeys.get(key)
+  const cues=[
+    [.115,'whistle',.93,.19],[.265,'steam',.69,.26],[2.37,'steam',.56,-.21],
+    [4.049,'steam',.54,.29],[5.955,'steam',.5,-.22],[6.821,'steam',.63,.17],
+    [6.945,'latch',.7,.08],[7.121,'wood',.58],[7.339,'snow',.54],[7.501,'snow',.39],
+  ]
+  if(pause)cues.push([.876,'latch',.51],[1.122,'ratchet',.5])
+  const distance=elapsed=>trainDistance({show:7,action:'engine',elapsed,state:{pause,fast}})
+  const origin=distance(0)
+  for(let i=0;i<36;i++){
+    const target=origin+(i+.58)*railLength/18
+    let a=.15,b=6.92
+    for(let j=0;j<17;j++){
+      const t=(a+b)*.5
+      if(distance(t)<target)a=t
+      else b=t
+    }
+    const p=railPoint(target)
+    const level=(i%2?.55:.72)*(p.z<0?.75:1)*(.589+.411*smooth(.15,.92,b)*(1-smooth(6.21,6.92,b)))
+    cues.push([b,'rail',level,p.x*1.32,i%2?69:64])
+  }
+  journeys.set(key,ordered(cues))
+  return cues
+}
+
+const actions={
+  shutter:[[.134,'latch',.65,.213],[.6,'shutter',1,.07],[1.05,'motor',.84,.18,62,1.732],
+    [1.186,'paper',.59,.12],[1.796,'rail',.32,.08],[2.503,'paper',.69,.07],[2.821,'latch',.61,.02]],
+  flip:[[.083,'paper',.65],[.518,'fold',.53]],
+  previous:[[.079,'paper',.71,-.22],[.447,'paper',.53,.21]],
+  key:[[.059,'ratchet',.78],[.243,'ratchet',.61]],
+  lever:[[.083,'latch',.54],[.294,'latch',.76]],
+  station:[[.068,'hook',.58],[.201,'tine',.56,.03,81]],
+  pine:[[.069,'leaf',.65],[.187,'powder',.88],[.623,'snow',.38]],
+  wind:[[.074,'ratchet',.66],[.227,'ratchet',.67],[.463,'ratchet',.57],
+    ...melody.map(([at,key],i)=>[at,'tine',i%3?.876:1,(key-78)*.018,key])],
+  dome:[[.043,'glass',.56,.13,81],[.225,'powder',.6],[1.239,'powder',.32,-.14]],
+  figures:[[.189,'wood',.54],[.629,'tine',.44,-.16,74],[1.051,'tine',.53,.16,78]],
+  lamp:[[.059,'latch',.44],[.191,'tine',.4,0,81]],
+  door:[[.281,'knock',.98],[.587,'knock',.86],[.692,'fold',.72],[1.021,'grain',.54],
+    [1.419,'wood',.51,-.18],[1.706,'paper',.52,.17],[2.051,'grain',.32,.16],
+    [2.341,'ember',.75],[2.833,'ember',.51],[3.331,'ember',.66],[4.539,'ember',.71],
+    [4.656,'ember',.6],[5.979,'ember',.67],[6.192,'ember',.55]],
+  cups:[[.106,'glass',.51,-.12,76],[.31,'glass',.4,.14,81],[.547,'steam',.37],[1.782,'ember',.66]],
+  moon:[[.089,'ratchet',.58,.196],[.155,'wave',.7,-.17],[.853,'splash',.48,-.233],
+    [1.139,'whale',.95,-.13],[1.663,'splash',.55,.093],[2.156,'splash',.73,-.276],
+    [2.436,'wave',.73,.179],[3.258,'splash',1,.314],[3.812,'splash',.56,-.153],
+    [4.09,'chime',.61,-.25,74],[4.768,'chime',.59,.08,81],[5.445,'chime',.55,.31,86]],
+  beacon:[[.133,'latch',.51,.19],[.793,'wave',.62,-.17],[2.139,'chime',.56,.28,81]],
+  mist:[[.011,'jet',.78],[.919,'chime',.54,.19,86]],
+}
+function shooting(side,speed) {
+  return [[.429,'grass',.91,-.23*side],[.887,'lace',.46,.19*side],[1.04,'kick',.99,.067*side],
+    [1.95,'net',1,-.24*side],[2.124,'net',.44,-.22*side],[2.437,'jingle',.5,0,86],
+    [2.658,'grass',.68,-.26*side],[3.515,'grass',.64,.12*side]]
+    .map(([at,...cue])=>[at*speed,...cue])
+}
+
+function fold({before,id}) {
+  const full=before>=untying
+  const end=full?2.46:.65+before*.38
+  const shut=full?1.779:Math.max(.121,end*.319)
+  const rows=[]
+  if(full)rows.push([.086,id==='letter'?'paper':id==='whale'?'wave':'ribbon',.62],
+    [.579,id==='letter'?'fold':'motor',.49,0,59,.48],[1.157,'paper',.43])
+  if(before>1.54)rows.push([shut,'latch',.57])
+  if(before>.66)rows.push([end*.81,'ribbon',.47])
+  rows.push([end*.94,'snow',.42])
+  return rows
+}
+function ending({order,map}) {
+  const motif={camera:'latch',cleats:'grass',train:'rail',musicBox:'tine',letter:'fold',whale:'wave'}
+  const cues=[]
+  for(const [i,slot] of order.entries()){
+    const at=.041+i*.451
+    const x=pan[slot]
+    cues.push([at,motif[map[slot]],.48,x,74+i*2],[at+.127,'chime',.53,x,[74,78,81][i]])
+  }
+  for(let i=0;i<6;i++)cues.push([2.094+i*.212,'snow',.391-.027*i,pan[order[i%3]]*.53])
+  cues.push([3.896,'chime',.72,0,86],[4.168,'air',.66],[5.248,'wood',.59],[5.816,'ember',.71],
+    [6.087,'piano',.58,-.219,50],[6.131,'piano',.53,.21,57],[6.211,'tine',.65,0,74])
+  return ordered(cues)
+}
+
+export function feedbackEvent({key,n,type}) {
+  if(key==='house'||key===0)return [[0,'glass',.45,.34,81],[.39,'tine',.55,-.037,74]]
+  if(String(key).startsWith('snow:'))return [[0,'leaf',.65],[.04,'powder',.74],[.672,'snow',.38]]
+  if(type==='bow')return [[0,'ribbon',.59],[.31,'ribbon',.32,.19]]
+  const pitch=[81,78,76,83,74,86][n%6]??81
+  return [[0,type==='ice'?'crystal':'glass',.64,Math.sin(n*2.304)*.22,pitch]]
+}
+
+// 减少动态时沿用机构自己的虚拟秒，省去密集的小声部，避免多声同时挤在同一帧。
+export function soundCues(s) {
+  if(s.mode==='story')return story
+  if(s.mode==='wish')return wish
+  if(s.mode==='ending')return ending(s.round)
+  if(s.mode==='character')return actor(s.action)
+  const g=s.gift
+  if(s.mode==='closing')return s.reduced?[[.103,'paper',.54],[.277,'latch',.44]]:fold(g)
+  if(s.mode!=='gift')return []
+  if(!g.action)return s.reduced?[[.768,'ribbon',.51],[2.187,'paper',.57],boxes[g.id].at(-1)]:boxes[g.id]
+  const a=g.action
+  let rows
+  if(a==='engine')rows=engine(g.state)
+  else if(['kick','right','left','replay'].includes(a)){
+    rows=shooting(a==='replay'?g.state.foot??1:a==='left'?-1:1,a==='replay'?2:1)
+  }else rows=actions[a]??[]
+  if(!s.reduced)return rows
+  if(a==='wind')return rows.filter(([,voice],i)=>voice==='tine'&&(i-3)%4===0)
+  if(a==='engine')return rows.filter(([,voice])=>voice==='whistle'||voice==='latch')
+  return rows.filter(([at],i)=>!i||at-rows[i-1][0]>.449).slice(0,5)
+}

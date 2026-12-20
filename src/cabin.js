@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
-import { common, group, mesh, random, shader, surface, v } from './shared.js'
+import { common, group, mesh, random, shader, smooth, v } from './shared.js'
 import { box, joinParts, sphere } from './craft.js'
 import { worldVertex } from './materials.js'
 
@@ -23,7 +23,9 @@ const cabinFragment=common+/* glsl */`
     bleed+=exp(-sq(length(local-vec3(.018,1.48,.884))*3.04))*.63;
     bleed+=exp(-sq(length(local-vec3(1.03,.685,.172))*2.47))*.74;
     bleed+=exp(-sq(length(local-vec3(.75,.894,1.018))*4.81))*.69;
-    float warmth=bleed*(.41+.67*uHome);
+    float signal=mix(uHearth,uHome,miniature);
+    float warmth=bleed*(.41+.67*signal);
+    if(miniature>.5&&uStory>40.&&uStory<45.5)warmth*=smoothstep(43.77,44.62,uStory);
     vec3 lumber=vec3(.257,.105,.048)*grain*(.74+.42*knots);
     vec3 C=lumber*(ambient+light*warmth*1.8);
     if(shade==1.) C*=.32;
@@ -40,9 +42,11 @@ const cabinFragment=common+/* glsl */`
     }
     if(shade==3.) C=vec3(.14,.126,.109)*ambient*(.57+knots);
     if(shade==4.) {
-      float lit=smoothstep(.26+.138*windowId,.47+.138*windowId,uHome);
+      float lit=smoothstep(.148+.194*windowId,.332+.194*windowId,signal);
       float low=1.-smoothstep(.72,1.51,local.y);
-      float on=mix(.424+.217*uHome,.621+lit*.81,miniature)*(.781+.329*low);
+      float dark=miniature>.5 ? .621 : .424;
+      if(miniature>.5&&uStory>=40.&&uStory<45.231)dark=.043+.578*smoothstep(44.81,45.231,uStory);
+      float on=(dark+lit*mix(.74,.81,miniature))*(.781+.329*low);
       float pane=1.-.32*length(st-.5);
       C=light*on*pane*(.84+.36*st.y);
       C+=vec3(1.,.78,.31)*sat((st.y-.58)*2.)*on*.48*uWindow;
@@ -56,7 +60,11 @@ const cabinFragment=common+/* glsl */`
 `
 
 export function cabin(parent,miniature) {
-  const root=group(parent)
+  const frame=group(parent)
+  const wall=group(frame),eaves=group(frame),flue=group(frame),windows=group(frame)
+  const panels=[group(frame),group(frame)]
+  const doorway=group(frame),door=group(frame)
+  let root=wall
   const rnd=random(31)
   const mat=(shade,id=0)=>shader(worldVertex,cabinFragment,{
     shade:{value:shade},miniature:{value:miniature?1:0},windowId:{value:id},
@@ -82,7 +90,7 @@ export function cabin(parent,miniature) {
 
   // 屋面、檐口及积雪分别成形，脊线和烟囱均在远近两版间共用。
   for(const sign of [-1,1]) {
-    const roof=group(root,v(sign*.622,1.572,0))
+    const roof=group(panels[sign>0?1:0],v(sign*.622,1.572,0))
     roof.rotation.z=-sign*.68
     block(roof,0,0,0,1.664,.138,2.211,trim,.023)
     block(roof,0,.101,0,1.719,.154,2.269,powder,.072)
@@ -99,9 +107,10 @@ export function cabin(parent,miniature) {
       const clump=mesh(roof,sphere(1,8),powder,v(.813*sign,.089,-.999+i*.15))
       clump.scale.set(.067,r,rnd(.085,.146))
     }
-    block(root,sign*.886,1.19,0,.114,.109,2.225,oak,.014)
+    block(eaves,sign*.886,1.19,0,.114,.109,2.225,oak,.014)
   }
-  block(root,0,2.148,0,.25,.128,2.293,powder,.054)
+  block(eaves,0,2.148,0,.25,.128,2.293,powder,.054)
+  root=flue
   block(root,.649,1.856,-.263,.299,.87,.32,stone,.019)
   for(let i=0;i<6;i++){
     block(root,.649,1.78+i*.079,-.263,.307,.067,.329,i%2===0?oak:stone,.011)
@@ -110,7 +119,7 @@ export function cabin(parent,miniature) {
   block(root,.649,2.349,-.263,.39,.094,.392,powder,.044)
 
   function windowAt(x,y,z,w,h,yaw) {
-    const frame=group(root,v(x,y,z))
+    const frame=group(windows,v(x,y,z))
     frame.rotation.y=yaw
     block(frame,0,0,0,w+.093,h+.099,.063,trim,.014)
     for(let j=0;j<2;j++) for(let i=0;i<2;i++) {
@@ -127,20 +136,52 @@ export function cabin(parent,miniature) {
   windowAt(1.062,.685,.172,.393,.419,Math.PI*.5)
   windowAt(-1.062,.685,-.178,.424,.408,-Math.PI*.5)
   windowAt(0,.653,-.901,.391,.448,Math.PI)
+  root=doorway
   block(root,.375,.51,.91,.58,1.009,.078,trim,.019)
-  for(let i=0;i<6;i++)block(root,.194+i*.073,.481,.951,.067,.898,.033,oak,.005)
-  block(root,.376,.692,.976,.237,.224,.023,trim)
+  if(miniature)block(root,.376,.498,.952,.421,.815,.006,panes[3])
+  root=door
+  for(let i=0;i<6;i++)block(root,.194+i*.073,.481,.979,.067,.898,.033,oak,.005)
+  block(root,.376,.692,1.004,.237,.224,.023,trim)
   for(const i of [-1,1])for(const j of [-1,1])
-    block(root,.376+.053*i,.692+.046*j,.993,.091,.075,.017,panes[0])
-  mesh(root,sphere(.035,9),stone,v(.527,.42,.993))
+    block(root,.376+.053*i,.692+.046*j,1.021,.091,.075,.017,panes[0])
+  mesh(root,sphere(.035,9),stone,v(.527,.42,1.021))
+  root=doorway
   block(root,.75,.887,.953,.098,.142,.117,panes[3],.017)
   block(root,.75,.974,.953,.138,.032,.151,trim,.014)
   for(let i=0;i<2;i++){
     block(root,.371,.106-.065*i,1.0+.154*i,.773+.18*i,.113,.31,oak,.016)
     block(root,.371,.166-.065*i,1.0+.154*i,.79+.18*i,.045,.311,powder,.018)
   }
-  joinParts(root)
-  return root
+  if(!miniature)return joinParts(frame)
+  for(const piece of frame.children)joinParts(piece)
+  const hinge=v(.152,0,.981)
+  frame.userData.pose=(time,open=0)=>{
+    const t=time==null||time<40?80:time
+    const walls=smooth(42.716,43.307,t)
+    wall.visible=walls>0
+    wall.scale.y=.03+.97*walls
+    wall.rotation.y=(1-walls)*.17
+    for(let i=0;i<2;i++) {
+      const panel=panels[i]
+      const a=1-smooth(43.161+i*.132,43.856+i*.091,t)
+      const side=i===0?-1:1
+      panel.visible=a<1
+      panel.rotation.z=side*a*.234
+      panel.position.set(side*a*.186,a*.41,0)
+      panel.scale.setScalar(1-.48*a)
+    }
+    eaves.visible=t>43.658
+    eaves.position.y=.142*(1-smooth(43.646,44,t))
+    flue.visible=t>43.913
+    flue.position.y=-.867*(1-smooth(43.913,44.324,t))
+    doorway.visible=door.visible=t>43.15
+    windows.visible=t>43.56
+    windows.scale.setScalar(.901+.099*smooth(43.56,43.851,t))
+    doorway.scale.y=door.scale.y=.07+.93*smooth(43.15,43.49,t)
+    door.rotation.y=-1.16*open
+    door.position.copy(hinge).applyQuaternion(door.quaternion).negate().add(hinge)
+  }
+  return frame
 }
 
 export function distantHouse(scene){

@@ -1,0 +1,656 @@
+import * as T from 'three'
+import { clamp, group, mesh, mix, polar, random, shader, smooth, TAU, v } from '../shared.js'
+import { reflection, worldVertex } from '../materials.js'
+import { align, bench, cutout, half, halo, hollow, motes, outline, press, rad, star, zAxis } from './heritage.js'
+import { figure, lantern, tinyFir } from './heritageFigures.js'
+
+// 「留灯」的四个两秒小节。凸点、簧片和 Web Audio 共用绝对击弦时刻。
+export const melody = [
+  [.49,74],[.84,78],[1.18,81],[1.53,86],[1.86,83],
+  [2.17,78],[2.49,81],[2.82,78],[3.15,76],[3.68,73],
+  [4.02,74],[4.36,78],[4.71,83],[5.02,86],[5.35,88],[5.68,85],
+  [6.01,81],[6.35,78],[6.7,76],[7.03,69],[7.37,74],
+]
+
+const tones=[...new Set(melody.map(([,key])=>key))].sort((a,b)=>a-b)
+const face=[half,0,0], horizontal=[0,0,half]
+const moduleSize=.00518
+const teeth=[10,24,14]
+const pitch=count=>count*moduleSize*.5
+const trim=(p,r,a)=>[p+r*Math.cos(a),r*Math.sin(a)]
+const angle=t=>TAU*(.14*smooth(0,1.14,t)+.86*smooth(.22,8,t))
+
+// 前后各 0.4 秒线性起落速，匀速段 12 秒一圈，停在第五等分的第三枚嵌花。
+export function dialAngle(age) {
+  const t=clamp(age-.4,0,7.6)
+  return (t<.4?t*t/.8:t<7.2?t-.2:7.2-(7.6-t)**2/.8)*Math.PI/6
+}
+
+// 齿轮共模数，按二十度压力角构造渐开线轮廓。中间轮反转，邻轮按齿数比减速。
+export function gearAngle(index,drive) {
+  return (index%2?Math.PI:0)/teeth[index]+(index%2?-1:1)*drive*teeth[0]/teeth[index]
+}
+function gearShape(n) {
+  const r=pitch(n), outer=r+moduleSize, root=r-1.22*moduleSize
+  const pressure=rad(20), base=r*Math.cos(pressure)
+  const involute=a=>Math.tan(a)-a
+  const halfWidth=x=>Math.PI/(2*n)+involute(pressure)-involute(Math.acos(Math.min(1,base/x)))-.06/n
+  const points=[]
+  for(let i=0;i<n;i++){
+    const a=i*TAU/n
+    points.push(trim(0,root,a-Math.PI/n))
+    for(let k=0;k<=5;k++){
+      const radius=mix(root,outer,k/5)
+      points.push(trim(0,radius,a-halfWidth(radius)))
+    }
+    for(let k=5;k>=0;k--){
+      const radius=mix(root,outer,k/5)
+      points.push(trim(0,radius,a+halfWidth(radius)))
+    }
+  }
+  const shape=outline(points)
+  const bore=new T.Path()
+  bore.absarc(0,0,r*.19,0,TAU,true)
+  shape.holes.push(bore)
+  const spokes=n===24?6:n===14?7:4
+  for(let i=0;i<spokes;i++){
+    const a=i*TAU/spokes
+    const size=TAU/spokes
+    const hole=new T.Path()
+    hole.absarc(0,0,r*.67,a+.084,a+size-.084,false)
+    hole.absarc(0,0,r*.32,a+size-.173,a+.173,true)
+    hole.closePath()
+    shape.holes.push(hole)
+  }
+  return cutout(shape,.009,.00034,18)
+}
+
+function gears(parent,b) {
+  const panel=group(parent,v(.176,.072,.287))
+  panel.rotation.x=-.69
+  const casing=group(panel),wheels=[]
+  let x=0
+  for(const [i,n] of teeth.entries()){
+    if(i)x+=pitch(teeth[i-1])+pitch(n)
+    const r=pitch(n)
+    const wheel=group(panel,v(x,0,0))
+    b.disc(casing,'bronze',x,0,-.019,.012,.039,face,14,.017)
+    b.disc(casing,'pewter',x,0,.006,r*.151,.017,face,14)
+    b.block(casing,'gunmetal',x,0,.015,r*.21,.001,.0007)
+    b.part(wheel,gearShape(n),i===2?'copper':'gold')
+    b.band(wheel,'polish',0,0,.004,r*.705,.00093)
+    b.band(wheel,'brass',0,0,.005,r*.265,.0012)
+    if(i===1)for(let j=0;j<6;j++){
+      const a=j*TAU/6
+      b.disc(wheel,'pewter',r*.482*Math.cos(a),r*.482*Math.sin(a),.005,.0018,.002,face,8)
+    }
+    wheels.push(press(wheel))
+  }
+  b.block(casing,'fir',.094,-.015,-.031,.241,.108,.027,.012)
+  b.block(casing,'brass',.094,-.066,-.014,.241,.006,.017,.003)
+  b.block(casing,'gold',.094,.035,-.014,.241,.005,.008,.002)
+  press(casing)
+  const cam=group(panel,v(pitch(10)+pitch(24),0,.014))
+  b.disc(cam,'brass',.019,.022,0,.008,.011,face,20)
+  b.disc(cam,'polish',.019,.022,.006,.004,.005,face,12)
+  press(cam)
+  const link=b.rod(panel,'gold',v(),v(.01,.07,0),.0046)
+  const lever=b.rod(panel,'brass',v(),v(.01,.07,0),.0056)
+  const catchPin=b.oval(panel,'copper',0,0,0,.008)
+  const crank=v(),pin=v()
+  return function turn(drive,lift) {
+    for(const [i,wheel] of wheels.entries())wheel.rotation.z=gearAngle(i,drive)
+    cam.rotation.z=wheels[1].rotation.z
+    crank.set(.019,.022,.008).applyAxisAngle(zAxis,cam.rotation.z).add(cam.position)
+    pin.set(.063,.062+.049*lift,.02)
+    align(link,crank,pin)
+    catchPin.position.copy(pin)
+    align(lever,pin,crank.set(.007,.089+.089*lift,-.059))
+  }
+}
+
+function barrel(parent,b) {
+  const base=group(parent,v(-.021,.087,.243))
+  const drum=group(base)
+  const cradle=group(base)
+  b.disc(drum,'brass',0,0,0,.044,.295,horizontal,48)
+  b.disc(cradle,'gunmetal',0,0,0,.009,.396,horizontal)
+  for(const side of [-1,1]){
+    b.disc(drum,'gold',.147*side,0,0,.049,.014,horizontal,32)
+    b.band(drum,'polish',.139*side,0,0,.044,.0019,[0,half,0])
+    b.disc(drum,'copper',.157*side,0,0,.026,.012,horizontal)
+    b.block(cradle,'fir',side*.169,-.028,0,.014,.083,.046,.006)
+    b.disc(cradle,'gold',side*.169,.004,0,.023,.016,horizontal)
+  }
+  b.block(cradle,'brass',0,-.054,.092,.312,.017,.039,.004)
+  b.block(cradle,'fir',0,-.051,.096,.279,.018,.032,.003)
+  b.block(cradle,'gold',0,-.044,.108,.318,.005,.005,.001)
+  const tineX=key=>(tones.indexOf(key)-(tones.length-1)*.5)*.027
+  // 凸点在滚筒上的纬度由击弦时刻反算。转到固定触点的一刻，音梳刚好被顶开。
+  const combAngle=.27
+  for(const [at,key] of melody) {
+    const a=combAngle+angle(at)
+    b.disc(drum,'polish',tineX(key),.047*Math.sin(a),.047*Math.cos(a),.0027,.011,[half-a,0,0],9,.0037)
+  }
+  const tines=[]
+  for(const [j,key] of tones.entries()){
+    const x=tineX(key),y=-.046+.0043*j,z=.105-.0021*j
+    const root=group(base,v(x,y,z))
+    const distance=Math.hypot(z-.05,y-.014)
+    const reed=group(root)
+    b.part(reed,new T.BoxGeometry(.017,.003,distance,1,1,8),j%3?'pewter':'polish',v(0,0,-distance/2))
+    b.block(reed,'brass',0,0,-distance+.005,.017,.0035,.003)
+    b.disc(reed,'brass',0,.001,-.007,.0029,.002,null,9)
+    b.block(cradle,'brass',x,y*.5-.033,z-.006,.019,y+.057,.011,.001)
+    press(reed)
+    root.rotation.x=Math.atan2(.014-y,z-.05)
+    const {position,normal}=reed.children[0].geometry.attributes
+    position.setUsage(T.DynamicDrawUsage)
+    normal.setUsage(T.DynamicDrawUsage)
+    tines.push({key,distance,position,normal,initial:position.clone(),axes:normal.clone(),bend:0})
+  }
+  press(cradle)
+  press(drum)
+  return function play(t,s,damping) {
+    drum.rotation.x=angle(s)
+    for(const tine of tines) {
+      const {key,distance,position,normal,initial,axes}=tine
+      let bend=0
+      const ring=age=>age<-.046?0:age<0?.093*smooth(-.046,0,age):.093*Math.cos(98*age)*Math.exp(-age*10.6)
+      for(const [when,n] of melody)if(n===key)bend+=ring(s-when)
+      if(key===78)bend+=ring(t-5.731)
+      bend*=damping
+      // 簧片的根部固定，悬臂末端弯曲最大。同步修正法线，让反光跟随余振。
+      if(Math.abs(bend)<.00005)bend=0
+      if(tine.bend===bend)continue
+      tine.bend=bend
+      for(let j=0;j<initial.count;j++){
+        const u=-initial.getZ(j)/distance
+        const tilt=2*bend*u
+        position.setY(j,initial.getY(j)+bend*distance*u*u)
+        normal.setY(j,axes.getY(j)-axes.getZ(j)*tilt)
+        normal.setZ(j,axes.getZ(j)+axes.getY(j)*tilt)
+      }
+      position.needsUpdate=normal.needsUpdate=true
+    }
+  }
+}
+
+function windingKey(parent,b) {
+  const bearing=group(parent,v(-.304,.065,.247))
+  b.disc(bearing,'fir',0,-.021,0,.055,.037,null,32,.067)
+  b.disc(bearing,'brass',0,-.002,0,.048,.009)
+  const pivot=group(bearing)
+  const socket=group(pivot)
+  b.block(socket,'enamel',0,.049,-.007,.069,.117,.055,.016)
+  b.block(socket,'brass',0,.069,.012,.055,.067,.025,.01)
+  b.disc(socket,'brass',0,.079,.023,.032,.033,face,36)
+  b.band(socket,'gold',0,.079,.042,.026,.002)
+  b.disc(socket,'bronze',0,.079,.037,.021,.014,face)
+  press(socket)
+  const spindle=group(pivot,v(0,.079,.048))
+  const grip=group(spindle,v(0,.078,0))
+  b.block(grip,'gold',0,-.043,0,.012,.095,.012,.003)
+  b.block(grip,'brass',0,-.032,0,.021,.009,.017,.002)
+  b.block(grip,'gold',0,-.051,0,.019,.007,.021,.002)
+  b.band(grip,'polish',0,-.06,0,.01,.002,face,18)
+  for(const sign of [-1,1]){
+    b.part(grip,hollow(.031,.009,.011,22),'gold',v(sign*.029,.005,0))
+    b.band(grip,'polish',sign*.029,.005,.006,.028,.0018)
+    b.oval(grip,'copper',sign*.029,.035,0,.004)
+  }
+  b.oval(grip,'gold',0,0,.001,.014,.014,.009)
+  b.oval(grip,'ruby',0,0,.007,.01,.01,.006)
+  b.part(spindle,star(.014,.003),'polish',v(0,0,.012))
+  b.disc(spindle,'brass',0,0,0,.018,.014,face)
+  press(grip)
+  const glint=halo(spindle,0,.078,.017,.18,.103,true)
+  glint.obj.rotation.x=0
+  const pawl=group(socket.parent,v(.037,.081,.049))
+  b.block(pawl,'copper',-.008,-.005,0,.027,.009,.01,.002,[0,0,.41])
+  b.disc(pawl,'gold',0,0,.005,.006,.009,face,12)
+  press(pawl)
+  return {grip,turn(t,age,winding,ready,hover,close) {
+    pivot.rotation.x=-1.53*(1-smooth(5.13,5.98,t))
+    const ratchet=smooth(0,.227,age)+smooth(.265,.463,age)
+    const settle=age<.5?0:Math.sin((age-.5)*24)*Math.exp(-9*(age-.5))
+    spindle.rotation.z=winding?-half*ratchet+.121*smooth(.48,.59,age)+.04*settle+3.021*smooth(.55,7.74,age):0
+    spindle.rotation.z*=1-smooth(.0,.18,close)
+    pawl.rotation.z=.17*Math.sin(ratchet*TAU)-.07*settle
+    const shine=smooth(5.91,6.24,t)*(1-smooth(6.24,6.62,t))
+    glint.alpha.value=ready*(hover==='wind'?.54:.33*shine)
+  }}
+}
+
+const lifts=[
+  {x:-.165,z:.003,r:.048,depth:.149,start:2.01,end:2.72},
+  {x:.153,z:-.007,r:.084,depth:.137,start:1.69,end:2.43},
+  {x:0,z:.087,r:.047,depth:.13,start:2.17,end:3.03},
+]
+
+// 内盘冲出三个升降井，金属托片与积雪齐平后，雕像才沿外侧弧槽前行。
+function plinth(deck,b) {
+  const dish=group(deck)
+  const trays=[]
+  const plate=new T.Shape()
+  plate.absarc(0,0,.249,0,TAU,false)
+  for(const item of lifts) {
+    const {x,z,r}=item
+    const well=new T.Path()
+    well.absarc(x,-z,r,0,TAU,true)
+    plate.holes.push(well)
+    const tray=group(deck,v(x,0,z))
+    b.disc(dish,'felt',x,.002,z,r,.001,null,45)
+    b.disc(tray,'snow',0,.005,0,r-.001,.011,null,45)
+    b.band(tray,'brass',0,.008,0,r-.002,.0017,face,33)
+    b.band(dish,'gold',x,.0097,z,r,.0009,face,37)
+    press(tray)
+    trays.push(tray)
+  }
+  for(const [index,{x,z}] of lifts.slice(0,2).entries()) {
+    const trace=group(trays[index])
+    const points=[]
+    for(let i=0;i<15;i++){
+      const p=i/14
+      points.push(v(((index?.094:-.094)-x)*p,.0108,(.079-z)*p+.023*Math.sin(p*Math.PI)))
+    }
+    b.pipe(trace,'brass',points,.00107,19,5)
+    const seat=points.at(-1)
+    b.band(trace,'gold',seat.x,.0108,seat.z,.006,.0011,face,13)
+    press(trace)
+  }
+  b.part(dish,cutout(plate,.007,.00027,39),'snow',v(0,.0068,0),[-half,0,0])
+  b.band(dish,'gold',0,.009,0,.248,.0019,face,78)
+  press(dish)
+  return t=>{
+    for(const [i,tray] of trays.entries()){
+      const {start,end,depth}=lifts[i]
+      tray.position.y=-depth*(1-smooth(start,end,t))
+    }
+  }
+}
+
+function platform(parent,b) {
+  const base=group(parent)
+  const plate=group(base)
+  const under=group(base)
+  b.block(under,'velvet',0,-.016,0,.92,.058,.714,.018)
+  for(const sign of [-1,1]){
+    b.block(under,'brass',.448*sign,.012,0,.008,.004,.689,.002)
+    b.block(under,'gold',0,.012,.344*sign,.898,.004,.008,.002)
+    b.block(under,'gold',.439*sign,.012,0,.002,.004,.668)
+    b.block(under,'brass',0,.012,.335*sign,.879,.004,.002)
+    for(const back of [-1,1]){
+      b.disc(under,'fir',sign*.412,.017,back*.31,.022,.006,null,20)
+      b.part(under,star(.017,.001),'gold',v(sign*.412,.021,back*.31),[-half,0,0])
+      b.band(under,'gold',sign*.412,.021,back*.31,.022,.0015,face,18)
+    }
+  }
+  b.disc(under,'brass',0,.028,-.049,.31,.026,null,72,.331)
+  b.disc(under,'fir',0,.045,-.049,.301,.023,null,72)
+  b.disc(under,'pearl',0,.069,-.039,.244,.083,null,72,.281)
+  b.disc(under,'brass',0,.109,-.039,.25,.017,null,72)
+  b.band(under,'gold',0,.113,-.039,.249,.004,face,63)
+  for(let i=0;i<21;i++){
+    const a=(.46+i*.104)*Math.PI
+    b.disc(under,'brass',.24*Math.sin(a),.113,-.039+.24*Math.cos(a),.005,.017,null,7)
+  }
+  press(under)
+  // 中央升轴共有两段，偏心轮把圆盘从壳体中顶出。
+  b.disc(plate,'bronze',0,.141,0,.122,.06,null,48)
+  b.disc(plate,'gold',0,.172,0,.142,.009,null,48)
+  press(plate)
+  const stem=group(base)
+  b.disc(stem,'fir',0,.145,0,.103,.151,null,48)
+  b.disc(stem,'brass',0,.194,0,.127,.009,null,48)
+  press(stem)
+  const shade=halo(base,0,.013,0,.871,.736)
+  shade.alpha.value=.75
+  const deck=group(base)
+  const rim=group(base)
+  const chassis=group(rim)
+  b.disc(chassis,'gold',0,-.063,0,.29,.015,null,72,.256)
+  b.disc(chassis,'fir',0,-.036,0,.289,.041,null,72)
+  b.disc(chassis,'pearl',0,-.008,0,.292,.026,null,72,.305)
+  b.band(chassis,'gold',0,.002,0,.294,.0045,face,75)
+  b.band(chassis,'brass',0,-.017,0,.301,.0045,face,75)
+  b.band(chassis,'polish',0,-.055,0,.297,.003,face,75)
+  b.part(chassis,hollow(.262,.016,.009,84),'fir',v(0,.005,0),[-half,0,0])
+  b.band(chassis,'gold',0,.009,0,.258,.002,face,69)
+  for(let j=0;j<20;j++){
+    const p=polar(.294,j*TAU/20,-.036)
+    const panel=outline([[-.047,-.018],[.047,-.018],[.047,.018],[-.047,.018]])
+    for(const x of [-.025,.025]){
+      const motif=[]
+      for(let k=0;k<24;k++){
+        const a=-TAU*k/24,r=[.015,.005,.008,.005][k%4]
+        motif.push(new T.Vector2(x+r*Math.sin(a),r*Math.cos(a)))
+      }
+      panel.holes.push(new T.Path(motif))
+    }
+    b.part(chassis,cutout(panel,.003,.0004),'brass',p,[0,j*TAU/20,0])
+    b.oval(chassis,'gold',p.x*1.01,p.y,p.z*1.01,.0038)
+    if(j%4===0){
+      const mark=polar(.278,j*TAU/20,.009)
+      b.disc(chassis,'ruby',mark.x,mark.y,mark.z,.013,.006,null,15)
+      b.band(chassis,'brass',mark.x,mark.y+.002,mark.z,.013,.002,face,15)
+      b.part(chassis,star(.010,.001),'polish',mark.clone().add(v(0,.004,0)),[-half,0,j*TAU/20])
+    }
+  }
+  press(chassis)
+  const liftTrays=plinth(deck,b)
+  const dial=marks(rim)
+  return {base,deck,set(t,lift,spin,sweep) {
+    base.position.y=-.196*(1-smooth(.01,.986,t))
+    deck.position.y=rim.position.y=mix(.14,.29,lift)
+    rim.rotation.y=sweep
+    deck.rotation.y=spin
+    stem.position.y=-.101*(1-lift)
+    plate.position.y=-.043*(1-lift)
+    dial.value=60*smooth(3.36,6.25,t)
+    liftTrays(t)
+  }}
+}
+
+function marks(deck) {
+  const count={value:0}
+  const material=shader(/* glsl */`
+    uniform float tick;
+    varying float power;
+    void main(){
+      power=1.-smoothstep(tick-1.,tick,float(gl_InstanceID));
+      gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.);
+    }
+  `,/* glsl */`
+    varying float power;
+    void main(){
+      gl_FragColor=vec4(mix(vec3(.12,.058,.019),vec3(1.62,.948,.245),power),1.);
+    }
+  `,{tick:count})
+  const mesh=new T.InstancedMesh(new T.BoxGeometry(.0027,.0024,.015),material,60)
+  const token=new T.Object3D()
+  for(let i=0;i<60;i++){
+    const a=TAU*i/60
+    token.position.copy(polar(.278,a,.006))
+    token.rotation.y=a
+    token.scale.z=i%5?.73:1.27
+    token.updateMatrix()
+    mesh.setMatrixAt(i,token.matrix)
+  }
+  deck.add(mesh)
+  return count
+}
+
+function crystal(parent,b) {
+  const radius=.263
+  const glint={value:0}
+  const glass=shader(worldVertex,reflection+/* glsl */`
+    uniform float movement;
+    void main(){
+      vec3 N=normalize(n),V=normalize(cameraPosition-p),R=reflect(-V,N);
+      float f=sat(dot(N,V));
+      float edge=pow(1.-f,4.);
+      float rim=exp(-sq((f-.11)/max(fwidth(f)*.79,.021)));
+      float inside=exp(-sq((f-.23)/max(fwidth(f)*.71,.019)));
+      float seam=exp(-sq(local.x/.00076));
+      float top=exp(-sq((R.y-.756+.12*R.z)/.052))*lobe(R,vec3(.54,.85,.21),.374);
+      float paneLight=.83*pane(R,.021);
+      float cold=lobe(R,vec3(-.95,.32,-.32),.104);
+      float line=lobe(R,vec3(.61,.69,.32),.035)+lobe(R,vec3(-.59,.71,.24),.068);
+      vec3 c=vec3(.22,.42,.72)+.32*room(R,.041);
+      c+=vec3(.79,.89,1.)*(.45*cold+rim+.37*inside);
+      c+=vec3(1.,.67,.28)*(top+line+paneLight+.09*movement);
+      float opacity=.006+.38*edge+.62*rim+.45*inside+.63*top+.86*line+.31*cold+.19*paneLight;
+      opacity+=seam*(.087+.18*movement);
+      gl_FragColor=vec4(min(c,vec3(1.57)),sat(opacity));
+    }
+  `,{movement:glint},{transparent:true,depthWrite:false})
+  const halves=[]
+  for(const side of [-1,1]){
+    const halfShell=group(parent)
+    const start=side*half
+    const body=mesh(halfShell,new T.SphereGeometry(radius,60,36,start,Math.PI,0,half),glass)
+    body.renderOrder=5
+    const points=Array.from({length:42},(_,j)=>v(-radius*Math.cos(start+j*Math.PI/41),0,radius*Math.sin(start+j*Math.PI/41)))
+    b.pipe(halfShell,'gold',points,.0034,51,7)
+    for(const sign of [-1,1]){
+      b.oval(halfShell,'brass',0,0,sign*radius,.006,.004,.004,12)
+    }
+    halves.push({halfShell,side})
+  }
+  const target=group(parent,v(-.114,.473,.148))
+  return {target,set(t,hover,swirl) {
+    const rise=smooth(3.22,4.17,t)
+    const shut=smooth(4.01,5.08,t)
+    const angle=half*(1-shut)
+    for(const {side,halfShell} of halves){
+      halfShell.position.set(side*((.214+.096*smooth(.23,.92,rise))*(1-shut)+.054*Math.sin(Math.PI*shut)),
+        mix(-.042,.29,rise)+.198*Math.sin(Math.PI*shut),0)
+      halfShell.rotation.z=-side*angle
+    }
+    glint.value=(1-shut)*rise+.49*swirl+(hover==='dome'?.31:0)
+  }}
+}
+
+// 薄壳有金属镶边但不写入深度，白雪仍按球内可用弧高取点。
+function winter(deck,b) {
+  const pine=tinyFir(deck,b), lamp=lantern(deck,b)
+  const dolls=[figure(deck,b,true),figure(deck,b,false)]
+  const shade=halo(deck,.003,.012,-.084,.273,.206)
+  const light=halo(deck,0,.012,.083,.258,.263,true)
+  const aureole=halo(lamp,0,.047,.024,.183,.177,true)
+  aureole.obj.rotation.x=0
+  const accent=group(deck,v(0,.18,.124))
+  b.part(accent,star(.023,.003),'polish')
+  const dust=motes(deck,97)
+  const rand=random(7095)
+  const flakes=Array.from({length:97},()=>{
+    const r=Math.sqrt(rand(.11,.92))*.246
+    return {r,a:rand(0,TAU),height:Math.sqrt(.247**2-r*r),start:rand(),fall:rand(.17,.31),size:rand(.003,.011)}
+  })
+  const spots=dolls.map(()=>halo(deck,0,.012,0,.148,.131))
+  return {dolls,lamp,update(t,show,wind,embrace,age,rotate,level,reduced){
+    const growing=smooth(1.49,2.57,t)
+    pine.trunk.scale.y=Math.max(.001,growing)
+    for(const [i,tier] of pine.tiers.entries()){
+      const leaf=smooth(1.64+.168*i,2.38+.15*i,t)
+      tier.visible=leaf>0
+      tier.position.y=(.053+.038*i)*growing
+      tier.scale.set(leaf,leaf,leaf)
+    }
+    shade.alpha.value=.73*growing
+    lamp.position.y=.009-.13*(1-smooth(2.17,3.03,t))
+    const peak=embrace*smooth(.69,1.39,age)*(1-smooth(2.38,3.05,age))
+    accent.visible=peak>.003
+    accent.position.y=peak>.003?.166+.032*peak:0
+    accent.scale.setScalar(peak)
+    accent.rotation.y=age*4.1
+    for(const [i,{doll,head}] of dolls.entries()){
+      const side=i===0?-1:1
+      const tray=lifts[i]
+      const ascent=smooth(tray.start,tray.end,t)
+      const enter=smooth(tray.end-.06,tray.end+.527,t)
+      const x=mix(tray.x,side*.094,enter)-side*.059*embrace*embrace
+      const z=mix(tray.z,.079,enter)+.085*embrace+.023*Math.sin(enter*Math.PI)
+      doll.position.set(x,.011-tray.depth*(1-ascent),z)
+      doll.rotation.order='YXZ'
+      doll.rotation.y=side*mix(1.57,-.49,smooth(.39,.99,ascent)*.51+.49*enter)-side*.22*embrace
+      doll.rotation.z=side*mix(.033,-.041,enter)
+      doll.rotation.x=.043*Math.sin(enter*Math.PI)-.053*embrace
+      const wait=i===1?smooth(2.47,2.85,t)*(1-smooth(2.89,3.32,t)):0
+      head.rotation.y=-side*(.21+.49*wait)
+      head.rotation.z=.049*side+.11*embrace
+      spots[i].obj.position.set(x,.012,z)
+      spots[i].alpha.value=.81*ascent
+    }
+    const snowing=smooth(4.34,5.09,t)
+    if(snowing>0){
+      let used=0
+      for(const f of flakes) {
+        const progress=(f.start+show*f.fall)%1
+        const a=f.a+.103*show-.39*rotate+.97*wind*(.46+f.start)
+        const high=mix(1-progress,Math.sin(Math.PI*progress),wind*.91)
+        const y=.012+high*(f.height-.015)
+        const opacity=(.71+.21*f.start)*snowing*smooth(0,.087,progress)*(1-smooth(.86,1,progress))
+        dust.put(f.r*Math.sin(a),y,f.r*Math.cos(a),f.size,opacity)
+        if(reduced&&++used>=15)break
+      }
+    }
+    dust.flush()
+    light.alpha.value=.12+.77*level
+    aureole.alpha.value=.11+.24*level
+  }}
+}
+
+// 灯光经过镂空圈，在随盒盖一起运动的内衬上投出细小剪影。圆盘角就是影纹相位。
+function projection(ctx) {
+  const phase={value:0},intensity={value:0}
+  const mat=shader(/* glsl */`
+    varying vec2 q;
+    void main(){
+      q=uv*2.-1.;
+      gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+    }
+  `,/* glsl */`
+    uniform float turn, light;
+    varying vec2 q;
+    float oval(vec2 p,vec2 extent) {
+      return 1.-smoothstep(.891,1.123,length(p/extent));
+    }
+    float pine(vec2 p) {
+      float stem=oval(p+vec2(0.,.14),vec2(.018,.097));
+      float y=p.y+.143;
+      for(int i=0;i<3;i++) {
+        float t=float(i);
+        float delta=y-.128*t;
+        float width=.172-.033*t-delta*.55;
+        stem=max(stem,(1.-smoothstep(width-.013,width+.013,abs(p.x)))*smoothstep(.0,.02,delta));
+      }
+      return stem;
+    }
+    float animal(vec2 p,float rabbit) {
+      float shape=oval(p,vec2(.079,.104));
+      shape=max(shape,oval(p-vec2(.012,.112),vec2(.076,.068)));
+      if(rabbit>.5){
+        shape=max(shape,oval(vec2(p.x+.021+.12*(p.y-.168),p.y-.201),vec2(.016,.077)));
+        shape=max(shape,oval(vec2(p.x-.043-.13*(p.y-.19),p.y-.209),vec2(.019,.077)));
+      }else{
+        shape=max(shape,oval(p-vec2(-.117,.053),vec2(.071,.125)));
+        shape=max(shape,oval(p-vec2(.008,.167),vec2(.029,.052)));
+      }
+      return shape;
+    }
+    void main(){
+      vec2 st=q-vec2(.0,.014);
+      float x=mod(st.x+1.24+turn*.65784,2.48)-1.24;
+      float a=pine(vec2(x+.42,st.y+.091));
+      a=max(a,pine(vec2(x-.603,st.y-.007)*1.49));
+      a=max(a,animal(vec2(x-.088,st.y+.057),1.));
+      a=max(a,animal(vec2(x-.367,st.y+.053),0.));
+      vec2 p=vec2(x+.061,st.y-.39);
+      float ray=length(p)*abs(sin(atan(p.y,p.x)*3.+turn));
+      a=max(a,(1.-smoothstep(.004,.021,ray))*(1.-smoothstep(.07,.114,length(p))));
+      float glow=exp(-2.5*dot(st,st))*(1.-smoothstep(.74,.97,length(st)));
+      gl_FragColor=vec4(vec3(1.,.471,.13),light*(1.-.79*a)*glow);
+    }
+  `,{turn:phase,light:intensity},{transparent:true,blending:T.AdditiveBlending,depthWrite:false})
+  const shadow=mesh(ctx.lid,new T.PlaneGeometry(ctx.width*.99,ctx.depth*.98),mat,v(0,0,.008))
+  shadow.renderOrder=2
+  return function cast(spin,amount) {
+    shadow.visible=amount>.001
+    phase.value=spin
+    intensity.value=amount
+  }
+}
+
+export function makeMusicBox(ctx) {
+  const {root}=ctx,b=bench(root)
+  const {base,deck,set}=platform(root,b)
+  const rotate=gears(base,b),play=barrel(base,b)
+  const key=windingKey(base,b)
+  const globe=crystal(root,b)
+  const scene=winter(deck,b)
+  const lidLight=projection(ctx)
+  const flower=group(scene.dolls[0].doll,v(0,.079,0))
+  const nut=group(scene.dolls[1].doll,v(0,.079,0))
+  const candle=group(scene.lamp,v(0,.052,0))
+  const focus=v(),up=v(0,1,0)
+  b.ready()
+
+  function update(frame) {
+    const {state={},action,elapsed=0,close=0,hover,reduced=false}=frame
+    const show=Math.max(0,frame.show)
+    const t=Math.min(show,6.8)*(1-smooth(.18,1,close))
+    const lift=smooth(.69,2.04,t)
+    const ready=smooth(2.92,3.34,t)
+    const winding=action==='wind'
+    const age=winding?Math.min(elapsed,8):state.played?8:0
+    const wave=action==='dome'?smooth(0,.29,elapsed)*(1-smooth(.39,2.31,elapsed)):0
+    const hug=action==='figures'?smooth(.087,.88,elapsed)*(1-smooth(2.29,3.21,elapsed)):0
+    const trial=.161*smooth(5.11,5.94,t)
+    const run=dialAngle(age)
+    const settle=1-smooth(0,.21,close)
+    // 透雕滚筒匀速转，内盘经偏心轴往复摆动，末拍提灯与雕像一起回到正面。
+    const sweep=trial+run*settle+(age<4.2?0:.6*TAU*(1-settle))
+    const spin=(trial+.522*Math.sin(run*5/3)*settle)*(reduced?.23:1)-hug*.044
+    const drive=1.26*smooth(.13,1.46,t)+trial*1.34+angle(age)*2.4*settle
+    set(t,lift,spin,settle===0?trial:sweep)
+    rotate(drive,lift)
+    play(t,age,settle)
+    key.turn(t,age,winding,ready,hover,close)
+    globe.set(t,hover,wave)
+    const shimmer=reduced?1:.65+.28*Math.sin(show*1.89)
+    let power=0
+    for(let i=0;i<4;i++) {
+      const strike=(i+1)*2
+      const lit=smooth(strike-.25,strike,age)
+      let intensity=.125+lit*2.16
+      if(!age&&i===0)intensity=.81
+      if(!winding&&state.lamp!=null)intensity=state.lamp?2.12:.39+1.52*shimmer
+      const warmth=ready*intensity*settle
+      b.lamps.setComponent(i,warmth)
+      power+=warmth/9.14
+    }
+    scene.update(t,reduced?6.8:show,wave,hug,elapsed,spin,power,reduced)
+    focus.copy(scene.lamp.position)
+    focus.y+=.052
+    focus.applyAxisAngle(up,spin).add(deck.position)
+    b.heater.set(focus.x,focus.y,focus.z,ready*(.26+1.24*power)*settle)
+    b.hearth.set(.068,.14,.31,.17*lift)
+    b.light()
+    lidLight(sweep,smooth(5.05,5.86,t)*(.116+.247*power)*settle)
+  }
+  function view({show,reduced=false,action,elapsed=0}) {
+    const gear=smooth(.0,.86,show)*(1-smooth(1.28,2.56,show))
+    const rise=smooth(1.06,2.7,show)*(1-smooth(4.14,6.78,show))
+    const orbit=smooth(2.75,4.98,show)
+    const start=action==='wind'?smooth(.0,.57,elapsed)*(1-smooth(1.13,2.5,elapsed)):0
+    const lift=action==='wind'?smooth(1.45,3.31,elapsed)*(1-smooth(6.27,8.,elapsed)):0
+    const f=reduced?0:1
+    return {
+      aim:v(f*(.196*gear-.103*start),.231+f*(-.137*gear+.06*rise-.087*start),.022+f*(.182*gear+.112*start)),
+      radius:2.48-f*(1.16*gear+.43*rise+.51*start+.38*lift),
+      yaw:f*(.209+.118*gear-.369*orbit+.206*lift)-.047,
+      pitch:.396-f*(.104*gear+.163*rise+.058*lift),fov:30,
+    }
+  }
+  return {
+    update,view,primary:'wind',
+    targets:[
+      {node:key.grip,radius:.071,action:'wind',label:'转动黄铜发条'},
+      {node:candle,radius:.053,action:'lamp',label:'切换提灯的明暗'},
+      {node:flower,radius:.061,action:'figures',label:'让雪兔和松鼠靠在一起'},
+      {node:nut,radius:.059,action:'figures',label:'让松鼠和雪兔靠在一起'},
+      {node:globe.target,radius:.116,action:'dome',label:'轻碰穹顶扬起细雪'},
+      {node:group(root,v(.138,.466,.118)),radius:.093,action:'dome',label:'轻碰右侧水晶'},
+      {node:group(root,v(0,.53,.107)),radius:.073,action:'dome',label:'轻碰顶部水晶'},
+    ],
+    onOpen(state) { state.lamp=null; state.played=false },
+    onAction(action,state) {
+      if(action==='wind'){state.played=true;state.lamp=null}
+      if(action==='lamp')state.lamp=!state.lamp
+    },
+  }
+}
+
+

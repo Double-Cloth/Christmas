@@ -1,0 +1,324 @@
+import * as T from 'three'
+import { clamp, mix, smooth, TAU, v } from '../shared.js'
+import { trainHead } from '../treasures/train.js'
+import { terrain } from '../clearing.js'
+import { gifts } from '../layout.js'
+import { along, arc, hold, pose } from './blocking.js'
+
+function paws(a,index,target,rest,contact=0,palm=0) {
+  const arm=a.arms[index],side=index*2-1
+  if(contact>0&&target) {
+    const pick=arm.parent.worldToLocal(target.clone())
+    rest.lerp(pick,contact)
+  }
+  const tip=arm.reach(rest,v(.557*side,-1,-.35),false,1.175)
+  tip.rotateX(-.198-.886*contact)
+  tip.rotateZ(palm+side*(.26-.273*contact))
+  tip.rotateY(-side*(.81+.576*contact))
+}
+
+function animalFeet(a,rabbit,wave,moving,air,tuck,stage) {
+  const root=a.root
+  for(const [i,leg] of a.legs.entries()) {
+    const sign=i*2-1
+    const x=(rabbit?.101:.069)*sign
+    const swing=wave+(i===0?0:Math.PI)
+    const z=(rabbit?.024:.009)+Math.cos(swing)*.056*moving-.044*tuck
+    const floor=along(root.position,root.rotation.y,x,0,z)
+    const rise=stage?0:clamp(terrain(floor.x,floor.z)-root.position.y,-.039,.039)
+    const reach=leg.reach(v(x,(rabbit?.036:.027)+rise+.051*moving*Math.max(0,Math.sin(swing))+.028*air,z),
+      v(.23*sign,.04,1))
+    reach.rotation.y+=sign*.214
+    reach.rotation.x+=air*.94+tuck*.189
+  }
+}
+
+export function animateRabbit(a,f,b) {
+  const {clock,idle=0,look=0}=f
+  const t=f.story??80, act=f.action?.id==='rabbit'?f.action:null
+  const e=act?.t??-1
+  const alt=!!act?.variant
+  const turn=hold(.0,.429,2.895,3.44,e)
+  const prod=hold(8.678,9.153,9.29,9.501,t)
+  const flinch=hold(9.382,9.621,9.817,10.326,t)
+  const growth=hold(10.344,14.791,18.839,21.54,t)
+  const pull=hold(23.55,24.036,25.231,25.536,t)
+  const catchGold=hold(25.278,25.548,28.027,28.219,t)
+  const first=arc(26.78,27.402,t),leap=arc(27.482,28.521,t)
+  const knock=arc(27.006,27.276,t)
+  const cheer=hold(28.502,28.627,28.982,29.269,t)
+  const spindle=hold(33.38,33.913,38.633,39.147,t)
+  const globe=hold(39.867,40.03,45.783,46.222,t)
+  const lift=hold(45.668,45.98,47.652,47.955,t)
+  const heave=lift*(.5-.5*Math.cos((t-45.787)*10.21))
+  const support=hold(64.84,65.122,66.036,66.331,t)
+  const pat=hold(66.087,66.312,66.76,67.251,t)
+  const watch=hold(45.429,46.621,53.664,54.489,t)
+  const turnRight=hold(53.542,53.918,57.191,60.573,t)
+  const clean=idle*smooth(-.1,.29,Math.sin(clock*.68))
+  const dig=alt?hold(1.93,2.28,3.046,3.484,e):0
+  const acorn=alt?hold(2.118,2.363,2.908,3.221,e):0
+  const tap=alt?0:hold(2.188,2.647,2.848,3.279,e)
+  const jump=arc(.565,1.154,e)+arc(1.323,2.063,e)+arc(7.774,8.172,t)
+    +arc(8.274,8.721,t)+arc(9.431,9.742,t)+leap+first
+  const compress=arc(.352,.613,e)+arc(1.075,1.36,e)+arc(1.989,2.263,e)
+    +arc(7.591,7.812,t)+arc(8.097,8.319,t)+arc(8.604,8.86,t)+arc(9.281,9.483,t)
+    +arc(9.668,9.973,t)+arc(26.605,26.86,t)+arc(27.285,27.556,t)+arc(28.397,28.751,t)
+  const settle=hold(.972,1.148,1.182,1.314,e)+hold(1.872,2.058,2.097,2.305,e)
+  const stride=hold(14.829,15.448,24.813,25.496,t)+hold(25.707,25.905,26.438,26.717,t)
+    +hold(32.194,33.294,36.737,37.396,t)+hold(39.079,39.382,41.081,41.667,t)
+    +hold(63.413,63.761,65.883,66.219,t)+tap*.267+(alt?0:hold(2.913,3.026,3.396,3.499,e))
+  const gait=clock*17.392
+  const photo=b.photo??0, snap=b.snap??0
+  a.body.position.y+=jump*.028-compress*.058+.012*Math.sin(clock*2.361)*.331+photo*.047-.029*settle
+    +.023*Math.abs(Math.sin(gait)) *stride-.048*arc(65.05,65.528,t)+.096*(tap+pat)
+  a.body.position.y-=.041*heave
+  a.body.rotation.set(.087+prod*.331+jump*.176-.118*catchGold+dig*.478+pull*.18-.197*support-.097*growth-tap*.08+.347*settle-.176*heave,
+    -.178*turn+.213*pull,-.051*Math.cos(gait)*stride-.199*support+.03*Math.sin(clock*1.24),'YXZ')
+  a.head.rotation.set(.128*idle+.27*prod-.35*flinch-.924*growth-.874*watch+.177*dig
+    -.283*(jump+first)-.211*(tap+pat)+.114*pull-.226*catchGold+.041*Math.sin(clock*1.873)-.11*turn,
+    -.187*idle-.411*turn-.229*catchGold-.16*globe+look*.4+.211*growth-.31*turnRight-.37*cheer,
+    -.296*hold(8.268,8.627,9.044,9.513,t)+.161*idle-.168*turn+.167*acorn+.083*Math.sin(clock*1.11),'YXZ')
+  a.head.position.z-=.023*catchGold+.018*globe+.038*(jump+first)*catchGold
+  a.nose.position.z+=.0044*Math.sin(clock*28.233)*(.19+.75*idle+.76*prod)
+  a.nose.position.y+=.0053*Math.cos(clock*27.377)*(.15+.8*idle+.61*turn)
+  a.tie.rotation.set(.088*Math.sin(clock*2.83)-jump*.65,0,.16*Math.sin(gait-.29)*stride+clean*.189)
+  const perk=hold(53.48,53.689,54.563,55.067,t)
+  for(let i=0;i<2;i++){
+    const ear=a.ears[i],side=i*2-1
+    const x=e-.073*i,y=t-.116*i
+    const spring=arc(.534,1.18,x)+arc(1.263,2.082,x)+arc(7.742,8.164,y)
+      +arc(8.253,8.687,y)+arc(9.41,9.84,y)+arc(27.454,28.58,y)
+    const free=hold(.105,.367,.508,.77,x)
+    const bob=y>9.34&&y<10.6?Math.sin((y-9.4)*15.7)*Math.exp(-(y-9.4)*2.88):0
+    ear.rotation.set(-.047-.155*idle-.564*spring-.191*compress-.142*growth-.316*flinch+.206*prod
+      +.22*free+.161*perk+.071*Math.sin(clock*.91+i)-bob*.61+snap*.131,
+      side*(.224-.208*growth-.194*prod+.275*perk),
+      -side*(.135+.042*i+.053*Math.sin(clock*2.3+i)+.214*jump-.144*(free+perk+snap)+.155*idle))
+  }
+  a.cone.scale.setScalar(Math.max(.0001,acorn))
+  a.cone.position.set(.024,.041+.189*arc(2.233,3.056,e),.204)
+  a.cone.rotation.z=.166*Math.sin(e*8.21)
+  animalFeet(a,true,gait,stride,jump+.711*settle,compress+prod,t>25.82&&t<28.57||jump>0||photo>.29)
+  const train=f.gift?.id==='train'?f.gift:null
+  if(train?.root) {
+    const p=train.root.localToWorld(trainHead(train))
+    const local=a.root.worldToLocal(p)
+    const w=smooth(-.29,2.894,train.show)*(1-(train.close??0))
+    a.head.rotation.y+=clamp(Math.atan2(local.x,local.z),-.992,.992)*w
+    a.head.rotation.x+=clamp(Math.atan2(.504-local.y,Math.hypot(local.x,local.z)),-.864,.641)*w
+  }
+  for(const [i] of a.arms.entries()) {
+    const side=2*i-1
+    const gather=cheer*(.052+.026*Math.sin(t*34.383))
+    const rest=v(side*(.073-gather),.138+.026*stride*Math.sin(gait+i*Math.PI)+.076*jump+.12*cheer,
+      .179+.046*clean+.026*turn)
+    rest.y+=(i===1?.151:.056)*clean
+    rest.y+=.217*(b.cheer??0)+.096*snap
+    rest.z+=.024*(b.cheer??0)+.049*snap
+    let target, contact=0
+    if(prod&&i===0){target=v(-.175,.386,.153);contact=prod}
+    if(pull){target=b.basket.clone().add(v(-.214,.332,.138+side*.087));contact=pull}
+    if(catchGold) {
+      target=along(b.gold,b.rabbitYaw,.102*side,-.068+knock*.019,-.115)
+      contact=catchGold
+    }
+    if(spindle) {
+      target=b.spool.clone().add(v(-.169,.265+.032*Math.sin(t*16+i*3),.082+side*.072))
+      contact=spindle
+    }
+    if(globe){
+      target=along(b.globe,b.rabbitYaw,.103*side,-.163,-.298)
+      contact=globe
+    }
+    if(lift) {
+      const grip=along(b.rabbit,b.rabbitYaw,-.101+.051*i,.527-.217*heave-.093*i,.211+.024*i-.074*heave)
+      if(target)target.lerp(grip,lift)
+      else target=grip
+      contact=Math.max(contact,lift)
+    }
+    if(support) {
+      target=along(b.boxes[0],gifts[0].yaw,-.765,.18,.061+side*.128)
+      contact=support
+    }
+    if(pat||tap) {
+      const band=tap&&f.aspect<.77?along(b.boxes[0],gifts[0].yaw,-.242+.071*side,.714,.511)
+        :along(b.boxes[0],gifts[0].yaw,-.768,.714,.058+.071*side)
+      band.y+=tap?.067-.081*arc(2.561,2.901,e):.037
+      if(target)target.lerp(band,pat)
+      else target=band
+      contact=mix(contact,i===0?1:.49,Math.max(tap,pat))
+    }
+    if(dig) {
+      rest.y=mix(rest.y,-.018+.226*arc(2.231,3.029,e)+.028*Math.sin(e*20+3*i),dig)
+      rest.z+=.044*dig
+    }
+    if(settle>0) {
+      target=along(b.rabbit,b.rabbitYaw,.098*side,0,.176)
+      target.y=terrain(target.x,target.z)+.041
+      contact=settle
+    }
+    paws(a,i,target,rest,contact,cheer*side*.736)
+  }
+}
+
+export function animateSquirrel(a,f,b) {
+  const t=f.story??80,e=f.action?.id==='squirrel'?f.action.t:-1
+  const {clock,idle,look}=f
+  const grab=hold(1.231,1.542,2.644,2.99,e)
+  const peek=hold(1.643,1.95,2.313,2.58,e)
+  const hide=hold(2.16,2.393,2.641,2.929,e)
+  const leap=arc(.617,1.175,e)+arc(3.052,3.585,e)
+  const climb=hold(29.017,29.292,30.979,31.192,t)+hold(34.219,34.443,35.081,35.51,t)
+    +hold(37.12,37.277,38.886,39.218,t)+hold(39.39,39.62,40.43,40.844,t)
+    +hold(45.609,45.873,47.254,47.612,t)+hold(47.844,48.199,50.819,51.064,t)
+    +hold(54.907,55.066,58.138,58.434,t)+hold(66.013,66.342,67.862,68.119,t)
+  const run=hold(.257,.479,.806,1.082,e)+hold(2.748,3.059,3.612,3.94,e)
+  const reel=hold(29.09,29.233,31.181,31.45,t)
+  const flick=hold(31.389,31.609,32.126,32.525,t)
+  const bow=hold(31.104,31.402,33.399,33.84,t)
+  const tug=arc(32.288,33.332,t)
+  const red=hold(35.473,35.711,36.944,37.168,t)
+  const ice=hold(37.552,37.749,39.335,39.628,t)
+  const globe=hold(40.528,41.097,47.602,47.928,t)
+  const lift=hold(45.482,45.929,47.436,47.768,t)
+  const star=hold(48.368,48.651,51.671,52.086,t)
+  const assist=hold(67.832,68.16,70.24,70.83,t)
+  const duck=hold(68.548,68.86,69.382,69.677,t)
+  const tumble=arc(69.493,69.927,t)
+  const recover=hold(69.696,69.963,70.362,70.684,t)
+  const perk=hold(53.64,53.912,54.863,55.681,t)
+  const stride=climb+run, gait=clock*21.754
+  const cozy=idle*(1-smooth(.31,.93,Math.sin(clock*.94)))
+  const photo=b.photo??0
+  a.cone.position.set(0,.16,.183)
+  a.cone.scale.setScalar(Math.max(.0001,cozy))
+  a.cone.rotation.y=clock*.92
+  const bearing=Math.max(ice,red,globe)
+  a.head.position.z-=.024*ice+.027*globe+.037*grab+.021*peek
+  a.head.position.y+=.024*peek
+  a.body.rotation.set(.061+.38*stride*(1-.966*bearing)+.504*tumble+.011*ice-.047*globe-.253*star+.12*tug+.156*grab-.117*peek-.119*recover,
+    .062*Math.sin(gait)*stride-.189*bow-.127*idle,
+    .049*Math.sin(gait+.23)*climb-.231*flick*Math.sin(t*24.51)-.113*assist,'YXZ')
+  a.body.position.y+=.008*Math.abs(Math.sin(gait))*stride+.023*cozy-.066*tumble-.048*flick+.048*photo+.048*recover
+  a.head.rotation.set(.018+.089*idle+.106*grab-.279*tug+.087*tumble-.438*star-.272*climb+.297*assist
+    -.197*perk-.231*photo+.054*Math.sin(clock*2.12)-.264*recover+.123*peek,
+    .361*look-.194*peek+.418*perk+.322*ice+.18*globe-.334*red+.589*bow+.269*flick*Math.sin(t*19.316)+.161*idle+.834*recover,
+    .312*peek+.112*idle+.25*photo-.183*bow-.059*Math.cos(clock*1.377)-.271*recover,'YXZ')
+  const close=f.gift?.id==='musicBox'?f.gift:null
+  const touch=close?hold(4.971,5.547,5.924,6.449,close.show)*(1-(close.close??0)):0
+  if(close) {
+    const pose=smooth(3.486,4.992,close.show)*(1-(close.close??0))
+    const incline=close.slot==='green'?.319:close.slot==='ivory'?.184:.096
+    a.body.rotation.x+=incline*pose+.134*touch
+    a.head.rotation.x+=.293*pose-.192*touch
+    a.head.rotation.z+=.189*pose
+    a.head.rotation.y+=.259*pose
+  }
+  // 盒子穿过最底层松枝时，先贴住外侧的软结，尾巴顺着盖沿放平。
+  if(duck) {
+    a.body.position.y-=.078*duck
+    a.body.rotation.x+=.592*duck
+    a.body.rotation.z-=.211*duck
+    a.head.rotation.x-=.997*duck
+    a.head.rotation.y+=1.201*duck
+    a.head.rotation.z+=.218*duck
+  }
+  for(const [i,ear] of a.ears.entries()) {
+    ear.rotation.set(.074*Math.sin(clock*1.943+i)-.15*climb,-.422+.747*i,(i?-.164:.137)-flick*.172)
+  }
+  const tailLift=b.cheer??0
+  for(const [i,k] of a.tail.entries()) {
+    const h=clock-.059*i
+    const flutter=Math.sin(h*2.94+i*.38)*.063+.064*Math.sin(h*16.201)*stride
+    k.rotation.x=flutter+.122*idle-.242*leap+.112*run+.196*flick*Math.sin(h*17.36)+.071*tailLift
+    k.rotation.z=-.183*stride+.153*leap+.026*Math.sin(h*3.16)+.051*grab-.131*tailLift
+    k.rotation.y=.041*Math.sin(1.93*h)+.127*climb
+  }
+  a.tail[0].rotation.y+=-.742*cozy-.39*tumble+.826*assist-.249*red
+  a.tail[0].rotation.x+=.628*cozy
+  a.tail[1].rotation.x+=.194*cozy
+  a.tail[0].rotation.z+=-.84*cozy-.194*grab+.329*star+.433*ice
+  const clear=hold(29.698,30.49,33.778,34.482,t)
+  if(clear||hide||duck) {
+    const local=v(.324,.54,-.134).normalize()
+    const aim=hide?v(-.194,.41,.203):duck?v(.526,.184,.148):v(.441,.487,-.272)
+    if(clear||duck)aim.applyQuaternion(a.body.getWorldQuaternion(new T.Quaternion()).invert())
+    const offset=new T.Quaternion().setFromUnitVectors(local,aim.normalize())
+    a.tail[0].quaternion.slerp(offset,Math.max(clear,hide,duck))
+  }
+  animalFeet(a,false,gait,stride*(1-.84*lift),leap+climb*(1-.86*lift),tumble+.49*lift,true)
+  for(const [i] of a.arms.entries()){
+    const side=i*2-1
+    const rest=v(side*(.069-.024*cozy),.131+.051*cozy+.097*stride*Math.sin(gait+i*Math.PI),.155+.044*climb)
+    rest.y+=.19*tailLift+.042*(b.snap??0)
+    let target,contact=0
+    if(grab){target=along(b.catch,b.squirrelYaw,.122*side,-.067,-.167);contact=grab}
+    if(reel){rest.y=.201+.021*Math.sin(t*17+i);rest.z=.18}
+    if(bow){
+      target=along(b.bow,.17,side*(.096+.093*tug),.011-.046*tug,.101)
+      contact=bow
+    }
+    if(red){target=along(b.red,b.squirrelYaw,.066*side,-.032,-.064);contact=red}
+    if(ice){target=along(b.ice,b.squirrelYaw,.067*side,-.035,-.078);contact=ice}
+    if(globe){
+      target=along(b.globe,b.squirrelYaw,.103*side,-.164,-.298)
+      // 托底的远爪稳住球壳，近爪握住脚蹬绳。上升时肩部先于脚尖用力。
+      if(i===1)target.lerp(along(b.globe,b.squirrelYaw,.162,-.069+.042*Math.sin(t*10.21),-.301),lift)
+      contact=globe
+    }
+    if(star){target=along(b.star,0,side*.041,-.371,.038);contact=star}
+    if(assist){
+      target=along(b.boxes[1],gifts[1].yaw,.032+.069*side+.067*duck,1.122,.074+.033*duck)
+      contact=assist
+    }
+    if(touch&&close?.root&&i===0){
+      target=close.root.localToWorld(v(.233,.389,.071))
+      contact=touch
+    }
+    paws(a,i,target,rest,contact)
+  }
+}
+
+export function animateRobin(a,f,b) {
+  const t=f.story??80, e=f.action?.id==='robin'?f.action.t:-1
+  const {clock,idle,look}=f
+  const lift=hold(.061,.38,3.804,4.256,e)
+  const wire=hold(32.979,33.183,41.442,41.901,t)
+  const star=hold(45.89,46.264,52.781,53.15,t)
+  const settle=hold(54.981,55.335,57.896,58.439,t)
+  const flying=clamp(lift+wire+star+settle)
+  const flutter=hold(4.107,4.162,4.298,4.491,e)
+  const glide=hold(.994,1.39,1.833,2.331,e)+hold(2.683,2.956,3.139,3.327,e)
+    +hold(33.836,34.028,34.35,34.542,t)+hold(38.756,39.071,39.359,39.597,t)
+  const bank=.283*Math.sin(clock*2.624)+.21*wire
+  const fall=arc(3.786,4.369,e)
+  const sky=hold(41.427,41.991,45.792,46.072,t)
+  const hear=hold(53.47,53.968,54.889,55.413,t)
+  const whale=f.gift?.action==='moon'?hold(4.956,5.337,5.709,6.124,f.gift.elapsed)
+    *(1-smooth(0,.965,f.gift.close??0)):0
+  const trill=arc(4.036,4.172,e)+arc(4.244,4.472,e)
+  a.body.rotation.set(.052*Math.sin(clock*6.049)*idle+.331*flying-.426*fall,.123*idle,bank*flying+.078*flutter)
+  a.body.position.y+=.005*Math.sin(clock*4.109)+.017*flutter
+  a.head.rotation.set(-.143*flying+.179*idle-.269*sky-.189*trill,
+    -.778*idle+.397*look+.836*sky+.83*hear-.24*whale,-.124*idle-.037*trill+.429*whale+.274*look)
+  a.tail.rotation.set(-.15+.244*idle+.177*Math.sin(clock*8.88)*flying-.211*fall,-bank*flying,.156*idle)
+  a.lower.rotation.x=.45*trill+.094*flying+.09*idle
+  for(const [i,{wing,tip}] of a.wings.entries()){
+    const side=i*2-1
+    const angle=clock*TAU*6.36+.447*Math.sin(clock*2.82)
+    const reach=clamp(flying+.148*idle+.23*flutter)
+    const flap=(1-glide)*Math.sin(angle)*flying+.139*Math.sin(angle)*flutter
+    const delay=(1-glide)*Math.sin(angle-.8)*flying
+    wing.rotation.set(mix(-Math.PI*.55,-.183,reach),
+      side*mix(1.41,.069,reach),side*(.113+flap*.91+.053*glide),'YXZ')
+    tip.rotation.set(-.081*reach,side*mix(-1,.137,reach),
+      side*(-.129+.32*delay-.091*glide),'YXZ')
+    a.legs[i].rotation.set(1.386*flying-.678*fall,0,-.131*side)
+  }
+  if(t>33.15&&t<41.9||t>45.89&&t<52.8) {
+    const q=hold(33.15,33.397,41.493,41.9,t)+hold(45.89,46.237,52.45,52.8,t)
+    a.root.position.addScaledVector(b.bird.clone().sub(a.bill.getWorldPosition(v())),q)
+  }
+}
+

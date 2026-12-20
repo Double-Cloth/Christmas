@@ -1,0 +1,340 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>星落圣诞夜 · 审片册</title>
+<style>
+:root {
+  color-scheme:dark;
+  --night:#081420;
+  --ink:#fff1db;
+  --muted:#c5c9d4;
+  --gold:#ffce6f;
+  --rule:#ccbfa9c2;
+  --serif:"Noto Serif SC","Source Han Serif SC","Songti SC","STSong","SimSun",serif;
+  --sans:"Noto Sans SC","PingFang SC","Microsoft YaHei",sans-serif;
+  --unit:clamp(13px,1.433vw,24px);
+}
+* {box-sizing:border-box}
+[hidden] {display:none!important}
+html {scroll-padding-top:1rem}
+body {margin:0 auto;width:min(93.2%,1660px);color:var(--ink);background:var(--night);font:400 var(--unit)/1.5 var(--serif)}
+h1,h2,p {margin:0;font-weight:500}
+a,button {color:inherit;text-decoration:none;cursor:pointer;touch-action:manipulation;transition:color .16s}
+button {font:inherit;background:transparent;border:0;padding:0}
+button:hover,a:hover {color:var(--gold)}
+:focus-visible {outline:2px solid var(--gold);outline-offset:3px}
+svg {display:block;width:1em;height:1em;stroke:currentColor;fill:none;stroke-width:1.4;stroke-linecap:round;stroke-linejoin:round}
+header {display:flex;align-items:center;gap:1.45em;min-height:3.22em;border-bottom:1px solid var(--rule)}
+header svg {color:var(--gold);flex:none;font-size:1.96em;stroke-width:1.15;margin-right:.48em}
+h1 {display:flex;align-items:center;letter-spacing:.105em;font-size:2em;line-height:1.2}
+h1 svg {font-size:1em}
+header p {font-size:1.28em;line-height:1.32;color:var(--muted);letter-spacing:.13em;border-left:1px solid #74818b;padding-left:1.1em}
+nav {display:flex;margin-left:auto;gap:2.1em;font-size:1.04em;letter-spacing:.14em}
+nav a {line-height:2}
+#films {display:grid;grid-template-columns:minmax(0,2.02fr) minmax(0,1fr);gap:1.8em;padding:1em 0 .69em;border-bottom:1px solid var(--rule)}
+video {display:block;width:100%;aspect-ratio:16/9;background:#020712;object-fit:contain}
+#chapters {display:flex;justify-content:space-between;flex-wrap:wrap;padding:.2em 1em 0}
+#chapters button {font-size:.96em;letter-spacing:.1em;padding:.42em .5em;min-height:44px}
+#chapters [aria-current] {color:var(--gold)}
+h2 {font-size:1.41em;letter-spacing:.13em;line-height:1.2}
+aside h2 {margin:.06em 0 .42em}
+#list {margin-left:.9em}
+#list button {position:relative;display:flex;width:100%;align-items:center;text-align:left;gap:.92em;padding:.36em 0;border-bottom:1px solid #c4b8a387}
+#list button[aria-current]::before {content:"";position:absolute;inset:.36em auto .36em -.88em;width:.15em;background:var(--gold)}
+#list img {width:37.5%;aspect-ratio:16/9;object-fit:cover}
+#list span {display:flex;gap:.38em;flex-direction:column;letter-spacing:.046em}
+time,.note {font-variant-numeric:tabular-nums;color:var(--muted);font-size:.87em}
+.note {margin:.91em 0 0 1em}
+#missing {font:15px/1.7 var(--sans);color:var(--gold);padding-top:1em}
+#stills {display:flex;align-items:center;gap:3.2em;padding:.55em 0 .7em;scroll-margin-top:.5em}
+#stills h2 {font-size:1.58em;white-space:nowrap}
+#filters {display:flex;flex-wrap:wrap;gap:0 1.95em}
+#filters button {position:relative;letter-spacing:.075em;color:var(--muted);font-size:.96em;min-height:44px;padding:.4em .07em}
+#filters button[aria-pressed=true],#filters button:hover {color:var(--ink)}
+#filters button[aria-pressed=true]::after {content:"";height:3px;background:var(--gold);position:absolute;bottom:0;left:-.24em;right:-.17em}
+#prints {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.9em .5em;align-items:start}
+#prints button {display:grid;min-width:0;width:100%;gap:.31em;font-size:.94em;letter-spacing:.07em;line-height:1.5}
+#prints img {display:block;max-width:100%;margin:auto;width:100%;aspect-ratio:16/9;object-fit:contain;background:#06101a}
+#prints .portrait img {aspect-ratio:10/19}
+#prints button:hover img {outline:1px solid var(--gold);outline-offset:1px}
+#prints span {padding:0 .38em}
+footer {text-align:center;margin:2.2em 0 3em}
+footer a {color:var(--muted);font-size:.85em;padding:.5em 1em}
+html:has(dialog[open]) {overflow:hidden}
+dialog {padding:0;border:0;color:var(--ink);background:#040c16;width:100%;max-width:none;height:100%;max-height:none;margin:0}
+dialog[open] {display:grid;grid-template-rows:auto minmax(0,1fr) auto}
+dialog::backdrop {background:#030810}
+.bar {display:flex;align-items:center;justify-content:center;gap:1em;padding:.38em .8em}
+.bar button,.bar a {display:grid;place-items:center;min-width:44px;min-height:44px;font-size:max(22px,1.24em)}
+#count,#size {font:14px/1.4 var(--sans);color:var(--muted);font-variant-numeric:tabular-nums}
+#count {margin-right:auto}
+#original {display:flex;gap:.32em;align-items:center;justify-content:center;min-width:62px;font:14px/1.4 var(--sans)}
+#original svg {width:17px;height:17px;stroke-width:1.65}
+#frameName {font-size:max(16px,1em);text-align:center;min-width:8em;max-width:70vw}
+#picture {overflow:auto;display:grid;align-items:center;justify-items:center;position:relative}
+#picture img {display:block;width:100%;height:100%;position:absolute;object-fit:contain;touch-action:pinch-zoom;cursor:zoom-in}
+#picture.zoom img {position:static;width:auto;height:auto;cursor:zoom-out;touch-action:auto}
+#picture.zoom {display:block}
+#picture.zoom img {margin:auto}
+@media(max-width:1090px) {
+  body {--unit:16px}
+  #films {gap:1.3em}
+  #list button {gap:.6em}
+  #list span {font-size:.91em;letter-spacing:.02em}
+  #list img {width:34.5%}
+  #filters {gap:0 1.3em}
+  #stills {gap:2em}
+}
+@media(max-width:900px) {
+  #films {grid-template-columns:100%;gap:.75em}
+  #list {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:1.7em}
+  aside {display:grid;grid-template-columns:1fr auto;align-items:center;gap:.5em}
+  aside h2,.note {margin:0}
+  .note {grid-area:1/2}
+  #list {grid-column:1/-1}
+  #stills {display:block;padding-top:1.1em}
+  #stills h2 {font-size:1.4em}
+  #prints {grid-template-columns:repeat(3,minmax(0,1fr))}
+}
+@media(max-width:660px) {
+  body {width:92%;--unit:15px;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+  header {gap:.85em;min-height:3.8em}
+  h1 {font-size:clamp(18px,5.6vw,28px);letter-spacing:.07em}
+  header p {font-size:1em;padding-left:.72em;letter-spacing:.05em}
+  nav {font-size:.93em;gap:1.05em;letter-spacing:.04em}
+  #films {gap:.37em;padding-top:.87em;padding-bottom:1.1em}
+  #chapters {display:grid;grid-template-columns:repeat(5,minmax(0,1fr));padding:0;justify-content:space-around;row-gap:0}
+  #chapters button {letter-spacing:.04em;padding:.32em .1em;font-size:1em}
+  #chapters button:nth-child(n+6){transform:translateX(50%)}
+  #chapters:has(button:last-child:nth-child(7)) button:nth-child(n+6){transform:translateX(150%)}
+  #list {grid-template-columns:1fr;margin-left:.8em}
+  #list img {width:31%}
+  #list button {gap:1em;padding:.45em 0}
+  #list span {font-size:1.05em;gap:.23em}
+  #list button[aria-current]::before {left:-.8em;width:3px;top:.45em;bottom:.45em}
+  .note {font-size:.86em}
+  #stills {padding:.9em 0 .8em}
+  #filters {display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:0;padding-top:.33em}
+  #filters button {font-size:1.03em}
+  #filters button[aria-pressed=true]::after {right:21%;left:21%}
+  #prints {grid-template-columns:repeat(2,minmax(0,1fr));gap:1.1em .53em}
+  #prints button {font-size:.95em;letter-spacing:.025em}
+  .bar {gap:.45em;padding:.4em .6em}
+  #frameName {min-width:0;max-width:63vw}
+  #size,#count {font-size:12px}
+  dialog {padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+}
+@media(max-width:355px){
+  header {gap:.6em}
+  header p {padding-left:.6em;font-size:.93em}
+  nav {gap:.71em}
+  #count,#size {font-size:11px}
+}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<header id="top">
+  <h1><svg viewBox="0 0 26 26" aria-hidden="true"><path d="M13 1.7l3.03 8 8.57.38-6.72 5.33 2.25 8.29L13 19.02 5.87 23.7l2.25-8.29L1.4 10.08l8.57-.38z"/></svg>星落圣诞夜</h1>
+  <p>审片册</p>
+  <nav aria-label="本页导航"><a href="#films">影片</a><a href="#stills">分镜</a></nav>
+</header>
+<main>
+  <p id="missing" hidden role="alert">找不到配套影像。请完整解压「星落圣诞夜-审片册.zip」，让 docs 和 output 保持并排。</p>
+  <section id="films" aria-label="影片">
+    <div>
+      <video id="player" controls preload="metadata" playsinline></video>
+      <div id="chapters" role="group" aria-label="从这里播放"></div>
+    </div>
+    <aside aria-labelledby="listTitle">
+      <h2 id="listTitle">影片目录</h2>
+      <div id="list"></div>
+      <p class="note">1080p · 60 fps · 逐帧演示</p>
+    </aside>
+  </section>
+  <section aria-labelledby="stillTitle">
+    <div id="stills"><h2 id="stillTitle">分镜</h2><div id="filters" role="group" aria-label="按内容筛选"></div></div>
+    <div id="prints"></div>
+  </section>
+</main>
+<footer><a href="../output/验收/11-实机连播/离线网页原速操作.mp4">观看网页原速操作</a><a href="#top">回到片首</a></footer>
+<dialog id="viewer" aria-labelledby="frameName">
+  <div class="bar">
+    <span id="count"></span><span id="size"></span>
+    <a id="original" target="_blank" rel="noopener" aria-label="在新标签页打开原图" title="在新标签页打开原图，可右键另存或按 Ctrl+S">原图<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 3h8v8m0-8L10 14M9 5H4a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-5"/></svg></a>
+    <button id="close" autofocus aria-label="关闭大图" title="关闭大图 (Esc)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 5 14 14M19 5 5 19"/></svg></button>
+  </div>
+  <div id="picture"><img id="large" alt="" draggable="false"></div>
+  <div class="bar">
+    <button id="prev" aria-label="上一张"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 4-8 8 8 8"/></svg></button>
+    <span id="frameName" aria-live="polite"></span>
+    <button id="next" aria-label="下一张"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 4 8 8-8 8"/></svg></button>
+  </div>
+</dialog>
+<script>
+const {book,chosen,clips}={"book":[[["../output/验收/01-冷杉/00-320宽对照.png","320宽对照","1-01",648,180],["../output/验收/01-冷杉/00-升级前基准.png","升级前基准","1-02",1920,1080],["../output/验收/01-冷杉/00-材质灰阶.jpg","材质灰阶","1-03",1604,904],["../output/验收/01-冷杉/01-正面.png","正面","1-04",1920,1080],["../output/验收/01-冷杉/02-无飘雪和后期.jpg","无飘雪和后期","1-05",1920,1080],["../output/验收/01-冷杉/03-裸树.png","裸树","1-06",1920,1080],["../output/验收/01-冷杉/04-45度.jpg","45度","1-07",1920,1080],["../output/验收/01-冷杉/05-90度.jpg","90度","1-08",1920,1080],["../output/验收/01-冷杉/06-180度.png","180度","1-09",1920,1080],["../output/验收/01-冷杉/07-270度.jpg","270度","1-10",1920,1080],["../output/验收/01-冷杉/08-玻璃球左.jpg","玻璃球左","1-11",1920,1080],["../output/验收/01-冷杉/09-玻璃球正.png","玻璃球正","1-12",1920,1080],["../output/验收/01-冷杉/10-玻璃球右.jpg","玻璃球右","1-13",1920,1080],["../output/验收/01-冷杉/11-金球-灰阶.jpg","金球 · 灰阶","1-14",1920,1080],["../output/验收/01-冷杉/11-金球.jpg","金球","1-15",1920,1080],["../output/验收/01-冷杉/12-玻璃-灰阶.jpg","玻璃 · 灰阶","1-16",1920,1080],["../output/验收/01-冷杉/12-玻璃.jpg","玻璃","1-17",1920,1080],["../output/验收/01-冷杉/13-丝绒-灰阶.jpg","丝绒 · 灰阶","1-18",1920,1080],["../output/验收/01-冷杉/13-丝绒.jpg","丝绒","1-19",1920,1080],["../output/验收/01-冷杉/14-冰晶-灰阶.jpg","冰晶 · 灰阶","1-20",1920,1080],["../output/验收/01-冷杉/14-冰晶.jpg","冰晶","1-21",1920,1080],["../output/验收/01-冷杉/15-星脊与套筒.jpg","星脊与套筒","1-22",1920,1080]],[["../output/验收/02-故事/01-00秒-冬夜.jpg","00秒 · 冬夜","2-01",1920,1080],["../output/验收/02-故事/02-03.84秒-窗里的一点光.jpg","03.84秒 · 窗里的一点光","2-02",1920,1080],["../output/验收/02-故事/03-04.65秒-越过玻璃.jpg","04.65秒 · 越过玻璃","2-03",1920,1080],["../output/验收/02-故事/04-05秒-雪雾叠化.jpg","05秒 · 雪雾叠化","2-04",1920,1080],["../output/验收/02-故事/05-06.63秒-一粒松果.jpg","06.63秒 · 一粒松果","2-05",1920,1080],["../output/验收/02-故事/06-08.27秒-试探.jpg","08.27秒 · 试探","2-06",1920,1080],["../output/验收/02-故事/07-09.14秒-初触.jpg","09.14秒 · 初触","2-07",1920,1080],["../output/验收/02-故事/08-10秒-惊跳.jpg","10秒 · 惊跳","2-08",1920,1080],["../output/验收/02-故事/09-11.8秒-破雪.jpg","11.8秒 · 破雪","2-09",1920,1080],["../output/验收/02-故事/10-13.74秒-嫩芽.jpg","13.74秒 · 嫩芽","2-10",1920,1080],["../output/验收/02-故事/11-16秒-展枝.png","16秒 · 展枝","2-11",1920,1080],["../output/验收/02-故事/12-18.82秒-生长.png","18.82秒 · 生长","2-12",1920,1080],["../output/验收/02-故事/13-21.7秒-托雪.jpg","21.7秒 · 托雪","2-13",1920,1080],["../output/验收/02-故事/14-23秒-长成.jpg","23秒 · 长成","2-14",1920,1080],["../output/验收/02-故事/15-25.53秒-木篮.jpg","25.53秒 · 木篮","2-15",1920,1080],["../output/验收/02-故事/16-26.7秒-踮脚.jpg","26.7秒 · 踮脚","2-16",1920,1080],["../output/验收/02-故事/17-27.77秒-挂金球.png","27.77秒 · 挂金球","2-17",1920,1080],["../output/验收/02-故事/18-28秒-承重.jpg","28秒 · 承重","2-18",1920,1080],["../output/验收/02-故事/19-30.92秒-攀爬.jpg","30.92秒 · 攀爬","2-19",1920,1080],["../output/验收/02-故事/20-31.78秒-意外.jpg","31.78秒 · 意外","2-20",1920,1080],["../output/验收/02-故事/21-32.42秒-探头.jpg","32.42秒 · 探头","2-21",1920,1080],["../output/验收/02-故事/22-33秒-绒结.png","33秒 · 绒结","2-22",1920,1080],["../output/验收/02-故事/23-33.75秒-带尾.jpg","33.75秒 · 带尾","2-23",1920,1080],["../output/验收/02-故事/24-35.18秒-牵铜线.jpg","35.18秒 · 牵铜线","2-24",1920,1080],["../output/验收/02-故事/25-36.86秒-红球.jpg","36.86秒 · 红球","2-25",1920,1080],["../output/验收/02-故事/26-38秒-绕飞.jpg","38秒 · 绕飞","2-26",1920,1080],["../output/验收/02-故事/27-39.13秒-冰晶.jpg","39.13秒 · 冰晶","2-27",1920,1080],["../output/验收/02-故事/28-40.55秒-空球.jpg","40.55秒 · 空球","2-28",1920,1080],["../output/验收/02-故事/29-41.76秒-远窗重合.jpg","41.76秒 · 远窗重合","2-29",1920,1080],["../output/验收/02-故事/30-43.46秒-立墙.jpg","43.46秒 · 立墙","2-30",1920,1080],["../output/验收/02-故事/31-44.72秒-木屋成形.png","44.72秒 · 木屋成形","2-31",1920,1080],["../output/验收/02-故事/32-45.74秒-托住一盏灯.png","45.74秒 · 托住一盏灯","2-32",1920,1080],["../output/验收/02-故事/33-46秒-起吊.jpg","46秒 · 起吊","2-33",1920,1080],["../output/验收/02-故事/34-46.69秒-绳索.jpg","46.69秒 · 绳索","2-34",1920,1080],["../output/验收/02-故事/35-47.4秒-安家.jpg","47.4秒 · 安家","2-35",1920,1080],["../output/验收/02-故事/36-49.18秒-扶星.jpg","49.18秒 · 扶星","2-36",1920,1080],["../output/验收/02-故事/37-50.59秒-旋转.jpg","50.59秒 · 旋转","2-37",1920,1080],["../output/验收/02-故事/38-51.86秒-星芯点亮.png","51.86秒 · 星芯点亮","2-38",1920,1080],["../output/验收/02-故事/39-53秒-全树亮灯.jpg","53秒 · 全树亮灯","2-39",1920,1080],["../output/验收/02-故事/40-54.56秒-鹿铃.jpg","54.56秒 · 鹿铃","2-40",1920,1080],["../output/验收/02-故事/41-56.5秒-穿过林缘.jpg","56.5秒 · 穿过林缘","2-41",1920,1080],["../output/验收/02-故事/42-58.91秒-侧跟.png","58.91秒 · 侧跟","2-42",1920,1080],["../output/验收/02-故事/43-60秒-收缰.jpg","60秒 · 收缰","2-43",1920,1080],["../output/验收/02-故事/44-61.43秒-跨腿.jpg","61.43秒 · 跨腿","2-44",1920,1080],["../output/验收/02-故事/45-62.28秒-落地.jpg","62.28秒 · 落地","2-45",1920,1080],["../output/验收/02-故事/46-63.56秒-取礼物.jpg","63.56秒 · 取礼物","2-46",1920,1080],["../output/验收/02-故事/47-64.58秒-托起绿盒.jpg","64.58秒 · 托起绿盒","2-47",1920,1080],["../output/验收/02-故事/48-65.57秒-雪兔接礼.jpg","65.57秒 · 雪兔接礼","2-48",1920,1080],["../output/验收/02-故事/49-66秒-绿盒落雪.png","66秒 · 绿盒落雪","2-49",1920,1080],["../output/验收/02-故事/50-67.67秒-扶稳白盒.jpg","67.67秒 · 扶稳白盒","2-50",1920,1080],["../output/验收/02-故事/51-69.7秒-爬上盒盖.jpg","69.7秒 · 爬上盒盖","2-51",1920,1080],["../output/验收/02-故事/52-70秒-白盒落雪.jpg","70秒 · 白盒落雪","2-52",1920,1080],["../output/验收/02-故事/53-71.49秒-红盒出袋.jpg","71.49秒 · 红盒出袋","2-53",1920,1080],["../output/验收/02-故事/54-72.41秒-扶星签.jpg","72.41秒 · 扶星签","2-54",1920,1080],["../output/验收/02-故事/55-73秒-驯鹿凑近.jpg","73秒 · 驯鹿凑近","2-55",1920,1080],["../output/验收/02-故事/56-74.43秒-归队.jpg","74.43秒 · 归队","2-56",1920,1080],["../output/验收/02-故事/57-75.94秒-挥手.png","75.94秒 · 挥手","2-57",1920,1080],["../output/验收/02-故事/58-77.33秒-两扇窗.jpg","77.33秒 · 两扇窗","2-58",1920,1080],["../output/验收/02-故事/59-80秒-祝福.png","80秒 · 祝福","2-59",1920,1080]],[["../output/验收/03-角色/01-雪兔跳近.jpg","雪兔跳近","3-01",1920,1080],["../output/验收/03-角色/02-雪兔拍爪.jpg","雪兔拍爪","3-02",1920,1080],["../output/验收/03-角色/03-雪兔挖雪.jpg","雪兔挖雪","3-03",1920,1080],["../output/验收/03-角色/04-红松鼠碰金球.jpg","红松鼠碰金球","3-04",1920,1080],["../output/验收/03-角色/05-红松鼠的倒影.jpg","红松鼠的倒影","3-05",1920,1080],["../output/验收/03-角色/06-红松鼠藏脸.jpg","红松鼠藏脸","3-06",1920,1080],["../output/验收/03-角色/07-知更鸟展翅.jpg","知更鸟展翅","3-07",1920,1080],["../output/验收/03-角色/08-知更鸟滑翔.jpg","知更鸟滑翔","3-08",1920,1080],["../output/验收/03-角色/09-知更鸟归枝.jpg","知更鸟归枝","3-09",1920,1080],["../output/验收/03-角色/10-驯鹿刨雪.jpg","驯鹿刨雪","3-10",1920,1080],["../output/验收/03-角色/11-驯鹿呼气.jpg","驯鹿呼气","3-11",1920,1080],["../output/验收/03-角色/12-亲昵.jpg","亲昵","3-12",1920,1080],["../output/验收/03-角色/13-脱帽.jpg","脱帽","3-13",1920,1080],["../output/验收/03-角色/14-吹星尘.jpg","吹星尘","3-14",1920,1080],["../output/验收/03-角色/15-轻敲礼盒.jpg","轻敲礼盒","3-15",1920,1080],["../output/验收/03-角色/16-指向金星.jpg","指向金星","3-16",1920,1080]],[["../output/验收/04-礼物/01-盒子的回应.jpg","盒子的回应","4-01",1920,1080],["../output/验收/04-礼物/02-解结.jpg","解结","4-02",1920,1080],["../output/验收/04-礼物/03-抽带.jpg","抽带","4-03",1920,1080],["../output/验收/04-礼物/04-第一道光.jpg","第一道光","4-04",1920,1080],["../output/验收/04-礼物/05-离开止口.jpg","离开止口","4-05",1920,1080],["../output/验收/04-礼物/06-开盖.jpg","开盖","4-06",1920,1080],["../output/验收/04-礼物/07-相机-薄纸.jpg","相机 · 薄纸","4-07",1920,1080],["../output/验收/04-礼物/08-相机-镜片.png","相机 · 镜片","4-08",1920,1080],["../output/验收/04-礼物/09-相机-金属快门.jpg","相机 · 金属快门","4-09",1920,1080],["../output/验收/04-礼物/10-相机-转向朋友们.jpg","相机 · 转向朋友们","4-10",1920,1080],["../output/验收/04-礼物/11-相机-合影队形.png","相机 · 合影队形","4-11",1920,1080],["../output/验收/04-礼物/12-相机-等待快门.jpg","相机 · 等待快门","4-12",1920,1080],["../output/验收/04-礼物/13-相机-曝光.jpg","相机 · 曝光","4-13",1920,1080],["../output/验收/04-礼物/14-相机-滚轴送纸.jpg","相机 · 滚轴送纸","4-14",1920,1080],["../output/验收/04-礼物/15-相机-显影.jpg","相机 · 显影","4-15",1920,1080],["../output/验收/04-礼物/16-相机-林线.jpg","相机 · 林线","4-16",1920,1080],["../output/验收/04-礼物/17-相机-第一张合影.png","相机 · 第一张合影","4-17",1920,1080],["../output/验收/04-礼物/18-相机-第二张合影.png","相机 · 第二张合影","4-18",1920,1080],["../output/验收/04-礼物/19-相机-收起.jpg","相机 · 收起","4-19",1920,1080],["../output/验收/04-礼物/20-球鞋-两只鞋.jpg","球鞋 · 两只鞋","4-20",1920,1080],["../output/验收/04-礼物/21-球鞋-鞋钉.jpg","球鞋 · 鞋钉","4-21",1920,1080],["../output/验收/04-礼物/22-球鞋-分区底板.png","球鞋 · 分区底板","4-22",1920,1080],["../output/验收/04-礼物/23-球鞋-收紧鞋带.jpg","球鞋 · 收紧鞋带","4-23",1920,1080],["../output/验收/04-礼物/24-球鞋-系带.jpg","球鞋 · 系带","4-24",1920,1080],["../output/验收/04-礼物/25-球鞋-球门.jpg","球鞋 · 球门","4-25",1920,1080],["../output/验收/04-礼物/26-球鞋-霜雪球场.jpg","球鞋 · 霜雪球场","4-26",1920,1080],["../output/验收/04-礼物/27-球鞋-抬脚.jpg","球鞋 · 抬脚","4-27",1920,1080],["../output/验收/04-礼物/28-球鞋-触球.png","球鞋 · 触球","4-28",1920,1080],["../output/验收/04-礼物/29-球鞋-弧线.jpg","球鞋 · 弧线","4-29",1920,1080],["../output/验收/04-礼物/30-球鞋-网面回弹.jpg","球鞋 · 网面回弹","4-30",1920,1080],["../output/验收/04-礼物/31-球鞋-进球灯和欢呼.jpg","球鞋 · 进球灯和欢呼","4-31",1920,1080],["../output/验收/04-礼物/32-球鞋-左脚再试.jpg","球鞋 · 左脚再试","4-32",1920,1080],["../output/验收/04-礼物/33-球鞋-收起.jpg","球鞋 · 收起","4-33",1920,1080],["../output/验收/04-礼物/34-蓝鲸-潮汐台.jpg","蓝鲸 · 潮汐台","4-34",1920,1080],["../output/验收/04-礼物/35-蓝鲸-灯塔.jpg","蓝鲸 · 灯塔","4-35",1920,1080],["../output/验收/04-礼物/36-蓝鲸-月盘.jpg","蓝鲸 · 月盘","4-36",1920,1080],["../output/验收/04-礼物/37-蓝鲸-初见.jpg","蓝鲸 · 初见","4-37",1920,1080],["../output/验收/04-礼物/38-蓝鲸-半月.jpg","蓝鲸 · 半月","4-38",1920,1080],["../output/验收/04-礼物/39-蓝鲸-下潜.jpg","蓝鲸 · 下潜","4-39",1920,1080],["../output/验收/04-礼物/40-蓝鲸-破浪.jpg","蓝鲸 · 破浪","4-40",1920,1080],["../output/验收/04-礼物/41-蓝鲸-鲸跃.png","蓝鲸 · 鲸跃","4-41",1920,1080],["../output/验收/04-礼物/42-蓝鲸-侧滚.jpg","蓝鲸 · 侧滚","4-42",1920,1080],["../output/验收/04-礼物/43-蓝鲸-入水.jpg","蓝鲸 · 入水","4-43",1920,1080],["../output/验收/04-礼物/44-蓝鲸-七星与极光.png","蓝鲸 · 七星与极光","4-44",1920,1080],["../output/验收/04-礼物/45-蓝鲸-收起.jpg","蓝鲸 · 收起","4-45",1920,1080],["../output/验收/04-礼物/46-列车-扣紧铜轨.jpg","列车 · 扣紧铜轨","4-46",1920,1080],["../output/验收/04-礼物/47-列车-架桥.jpg","列车 · 架桥","4-47",1920,1080],["../output/验收/04-礼物/48-列车-绿车头.png","列车 · 绿车头","4-48",1920,1080],["../output/验收/04-礼物/49-列车-双蒸汽.jpg","列车 · 双蒸汽","4-49",1920,1080],["../output/验收/04-礼物/50-列车-月台.jpg","列车 · 月台","4-50",1920,1080],["../output/验收/04-礼物/51-列车-发车.jpg","列车 · 发车","4-51",1920,1080],["../output/验收/04-礼物/52-列车-过桥.jpg","列车 · 过桥","4-52",1920,1080],["../output/验收/04-礼物/53-列车-过弯.png","列车 · 过弯","4-53",1920,1080],["../output/验收/04-礼物/54-列车-进站.jpg","列车 · 进站","4-54",1920,1080],["../output/验收/04-礼物/55-列车-开门和脚印.png","列车 · 开门和脚印","4-55",1920,1080],["../output/验收/04-礼物/56-列车-收起.jpg","列车 · 收起","4-56",1920,1080],["../output/验收/04-礼物/57-八音盒-啮合.jpg","八音盒 · 啮合","4-57",1920,1080],["../output/验收/04-礼物/58-八音盒-托起.jpg","八音盒 · 托起","4-58",1920,1080],["../output/验收/04-礼物/59-八音盒-小动物.jpg","八音盒 · 小动物","4-59",1920,1080],["../output/验收/04-礼物/60-八音盒-双层穹顶.jpg","八音盒 · 双层穹顶","4-60",1920,1080],["../output/验收/04-礼物/61-八音盒-试转.jpg","八音盒 · 试转","4-61",1920,1080],["../output/验收/04-礼物/62-八音盒-黄铜发条.jpg","八音盒 · 黄铜发条","4-62",1920,1080],["../output/验收/04-礼物/63-八音盒-音筒.jpg","八音盒 · 音筒","4-63",1920,1080],["../output/验收/04-礼物/64-八音盒-雪舞.png","八音盒 · 雪舞","4-64",1920,1080],["../output/验收/04-礼物/65-八音盒-旋影.jpg","八音盒 · 旋影","4-65",1920,1080],["../output/验收/04-礼物/66-八音盒-四格提灯.png","八音盒 · 四格提灯","4-66",1920,1080],["../output/验收/04-礼物/67-八音盒-收起.jpg","八音盒 · 收起","4-67",1920,1080],["../output/验收/04-礼物/68-回信-蜡印.jpg","回信 · 蜡印","4-68",1920,1080],["../output/验收/04-礼物/69-回信-纸桥.jpg","回信 · 纸桥","4-69",1920,1080],["../output/验收/04-礼物/70-回信-初折.jpg","回信 · 初折","4-70",1920,1080],["../output/验收/04-礼物/71-回信-立墙.jpg","回信 · 立墙","4-71",1920,1080],["../output/验收/04-礼物/72-回信-屋檐.jpg","回信 · 屋檐","4-72",1920,1080],["../output/验收/04-礼物/73-回信-悬铃.jpg","回信 · 悬铃","4-73",1920,1080],["../output/验收/04-礼物/74-回信-立体小屋.png","回信 · 立体小屋","4-74",1920,1080],["../output/验收/04-礼物/75-回信-叩门.jpg","回信 · 叩门","4-75",1920,1080],["../output/验收/04-礼物/76-回信-门缝.jpg","回信 · 门缝","4-76",1920,1080],["../output/验收/04-礼物/77-回信-双杯与暖光.jpg","回信 · 双杯与暖光","4-77",1920,1080],["../output/验收/04-礼物/78-回信-展信.jpg","回信 · 展信","4-78",1920,1080],["../output/验收/04-礼物/79-回信-整封回信.png","回信 · 整封回信","4-79",1920,1080],["../output/验收/04-礼物/80-回信-两缕水汽.jpg","回信 · 两缕水汽","4-80",1920,1080],["../output/验收/04-礼物/81-回信-收起.jpg","回信 · 收起","4-81",1920,1080],["../output/验收/04-礼物/82-合盖.jpg","合盖","4-82",1920,1080],["../output/验收/04-礼物/83-重新系好.jpg","重新系好","4-83",1920,1080]],[["../output/验收/05-尾声/01-月海-0.94秒.jpg","月海 · 0.94秒","5-01",1920,1080],["../output/验收/05-尾声/02-月海-2.21秒.png","月海 · 2.21秒","5-02",1920,1080],["../output/验收/05-尾声/03-月海-3.68秒.jpg","月海 · 3.68秒","5-03",1920,1080],["../output/验收/05-尾声/04-月海-4.39秒.jpg","月海 · 4.39秒","5-04",1920,1080],["../output/验收/05-尾声/05-月海-5.28秒.png","月海 · 5.28秒","5-05",1920,1080],["../output/验收/05-尾声/06-月海-6.13秒.jpg","月海 · 6.13秒","5-06",1920,1080],["../output/验收/05-尾声/07-月海-6.69秒.jpg","月海 · 6.69秒","5-07",1920,1080],["../output/验收/05-尾声/08-月海-7.65秒.jpg","月海 · 7.65秒","5-08",1920,1080],["../output/验收/05-尾声/09-旧时光-0.94秒.jpg","旧时光 · 0.94秒","5-09",1920,1080],["../output/验收/05-尾声/10-旧时光-2.21秒.png","旧时光 · 2.21秒","5-10",1920,1080],["../output/验收/05-尾声/11-旧时光-3.68秒.jpg","旧时光 · 3.68秒","5-11",1920,1080],["../output/验收/05-尾声/12-旧时光-4.39秒.jpg","旧时光 · 4.39秒","5-12",1920,1080],["../output/验收/05-尾声/13-旧时光-5.28秒.png","旧时光 · 5.28秒","5-13",1920,1080],["../output/验收/05-尾声/14-旧时光-6.13秒.jpg","旧时光 · 6.13秒","5-14",1920,1080],["../output/验收/05-尾声/15-旧时光-6.69秒.jpg","旧时光 · 6.69秒","5-15",1920,1080],["../output/验收/05-尾声/16-旧时光-7.65秒.jpg","旧时光 · 7.65秒","5-16",1920,1080],["../output/验收/05-尾声/17-三份合影-2.25秒.jpg","三份合影 · 2.25秒","5-17",1920,1080],["../output/验收/05-尾声/18-三份合影-4.82秒.jpg","三份合影 · 4.82秒","5-18",1920,1080],["../output/验收/05-尾声/19-三双球鞋-2.25秒.jpg","三双球鞋 · 2.25秒","5-19",1920,1080],["../output/验收/05-尾声/20-三双球鞋-4.82秒.jpg","三双球鞋 · 4.82秒","5-20",1920,1080]],[["../output/验收/06-星愿/01-0秒.jpg","0秒","6-01",1920,1080],["../output/验收/06-星愿/02-1.1秒.jpg","1.1秒","6-02",1920,1080],["../output/验收/06-星愿/03-1.72秒.jpg","1.72秒","6-03",1920,1080],["../output/验收/06-星愿/04-2.22秒.jpg","2.22秒","6-04",1920,1080],["../output/验收/06-星愿/05-2.8秒.jpg","2.8秒","6-05",1920,1080],["../output/验收/06-星愿/06-3.33秒.jpg","3.33秒","6-06",1920,1080],["../output/验收/06-星愿/07-3.8秒.png","3.8秒","6-07",1920,1080],["../output/验收/06-星愿/08-4.51秒.jpg","4.51秒","6-08",1920,1080],["../output/验收/06-星愿/09-5.57秒.jpg","5.57秒","6-09",1920,1080],["../output/验收/06-星愿/10-6.25秒.jpg","6.25秒","6-10",1920,1080],["../output/验收/06-星愿/11-7.2秒.png","7.2秒","6-11",1920,1080],["../output/验收/06-星愿/12-8.73秒.jpg","8.73秒","6-12",1920,1080],["../output/验收/06-星愿/13-9.65秒.jpg","9.65秒","6-13",1920,1080],["../output/验收/06-星愿/14-10.25秒.png","10.25秒","6-14",1920,1080],["../output/验收/06-星愿/15-10.8秒.jpg","10.8秒","6-15",1920,1080],["../output/验收/06-星愿/16-11.19秒.jpg","11.19秒","6-16",1920,1080],["../output/验收/06-星愿/17-11.7秒.png","11.7秒","6-17",1920,1080],["../output/验收/06-星愿/18-12.12秒.jpg","12.12秒","6-18",1920,1080],["../output/验收/06-星愿/19-12.67秒.jpg","12.67秒","6-19",1920,1080],["../output/验收/06-星愿/20-13.8秒.png","13.8秒","6-20",1920,1080],["../output/验收/06-星愿/21-14秒.jpg","14秒","6-21",1920,1080]],[["../output/验收/07-竖屏/01-正面.png","正面","7-01",390,844],["../output/验收/07-竖屏/02-3.77秒.jpg","3.77秒","7-02",390,844],["../output/验收/07-竖屏/03-8.53秒.jpg","8.53秒","7-03",390,844],["../output/验收/07-竖屏/04-16秒.jpg","16秒","7-04",390,844],["../output/验收/07-竖屏/05-19秒.jpg","19秒","7-05",390,844],["../output/验收/07-竖屏/06-23秒.jpg","23秒","7-06",390,844],["../output/验收/07-竖屏/07-27.83秒.jpg","27.83秒","7-07",390,844],["../output/验收/07-竖屏/08-33秒.jpg","33秒","7-08",390,844],["../output/验收/07-竖屏/09-37.8秒.jpg","37.8秒","7-09",390,844],["../output/验收/07-竖屏/10-41.76秒.jpg","41.76秒","7-10",390,844],["../output/验收/07-竖屏/11-45.34秒.jpg","45.34秒","7-11",390,844],["../output/验收/07-竖屏/12-46.83秒.jpg","46.83秒","7-12",390,844],["../output/验收/07-竖屏/13-52秒.jpg","52秒","7-13",390,844],["../output/验收/07-竖屏/14-55.9秒.jpg","55.9秒","7-14",390,844],["../output/验收/07-竖屏/15-60秒.jpg","60秒","7-15",390,844],["../output/验收/07-竖屏/16-62.34秒.jpg","62.34秒","7-16",390,844],["../output/验收/07-竖屏/17-65.87秒.jpg","65.87秒","7-17",390,844],["../output/验收/07-竖屏/18-69.76秒.jpg","69.76秒","7-18",390,844],["../output/验收/07-竖屏/19-72.58秒.jpg","72.58秒","7-19",390,844],["../output/验收/07-竖屏/20-75.94秒.jpg","75.94秒","7-20",390,844],["../output/验收/07-竖屏/21-80秒.jpg","80秒","7-21",390,844],["../output/验收/07-竖屏/22-相机.png","相机","7-22",390,844],["../output/验收/07-竖屏/23-球鞋.png","球鞋","7-23",390,844],["../output/验收/07-竖屏/24-蓝鲸.png","蓝鲸","7-24",390,844],["../output/验收/07-竖屏/25-列车.png","列车","7-25",390,844],["../output/验收/07-竖屏/26-八音盒.png","八音盒","7-26",390,844],["../output/验收/07-竖屏/27-回信.png","回信","7-27",390,844],["../output/验收/07-竖屏/28-星愿-3.8.jpg","星愿 · 3.8","7-28",390,844],["../output/验收/07-竖屏/29-星愿-7.2.jpg","星愿 · 7.2","7-29",390,844],["../output/验收/07-竖屏/30-星愿-11.7.jpg","星愿 · 11.7","7-30",390,844],["../output/验收/07-竖屏/31-星愿-13.8.jpg","星愿 · 13.8","7-31",390,844],["../output/验收/07-竖屏/32-两扇窗.jpg","两扇窗","7-32",390,844],["../output/验收/07-竖屏/33-320x960-0秒.jpg","320x960 · 0秒","7-33",320,960],["../output/验收/07-竖屏/34-320x960-10秒.jpg","320x960 · 10秒","7-34",320,960],["../output/验收/07-竖屏/35-320x960-16秒.jpg","320x960 · 16秒","7-35",320,960],["../output/验收/07-竖屏/36-320x960-28秒.jpg","320x960 · 28秒","7-36",320,960],["../output/验收/07-竖屏/37-320x960-33秒.jpg","320x960 · 33秒","7-37",320,960],["../output/验收/07-竖屏/38-320x960-38秒.jpg","320x960 · 38秒","7-38",320,960],["../output/验收/07-竖屏/39-320x960-46秒.jpg","320x960 · 46秒","7-39",320,960],["../output/验收/07-竖屏/40-320x960-53秒.jpg","320x960 · 53秒","7-40",320,960],["../output/验收/07-竖屏/41-320x960-60秒.jpg","320x960 · 60秒","7-41",320,960],["../output/验收/07-竖屏/42-320x960-66秒.jpg","320x960 · 66秒","7-42",320,960],["../output/验收/07-竖屏/43-320x960-70秒.jpg","320x960 · 70秒","7-43",320,960],["../output/验收/07-竖屏/44-320x960-73秒.jpg","320x960 · 73秒","7-44",320,960],["../output/验收/07-竖屏/45-320x960-80秒.jpg","320x960 · 80秒","7-45",320,960],["../output/验收/07-竖屏/46-568x320-0秒.jpg","568x320 · 0秒","7-46",568,320],["../output/验收/07-竖屏/47-568x320-10秒.jpg","568x320 · 10秒","7-47",568,320],["../output/验收/07-竖屏/48-568x320-16秒.jpg","568x320 · 16秒","7-48",568,320],["../output/验收/07-竖屏/49-568x320-28秒.jpg","568x320 · 28秒","7-49",568,320],["../output/验收/07-竖屏/50-568x320-33秒.jpg","568x320 · 33秒","7-50",568,320],["../output/验收/07-竖屏/51-568x320-38秒.jpg","568x320 · 38秒","7-51",568,320],["../output/验收/07-竖屏/52-568x320-46秒.jpg","568x320 · 46秒","7-52",568,320],["../output/验收/07-竖屏/53-568x320-53秒.jpg","568x320 · 53秒","7-53",568,320],["../output/验收/07-竖屏/54-568x320-60秒.jpg","568x320 · 60秒","7-54",568,320],["../output/验收/07-竖屏/55-568x320-66秒.jpg","568x320 · 66秒","7-55",568,320],["../output/验收/07-竖屏/56-568x320-70秒.jpg","568x320 · 70秒","7-56",568,320],["../output/验收/07-竖屏/57-568x320-73秒.jpg","568x320 · 73秒","7-57",568,320],["../output/验收/07-竖屏/58-568x320-80秒.jpg","568x320 · 80秒","7-58",568,320]],[["../output/验收/08-交互/01-网页首屏.png","网页首屏","8-01",1920,1080],["../output/验收/08-交互/02-故事暂停.png","故事暂停","8-02",1920,1080],["../output/验收/08-交互/03-竖屏进度条.png","竖屏进度条","8-03",390,844],["../output/验收/08-交互/04-窄屏树下.png","窄屏树下","8-04",320,960],["../output/验收/08-交互/05-窄横屏进度条.png","窄横屏进度条","8-05",568,320],["../output/验收/08-交互/06-球内小屋.png","球内小屋","8-06",1920,1080],["../output/验收/08-交互/07-键盘开盒.png","键盘开盒","8-07",1920,1080],["../output/验收/08-交互/08-键盘操作礼物.png","键盘操作礼物","8-08",1920,1080],["../output/验收/08-交互/09-展开回信.png","展开回信","8-09",390,844],["../output/验收/08-交互/10-窄屏回信.png","窄屏回信","8-10",320,960],["../output/验收/08-交互/11-横屏回信.png","横屏回信","8-11",568,320],["../output/验收/08-交互/12-绿盒第一张原相片.png","绿盒第一张原相片","8-12",768,768],["../output/验收/08-交互/13-绿盒第二张原相片.png","绿盒第二张原相片","8-13",768,768],["../output/验收/08-交互/14-白盒第一张原相片.png","白盒第一张原相片","8-14",768,768],["../output/验收/08-交互/15-白盒第二张原相片.png","白盒第二张原相片","8-15",768,768],["../output/验收/08-交互/16-红盒第一张原相片.png","红盒第一张原相片","8-16",768,768],["../output/验收/08-交互/17-红盒第二张原相片.png","红盒第二张原相片","8-17",768,768],["../output/验收/08-交互/18-相纸背面.png","相纸背面","8-18",1280,720],["../output/验收/08-交互/19-切换上一张.png","切换上一张","8-19",1280,720],["../output/验收/08-交互/20-球门慢回放.png","球门慢回放","8-20",1280,720],["../output/验收/08-交互/21-鲸背星雾.png","鲸背星雾","8-21",1280,720],["../output/验收/08-交互/22-灯塔扫光.png","灯塔扫光","8-22",1280,720],["../output/验收/08-交互/23-禁用自定义字体.png","禁用自定义字体","8-23",1280,720],["../output/验收/08-交互/24-恢复图形上下文.png","恢复图形上下文","8-24",1280,720],["../output/验收/08-交互/25-桌面版独立启动.png","桌面版独立启动","8-25",2247,1268],["../output/验收/08-交互/26-桌面版暂停定位.png","桌面版暂停定位","8-26",2247,1268],["../output/验收/08-交互/27-桌面版全屏.png","桌面版全屏","8-27",2561,1601],["../output/验收/08-交互/28-桌面版窗口调整.png","桌面版窗口调整","8-28",1689,1304],["../output/验收/08-交互/29-桌面版星阵.png","桌面版星阵","8-29",1689,1304],["../output/验收/08-交互/30-桌面版开盖.png","桌面版开盖","8-30",1689,1304],["../output/验收/08-交互/31-桌面版礼物回应.png","桌面版礼物回应","8-31",1689,1304],["../output/验收/08-交互/32-桌面版静音归位.png","桌面版静音归位","8-32",1689,1304]],[["../output/壁纸/01-今夜.png","今夜","9-01",2400,1350],["../output/壁纸/02-晚归.png","晚归","9-02",1350,2400],["../output/壁纸/03-留灯.png","留灯","9-03",2400,1350],["../output/壁纸/04-有你们在.png","有你们在","9-04",2400,1350],["../output/壁纸/05-鹿铃.png","鹿铃","9-05",2400,1350],["../output/壁纸/06-星海.png","星海","9-06",2400,1350],["../output/壁纸/07-雪松.png","雪松","9-07",1170,2532]]],"chosen":[["8-01","树下初见"],["2-11","展枝"],["2-17","挂金球"],["2-48","雪兔接礼"],["2-01","故事序幕"],["2-22","系上绒结"],["2-26","牵起灯线"],["2-32","托住一盏灯"],["2-42","穿过林间"],["2-55","驯鹿的鼻尖"],["2-57","挥手告别"],["2-59","两扇窗"],["4-17","第一张合影"],["4-28","射门"],["4-53","列车过弯"],["4-64","八音盒的雪舞"],["4-74","立体回信"],["4-41","鲸跃"],["5-05","欢迎回家"],["6-17","星愿绽放"],["1-09","树后"],["1-12","纪念球"],["6-07","雪地星阵"],["6-11","星河环绕"],["7-01","竖屏树下"],["7-11","球里的灯"],["7-24","月下蓝鲸"],["7-30","竖屏星愿"]],"clips":[["01 一棵圣诞树的诞生.mp4","../output/验收/02-故事/31-44.72秒-木屋成形.png","1-04"],["02 合影、球场与星海.mp4","../output/验收/04-礼物/41-蓝鲸-鲸跃.png","4-41"],["03 列车、八音盒与回信.mp4","../output/验收/04-礼物/53-列车-过弯.png","4-53"],["04 星愿环绕.mp4","../output/验收/06-星愿/17-11.7秒.png","6-17"]]}
+const by=id=>document.getElementById(id)
+const video=by('player'),viewer=by('viewer'),picture=by('picture')
+const length=['01:20','01:12','01:22','00:17']
+const groups=['精选','冷杉','故事','角色','礼物','尾声','星愿','竖屏','实测','壁纸']
+const jumps=[
+  [['入梦',0],['松果',5],['生长',11],['挂饰',24],['留灯',40],['星光',48],['鹿铃',54],['送礼',63],['挥手',74]],
+  [['相机',0],['快门',8.94],['球鞋',20],['射门',30.94],['潮汐',40.2],['鲸跃',50.54],['归家',61.2]],
+  [['列车',0],['发车',9.74],['音盒',23],['上弦',33.14],['回信',47.2],['叩门',57.74],['归家',71.2]],
+  [['收光',0],['落星',1.2],['星阵',2.8],['环绕',4],['绽放',10.8],['余光',12.5],['祝福',14]]
+]
+let film=-1,rows=[],position=0
+function unavailable(){by('missing').hidden=false}
+function make(tag,text){
+  const el=document.createElement(tag)
+  if(text!==undefined)el.textContent=text
+  return el
+}
+function thumb(id,lazy=true){
+  const img=make('img')
+  img.alt=''
+  if(lazy)img.loading='lazy'
+  img.onerror=unavailable
+  img.src='../output/验收/缩略图/'+id+'.jpg'
+  return img
+}
+function mark(parent,index){
+  Array.from(by(parent).children).forEach((el,i)=>{
+    if(i===index)el.setAttribute('aria-current','true')
+    else el.removeAttribute('aria-current')
+  })
+}
+function start(){
+  video.play().catch(err=>{
+    if(err.name!=='AbortError'&&err.name!=='NotAllowedError')unavailable()
+  })
+}
+function choose(i,autoplay=true){
+  const [path,poster]=clips[i]
+  if(film!==i){
+    film=i
+    video.setAttribute('aria-label',path.slice(3,-4))
+    video.poster=poster
+    video.src='../output/演示/'+path
+    mark('list',i)
+    by('chapters').replaceChildren(...jumps[i].map(([label,t])=>{
+      const b=make('button',label)
+      b.title='从第 '+t+' 秒播放'
+      b.onclick=()=>{video.currentTime=t;start()}
+      return b
+    }))
+    mark('chapters',0)
+  }
+  if(autoplay){
+    if(video.paused)start()
+    else if(video.readyState>1)video.pause()
+    if(video.getBoundingClientRect().top<0)video.scrollIntoView({block:'start'})
+  }
+}
+video.addEventListener('timeupdate',()=>mark('chapters',jumps[film].findLastIndex(([,t])=>t<=video.currentTime+.016)))
+video.addEventListener('error',unavailable)
+clips.forEach(([file,,id],i)=>{
+  const button=make('button')
+  const label=make('span',file.slice(3,-4))
+  label.append(make('time',length[i]))
+  button.append(thumb(id,false),label)
+  button.onclick=()=>choose(i)
+  by('list').append(button)
+})
+choose(0,false)
+const indexByThumb=new Map(book.flat().map(row=>[row[2],row]))
+const picks=chosen.map(([id,name])=>{
+  const row=[...indexByThumb.get(id)]
+  row[1]=name
+  return row
+})
+function showFrame(n){
+  position=(n+rows.length)%rows.length
+  const [url,name,,w,h]=rows[position]
+  picture.classList.remove('zoom')
+  by('large').alt=name
+  by('large').src=url
+  by('original').href=url
+  by('frameName').textContent=name
+  by('count').textContent=(position+1)+' / '+rows.length
+  by('size').textContent=w+' × '+h
+}
+function select(i){
+  Array.from(by('filters').children).forEach((el,n)=>el.setAttribute('aria-pressed',String(i===n)))
+  rows=i===0?picks:book[i-1]
+  by('prints').replaceChildren(...rows.map(([,name,id,w,h],n)=>{
+    const button=make('button')
+    if(h>w)button.className='portrait'
+    button.append(thumb(id),make('span',name))
+    button.onclick=()=>{
+      video.pause()
+      showFrame(n)
+      viewer.showModal()
+    }
+    return button
+  }))
+}
+groups.forEach((title,i)=>{
+  const button=make('button',title)
+  button.onclick=()=>select(i)
+  by('filters').append(button)
+})
+select(0)
+// 横划后的短时间内，部分浏览器会吞掉下一次轻触合成的点击。
+let tap=null
+viewer.addEventListener('touchstart',event=>{
+  const button=event.target.closest('button')
+  tap=button&&event.touches.length===1?{button,point:event.touches[0]}:null
+},{passive:true})
+viewer.addEventListener('touchend',event=>{
+  const start=tap
+  tap=null
+  if(!start||!event.cancelable)return
+  const here=event.changedTouches[0]
+  if(Math.hypot(here.clientX-start.point.clientX,here.clientY-start.point.clientY)>12)return
+  event.preventDefault()
+  start.button.click()
+},{passive:false})
+viewer.addEventListener('touchcancel',()=>{tap=null})
+by('close').onclick=()=>viewer.close()
+by('prev').onclick=()=>showFrame(position-1)
+by('next').onclick=()=>showFrame(position+1)
+function zoom(){
+  if(picture.classList.toggle('zoom')){
+    picture.scrollLeft=(picture.scrollWidth-picture.clientWidth)/2
+    picture.scrollTop=(picture.scrollHeight-picture.clientHeight)/2
+  }
+}
+let moved=false
+by('large').onclick=()=>{if(!moved)zoom()}
+viewer.addEventListener('keydown',e=>{
+  if(e.key==='ArrowRight'||e.key==='ArrowLeft'){
+    e.preventDefault()
+    showFrame(position+(e.key==='ArrowRight'?1:-1))
+  }
+  if(e.key==='z'||e.key==='Z')zoom()
+})
+let touch=null
+picture.addEventListener('pointerdown',e=>{
+  moved=false
+  if(e.pointerType!=='touch'||!e.isPrimary||picture.classList.contains('zoom')){
+    touch=null
+    return
+  }
+  touch={x:e.clientX,y:e.clientY,id:e.pointerId}
+})
+picture.addEventListener('pointercancel',()=>{touch=null})
+picture.addEventListener('pointerup',e=>{
+  if(!touch||e.pointerId!==touch.id)return
+  const x=e.clientX-touch.x,y=e.clientY-touch.y
+  touch=null
+  if(Math.abs(x)>50&&Math.abs(x)>Math.abs(y)*1.3){
+    moved=true
+    showFrame(position+(x<0?1:-1))
+  }
+})
+</script>
+</body>
+</html>

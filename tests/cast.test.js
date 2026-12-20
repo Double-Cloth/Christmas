@@ -1,0 +1,280 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { Group } from 'three'
+import { terrain } from '../src/clearing.js'
+import { makeGifts } from '../src/gifts.js'
+import { planTree, gifts } from '../src/layout.js'
+import { materials } from '../src/materials.js'
+import { v } from '../src/shared.js'
+import { makeCast } from '../src/cast/index.js'
+import { pressureUniforms } from '../src/cast/pressure.js'
+import { along, blocking, hold } from '../src/cast/blocking.js'
+import { hoofContact, hoofOffset, trot } from '../src/cast/riders.js'
+
+const plan=planTree()
+const cast=makeCast(new Group(),{},plan)
+const {rabbit,squirrel,robin,deer,santa}=cast.actors
+const world=n=>n.getWorldPosition(v())
+const run=(story,aspect=16/9,other={})=>cast.update({story,aspect,time:story??0,seed:52,quality:1,...other})
+const values=()=>Object.values(cast.actors).flatMap(a=>a.root.visible?
+  a.nodes.flatMap(n=>n.matrixWorld.elements):[0])
+const finite=()=>assert.ok(values().every(Number.isFinite))
+const near=(a,b,e=.00001)=>assert.ok(a.distanceTo(b)<e,`${a.toArray()} 与 ${b.toArray()} 间距超过 ${e}`)
+
+test('五位角色都具备独立关节、近景细节和动态拾取锚点',()=>{
+  run(80)
+  for(const a of Object.values(cast.actors)){
+    assert.ok(a.nodes.includes(a.head))
+    assert.ok(a.nodes.length>=12&&a.nodes.length<=48)
+    assert.equal(a.blocks.length,2)
+    assert.ok(a.targets.length>0)
+    assert.ok(a.targets.every(q=>q.radius>0&&q.node.parent))
+  }
+  assert.equal(santa.arms.length,2)
+  assert.equal(deer.legs.length,4)
+  assert.equal(deer.bells.length,3)
+  assert.ok(squirrel.tail.length>=4)
+  assert.ok(rabbit.ears[0]!==rabbit.ears[1])
+  assert.equal(robin.wings.length,2)
+})
+
+test('80 秒任意定位均得到有限矩阵，逆序重访独立于上次表演',()=>{
+  const times=[0,6.9,9.12,11.6,25.7,28.03,31.68,35.46,36.931,39.28,42.55,47.582,
+    48.41,51.396,54.127,55.983,60.737,61.592,63.414,66.124,67.749,69.89,72.918,76.871,80]
+  for(const aspect of [16/9,390/844]){
+    const before=times.map(t=>{
+      run(t,aspect)
+      finite()
+      return values()
+    })
+    for(let i=times.length-1;i>=0;i--){
+      run(null,aspect,{time:12.1,action:{id:'santa',variant:0,t:2.37}})
+      run(times[i],aspect)
+      assert.deepEqual(values(),before[i])
+    }
+    const first=blocking(plan,0,aspect),last=blocking(plan,80,aspect)
+    for(const id of Object.keys(cast.actors))near(first[id],last[id])
+    for(const [i,spec] of gifts.entries())near(last.boxes[i],v(spec.x,-.137,spec.z))
+  }
+})
+
+test('挂点与真实演员同步。鸟喙衔线、两侧托球、松鼠扶套筒',()=>{
+  for(const time of [5.2,16.7,23.25,24,24.26,25.3]) {
+    const {basket,gold}=run(time)
+    near(gold,basket.clone().add(v(.038,.295,.053)))
+  }
+  for(const [time,key,index] of [[28.03,'gold',22],[33.409,'bow',3],[36.95,'red',14],
+    [39.35,'ice',4],[47.62,'globe',0]]){
+    near(run(time)[key],plan.ornaments[index].point)
+  }
+  for(let i=0;i<=50;i++){
+    const t=35.25+4.55*i/50
+    const b=run(t)
+    near(world(robin.bill),b.bird)
+    assert.ok(b.wire>=0&&b.wire<=1)
+  }
+  for(const [start,end,actor,key,radius] of [
+    [25.71,28.026,rabbit,'gold',.153],[35.71,36.948,squirrel,'red',.092],
+    [37.79,39.33,squirrel,'ice',.117],[41.55,45.64,rabbit,'globe',.347],
+    [41.55,47.58,squirrel,'globe',.347],
+  ]){
+    for(let i=0;i<=20;i++){
+      const b=run(start+(end-start)*i/20)
+      for(const arm of actor.arms)assert.ok(Math.abs(world(arm.end).distanceTo(b[key])-radius)<.039)
+      assert.ok(world(actor.nose).distanceTo(b[key])>radius-.003)
+    }
+  }
+  for(const t of [48.85,49.7,50.31,51.32,51.467]){
+    const sleeve=run(t).star.clone().add(v(0,-.371,0))
+    for(const arm of squirrel.arms)near(world(arm.end),sleeve,.077)
+  }
+})
+
+test('横竖构图雪坡着地蹄不滑移，支撑相足底紧贴地形',()=>{
+  for(const aspect of [16/9,320/960]){
+    for(const leg of deer.legs){
+      const origin=hoofOffset(leg.side,leg.fore)
+      for(let i=3;i<61;i+=3){
+        const start=origin+i*trot
+        const expected=hoofContact(leg.side,leg.fore,start,aspect)
+        const point=along(expected.at,expected.yaw,0,0,.047)
+        point.y=terrain(point.x,point.z)-.006
+        for(const u of [.01,.174,.343]){
+          run(start+trot*u,aspect)
+          near(leg.hoof.localToWorld(v(0,-.067,.021)),point,.012)
+        }
+      }
+    }
+  }
+})
+
+test('低枝按帽檐和松鼠耳尖受力，逆序定位、减少动态与回归静景无残留',()=>{
+  const hat=pressureUniforms.uHatContact.value
+  const ear=pressureUniforms.uEarContact.value
+  for(const [i,hook] of [20,21,25].entries()){
+    near(pressureUniforms.uFixedHook.value[i],plan.ornaments[hook].anchor)
+  }
+  for(const reduced of [true,false]){
+    run(69.22,16/9,{reduced})
+    assert.ok(hat.w>.19&&hat.w<=.22&&ear.w>.21&&ear.w<=.22)
+    near(v().copy(ear),squirrel.head.localToWorld(v(0,.058,.013)))
+    const before=ear.toArray()
+    run(65.714,16/9,{reduced})
+    assert.ok(hat.w>.19&&ear.w===0)
+    run(69.22,16/9,{reduced})
+    assert.deepEqual(ear.toArray(),before)
+    for(const t of [0,61,73,80,null]){
+      run(t,16/9,{reduced})
+      assert.equal(hat.w,0)
+      assert.equal(ear.w,0)
+    }
+  }
+})
+
+test('搬运保持掌指接触，三盒可轮流敲击，无礼时改为仰望',()=>{
+  for(const [i,spec] of gifts.entries()){
+    for(const t of [[63.62,64.651,65.419,66.012],[67.68,68.713,69.323,69.61],[71.15,71.633,71.984]][i]){
+      const pos=run(t).boxes[i]
+      for(const arm of santa.arms){
+        const q=world(arm.grip).sub(pos).applyAxisAngle(v(0,1,0),-spec.yaw)
+        const margin=Math.max(Math.abs(q.x)-spec.w*.5,Math.abs(q.z)-spec.d*.5,-q.y,q.y-spec.h-.071)
+        assert.ok(margin>-.044&&margin<.082,`第 ${t} 秒手与盒壁偏差 ${margin}`)
+      }
+    }
+    for(const t of [2.74,3.17]){
+      const b=run(null,16/9,{action:{id:'santa',variant:2,t,box:['green','ivory','red'][i]}})
+      near(world(santa.arms[b.knockHand].grip),b.lid,.09)
+    }
+  }
+  const b=run(null,16/9,{action:{id:'santa',variant:2,t:2.72,box:null}})
+  assert.equal(b.lid,undefined)
+  assert.ok(santa.head.rotation.x<-.28)
+  for(const t of [72.33,72.42,72.54]) {
+    const seal=along(run(t).boxes[2],gifts[2].yaw,.29,.424,.449)
+    near(santa.arms[0].finger.localToWorld(v(.02,-.119,.001)),seal,.052)
+  }
+  for(const t of [72.756,72.91,73.207]){
+    const box=run(t).boxes[2]
+    const p=world(deer.nose).sub(box).applyAxisAngle(v(0,1,0),-gifts[2].yaw)
+    assert.ok(Math.abs(p.y-gifts[2].h-.071-.052)<.019)
+    assert.ok(Math.abs(p.x)<gifts[2].w*.5&&Math.abs(p.z)<gifts[2].d*.5)
+  }
+  let last
+  for(let i=0;i<=86;i++){
+    run(71.9+i/120)
+    const p=world(santa.arms[0].grip)
+    if(last)assert.ok(last.distanceTo(p)<.066)
+    last=p
+  }
+})
+
+test('三种包装的演员合影避开翻盖，爪尖碰罩，六礼收起后恢复',()=>{
+  const packs=makeGifts(new Group(),materials(),{contact(){}})
+  const round={boxes:Object.fromEntries(Object.keys(packs.boxes).map(slot=>[slot,{id:'camera'}]))}
+  const opts={time:7.082}
+  run(null,16/9,{...opts,reduced:true})
+  const rest=Object.values(cast.actors).map(a=>[world(a.root),world(a.head)])
+  for(const [slot,pack] of Object.entries(packs.boxes)){
+    const {root,lid,scale,spec}=pack
+    const present=(id,show,action,elapsed,serial=1,close=0)=>{
+      const gift={slot,id,show,age:show+2.4,action,elapsed,serial,close,root}
+      packs.update({...opts,gift,round})
+      const state=run(null,16/9,{...opts,gift})
+      finite()
+      return state
+    }
+    for(const serial of [1,2]){
+      present('camera',5.6,'shutter',.6,serial)
+      for(const node of [santa.head,santa.sack,rabbit.head,squirrel.head,deer.head,deer.nose,robin.head]){
+        const p=lid.worldToLocal(world(node)).multiplyScalar(scale)
+        assert.ok(Math.max(Math.abs(p.x)-spec.w*.5,Math.abs(p.y)-spec.d*.5,Math.abs(p.z)-.081)>.219)
+      }
+      const height=world(rabbit.root)
+      const levitation=height.y-terrain(height.x,height.z)
+      if(serial===2){
+        near(world(squirrel.root),santa.body.localToWorld(v(.354,.626,.098)))
+        assert.ok(levitation>.261)
+      }else assert.ok(Math.abs(levitation)<.001)
+    }
+    present('musicBox',5.611,null,0)
+    const globe=root.localToWorld(v(0,.29,0))
+    near(world(squirrel.arms[0].end),root.localToWorld(v(.233,.389,.071)),.034)
+    assert.ok(world(squirrel.head).distanceTo(globe)>.263*scale+.122)
+    present('whale',7,'moon',5.33)
+    const perch=lid.worldToLocal(world(robin.root)).multiplyScalar(scale)
+    assert.ok(Math.abs(perch.x)<spec.w*.5&&Math.abs(perch.y-spec.d*.5)<.04)
+    present('train',6.4,'engine',2.317)
+    near(root.worldToLocal(world(rabbit.root)),v(
+      slot==='red'?-.68:slot==='ivory'?-.609:-spec.w*.5/scale+.008,
+      .008,slot==='red'?.09:slot==='ivory'?.16:.246))
+    for(const [id,action,time] of [
+      ['camera','shutter',.6],['train','engine',2.35],['musicBox',null,0],
+      ['cleats','kick',2.42],['whale','moon',5.36],['letter','knock',2.213],
+    ]){
+      present(id,5.611,action,time,2,1)
+      Object.values(cast.actors).forEach((a,i)=>{
+        near(world(a.root),rest[i][0])
+        near(world(a.head),rest[i][1])
+      })
+    }
+  }
+})
+
+test('全部点击表演、隐藏姿势和尾声跟随可恢复，窄屏不遮住角色',()=>{
+  for(const aspect of [16/9,390/844,320/960]){
+    for(const id of Object.keys(cast.actors)){
+      const seconds={rabbit:3.5,deer:4,santa:6.2,squirrel:4,robin:4.6}[id]
+      for(let variant=0;variant<(id==='santa'?3:2);variant++){
+        for(let i=0;i<=12;i++){
+          run(null,aspect,{action:{id,t:i*seconds/12,variant,box:'red'}})
+          finite()
+        }
+      }
+    }
+    const pose=run(80,aspect)
+    if(aspect<.7)assert.ok(pose.deer.x<0&&pose.deer.z>1.51&&pose.rabbit.x>pose.deer.x+.52)
+    const before=values()
+    run(null,aspect,{ending:4.6,spark:v(-1.21,2.09,2.876)})
+    finite()
+    run(80,aspect)
+    assert.deepEqual(values(),before)
+    for(const t of [1.154,2.063]){
+      run(null,aspect,{action:{id:'rabbit',t}})
+      for(const arm of rabbit.arms){
+        const p=world(arm.end)
+        assert.ok(Math.abs(p.y-terrain(p.x,p.z)-.041)<.005)
+      }
+    }
+    for(const t of [1.575,1.994,2.49,3.016,3.264]){
+      run(null,aspect,{action:{id:'santa',variant:0,t}})
+      const turn=hold(1.367,2.268,2.893,3.824,t)
+      const brim=santa.hat.localToWorld(v(.191-.249*turn,-.024,.126+.073*turn))
+      near(world(santa.arms[1].grip),brim,.018)
+    }
+    for(const t of [2.114,2.48,2.83]){
+      run(null,aspect,{action:{id:'deer',variant:1,t}})
+      const grip=world(santa.arms[aspect<.77?1:0].grip)
+      if(t<2.2)near(grip,world(deer.nose),.082)
+      else near(grip,world(deer.head),.201)
+    }
+  }
+})
+
+test('骑行与背袋归位时皮带扣在袋颈，卸下时松开，经过树下时绳结拨开低枝',()=>{
+  const bag=pressureUniforms.uBagContact.value
+  for(const time of [55.21,57.34,60.84,62.1,64.43,65.54,68.743,69.64,71.96,73.14,75.193,80]){
+    run(time)
+    for(const {strap,ring} of santa.straps)near(strap.localToWorld(v(0,.253,0)),world(ring))
+    if(time===65.54||time===71.96){
+      assert.ok(bag.w>.221)
+      near(v().copy(bag),santa.sack.localToWorld(v(0,.436,.025)))
+    }
+    if(time>75)assert.equal(bag.w,0)
+  }
+  for(const time of [63.15,67.15,70.55]){
+    run(time)
+    for(const {strap,ring} of santa.straps){
+      assert.ok(strap.localToWorld(v(0,.253,0)).distanceTo(world(ring))>.239)
+    }
+  }
+})

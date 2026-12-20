@@ -8,6 +8,8 @@ export function makeCamera() {
   const state = { yaw: 0, pitch: -.047, radius: 18.15, macro: 0, aim }
   let distance=state.radius, closeRadius=3.07, tangent=Math.tan(19*Math.PI/180)
   let from=null, flight=null, velocity=0, coast=0, pitchSpeed=0
+  let directed=null, lensBias=0, inspection=0
+  const alternate=camera.clone()
   const motion=matchMedia('(prefers-reduced-motion: reduce)')
   const save = () => ({...state, aim:aim.clone()})
   const home = () => ({yaw:0,pitch:-.047,radius:distance,macro:0,aim:center.clone()})
@@ -30,22 +32,24 @@ export function makeCamera() {
     const k=state.macro
     const range=eyeDistance()
     const reach=range+Math.hypot(aim.x,aim.z)
-    const floor=Math.max(.65,.139*reach+.156)
-    const bottom=Math.asin(clamp((floor-aim.y)/range,-1,.48))
-    state.pitch=clamp(state.pitch,Math.max(bottom,mix(-.18,-.47,k)),mix(.68,.51,k))
+    const floor=Math.max(.488,.131*reach+.14)
+    const bottom=Math.asin(clamp((floor-aim.y)/range,-1,.5))
+    state.pitch=clamp(state.pitch,Math.max(bottom,mix(-.18,-.47,k)),mix(.737,.51,k))
   }
   function position() {
+    directed=null
     limitElevation()
     // 推镜中途接管时，观察中心尚未到球心。按当前方位求视线与树冠安全边界的交点。
-    if(state.macro>0) {
+    if(state.macro>0||inspection) {
       const along=aim.x*Math.sin(state.yaw)+aim.z*Math.cos(state.yaw)
       const lateral2=aim.x*aim.x+aim.z*aim.z-along*along
-      const nearest=Math.sqrt(Math.max(0,3.62**2-lateral2))-along
-      state.radius=Math.max(state.radius,nearest/Math.cos(state.pitch))
+      const safety=inspection?Math.max(1.371,3.71-aim.y*.196):3.62
+      const nearest=Math.sqrt(Math.max(0,safety**2-lateral2))-along
+      if(lateral2<safety*safety)state.radius=Math.max(state.radius,nearest/Math.cos(state.pitch))
       limitElevation()
     }
     const range=eyeDistance()
-    const fov=Math.atan(tangent*state.radius/range)*360/Math.PI
+    const fov=Math.atan(tangent*state.radius/range)*360/Math.PI+lensBias
     if(Math.abs(fov-camera.fov)>.00001){
       camera.fov=fov
       camera.updateProjectionMatrix()
@@ -56,24 +60,33 @@ export function makeCamera() {
   }
 
   function resize(w,h) {
-    camera.aspect=w/h
+    camera.aspect=alternate.aspect=w/h
     // 极窄的竖屏适当打开垂直视场，避免镜头为了容纳左右枝梢退到林后。
     const lens=Math.max(1,.46/camera.aspect)
     tangent=Math.tan(19*Math.PI/180)*lens
     camera.updateProjectionMatrix()
-    const old=distance, close=closeRadius
-    distance=Math.max(18.15,3.46/(.884*camera.aspect*tangent))
+    const old=distance, close=closeRadius, oldCenter=center.y
+    // 矮横屏只有一排按钮，窄竖屏的播放条在按钮上方。先用原景别的雪地，再为不足的部分退镜。
+    const room=w>h&&h<=460?64:w<=740?122:w<1570?77:0
+    const natural=Math.max(18.15,3.64/(.884*camera.aspect*tangent))
+    const spare=.065+(natural-18.15)*.019
+    const margin=clamp(room/h-spare,0,.215)
+    const portrait=1-smooth(.59,.642,camera.aspect)
+    distance=natural+(23.6+4.35*portrait)*margin
+    center.y=4.87-(7.36-1.101*portrait)*margin
     closeRadius=3.07/(Math.min(1,camera.aspect)*lens)
-    for(const s of [state,flight?.a,flight?.b,from]) {
+    // 回程时 flight.b 与 from 指向同一姿态，只修正一次。
+    for(const s of new Set([state,flight?.a,flight?.b,from])) {
       if (!s) continue
       s.radius*=mix(distance/old,closeRadius/close,s.macro)
+      if(!inspection)s.aim.y+=(center.y-oldCenter)*(1-s.macro)
     }
     constrain()
     position()
   }
   function constrain() {
     const k=state.macro
-    state.radius=clamp(state.radius,mix(5.82,1.36,k),mix(distance*1.37,closeRadius*2.74,k))
+    state.radius=clamp(state.radius,inspection?inspection:mix(5.82,1.36,k),mix(distance*1.37,closeRadius*2.74,k))
     limitElevation()
     if(k>.001) {
       state.yaw=Math.atan2(Math.sin(state.yaw),Math.cos(state.yaw))
@@ -85,12 +98,16 @@ export function makeCamera() {
   function update(dt,time,canOrbit) {
     const reduced=motion.matches
     if(reduced)velocity=pitchSpeed=0
+    if(lensBias)lensBias=Math.abs(lensBias)<.0001?0:lensBias*Math.exp(-dt*4)
     if(flight){
       const f=clamp((time-flight.start)/flight.length)
       set(flight.a,flight.b,reduced?1:smooth(0,1,f))
       if(flight.arc&&!reduced) state.yaw+=Math.sin(f*Math.PI)*.091
       if(f>=1||reduced) {
-        if(flight.b.macro===0) from=null
+        if(flight.b.macro===0){
+          from=null
+          inspection=0
+        }
         flight=null
       }
     } else {
@@ -103,7 +120,7 @@ export function makeCamera() {
         if (Math.abs(velocity)+Math.abs(pitchSpeed)<.0003) velocity=pitchSpeed=0
         constrain()
       }
-      if(canOrbit && !reduced && !state.macro){
+      if(canOrbit && !reduced && !state.macro&&!inspection){
         state.yaw+=.00872*Math.cos(coast*.054)*dt
         coast+=dt
       }
@@ -127,6 +144,7 @@ export function makeCamera() {
     if(from) travel(from,time,1.2)
   }
   function reset(time) {
+    from=null
     travel(home(),time,1.13)
   }
   function drag(x,y) {
@@ -160,12 +178,61 @@ export function makeCamera() {
   }
   function frame(yaw, radius=distance, pitch=-.047, target=center, macro=0) {
     stop()
+    lensBias=inspection=0
     from=null
     set(save(),{yaw,radius,pitch,aim:target,macro},1)
     position()
   }
+  // 分镜保留独立的焦距、视线、滚转和未取模的轨道角，不改写用户的自由机位。
+  function ordinary(s=state) {
+    const r=s.radius<=25?s.radius:25+Math.tanh(s.radius-25)
+    return {...s,aim:s.aim.clone(),radius:r,focus:r,roll:0,
+      fov:Math.atan(tangent*s.radius/r)*360/Math.PI+lensBias}
+  }
+  function orient(eye,view) {
+    const {yaw,pitch,radius,aim,fov,roll}=view
+    eye.position.copy(polar(radius*Math.cos(pitch),yaw,radius*Math.sin(pitch))).add(aim)
+    if(eye.fov!==fov||eye===alternate) {
+      eye.fov=fov
+      eye.updateProjectionMatrix()
+    }
+    eye.lookAt(aim)
+    if(roll)eye.rotateZ(roll)
+    eye.updateMatrixWorld()
+  }
+  function direct(view) {
+    directed=view
+    orient(camera,view)
+    if(view.dissolve)orient(alternate,view.dissolve.view)
+  }
+  function depart() {
+    const view=directed??(from?ordinary():null)
+    if(from) {
+      set(save(),from,1)
+      from=null
+    }
+    stop()
+    return view
+  }
+  function take(view=directed) {
+    if(!view)return
+    stop()
+    from=null
+    aim.copy(view.aim)
+    // 竖屏宽镜头用虚拟距离还原自由态，避免结束演出时视场跳窄。
+    const virtual=view.radius*Math.tan(view.fov*Math.PI/360)/tangent
+    state.radius=view.radius>25&&virtual>=25?virtual:view.radius
+    inspection=view.radius<5.82?Math.min(view.radius,1.89):0
+    state.yaw=view.yaw
+    state.pitch=view.pitch
+    state.macro=0
+    lensBias=view.fov-Math.atan(tangent*state.radius/eyeDistance())*360/Math.PI
+    position()
+  }
   return {
-    camera, state, resize, update, stop, focus, leave, reset, frame,drag,release,zoom,
+    camera, alternate, state, resize, update, stop, focus, leave, reset, frame,drag,release,zoom,
+    direct,take,depart,freeView:()=>ordinary(),front:()=>ordinary(home()),
+    get view(){return directed??ordinary()},
     get distance(){return distance},
     get closeRadius(){return closeRadius},
     get moving(){return !!flight},

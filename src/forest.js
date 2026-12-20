@@ -118,6 +118,7 @@ const forestVertex=common+/* glsl */`
     float close=1.-smoothstep(24.8,31.,length(root.xz));
     float height=length(instanceMatrix[1].xyz);
     depth=close*mix(.39,.91,smoothstep(3.,19.,height));
+    pos.x+=uForest*height*.052*position.y*position.y*(.68+.31*sin(root.z*.46+root.x*.87+uTime));
     p=pos.xyz;
     gl_Position=projectionMatrix*viewMatrix*pos;
   }
@@ -151,6 +152,15 @@ export function makeForest(scene) {
       x*=f
       z=18.15-f*depth
       h*=1.+(f-1.)*.85
+    }
+    if(z< -16&&z> -26.9){
+      const axis=-.498*z-.59
+      const gap=.187*h+.61
+      // 同时给正面树景和空玻璃球后的四格窗留出林隙。左林的树不可挤到屋门前。
+      if(Math.abs(x-axis)<gap) {
+        const left=x/(18.15-z)<.283
+        x=left?axis-gap-.112*Math.sin(x*5.23):axis+gap
+      }
     }
     const y=terrain(x,z)-.76
     tmp.position.set(x,y,z)
