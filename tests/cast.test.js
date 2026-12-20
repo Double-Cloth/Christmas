@@ -8,6 +8,7 @@ import { makeRound } from '../src/selection.js'
 import { untying } from '../src/story.js'
 import { flightHome } from '../src/homeward.js'
 import { homeBeat } from '../src/beats.js'
+import { eyeOf, storyView } from '../src/cinematography.js'
 import { growFir } from '../src/branches.js'
 import { planTree, gifts } from '../src/layout.js'
 import { materials } from '../src/materials.js'
@@ -435,16 +436,27 @@ test('尾腹绕开攀枝时的脸与眼，脚蹬迎面落下时整条尾链让�
   const sample=(t,board)=>{
     run(t)
     const head=world(squirrel.head)
+    const rays=t>=47.47&&t<=51.12?[[1366,768,78],[390,844,149],[568,320,77],[320,960,125]].flatMap(([w,h,room])=>{
+      return [false,true].map(low=>eyeOf(storyView(t,null,null,w/h,low,h,room)).sub(head).normalize())
+    }):[]
     const ropes=board?eyes.map((e,i)=>{
       const a=yoke.localToWorld(v((2*i-1)*(width*.5-.018),-.03,0)),axis=world(e).sub(a)
       return {a,axis,len:axis.lengthSq()}
     }):[]
     const inv=board?bar.matrixWorld.clone().invert():null
-    let headGap=1,panelGap=1,ropeGap=1
+    let headGap=1,panelGap=1,ropeGap=1,visibleGap=1
     for(const [point,first,last,w] of vertices){
       p.copy(point).applyMatrix4(first)
       if(w)p.lerp(q.copy(point).applyMatrix4(last),w)
       headGap=Math.min(headGap,p.distanceToSquared(head))
+      // 即使在三维空间离头很远，前景的绒尾也可能遮住脸，按主片实际眼点再验一次。
+      if(rays.length){
+        r.copy(p).sub(head)
+        for(const axis of rays){
+          const forward=r.dot(axis)
+          if(forward>0)visibleGap=Math.min(visibleGap,r.lengthSq()-forward*forward)
+        }
+      }
       if(!board)continue
       for(const {a,axis,len} of ropes){
         const u=Math.max(0,Math.min(1,r.copy(p).sub(a).dot(axis)/len))
@@ -454,6 +466,7 @@ test('尾腹绕开攀枝时的脸与眼，脚蹬迎面落下时整条尾链让�
       panelGap=Math.min(panelGap,Math.max(Math.abs(p.x)-width*.5,Math.abs(p.z)-depth*.5,Math.abs(p.y+thick*.5)-thick*.5))
     }
     assert.ok(headGap>.132**2,`尾巴擦脸 ${t}`)
+    assert.ok(visibleGap>.132**2,`尾巴挡脸 ${t}`)
     assert.ok(ropeGap>.009**2&&panelGap>.002,`尾尖碰脚蹬 ${t}`)
   }
   for(const direction of [1,-1]){
