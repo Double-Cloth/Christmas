@@ -7,7 +7,7 @@ export const talon={radius:.023,width:.041,offset:.019,pad:.0055,sag:.012}
 export const boughs={
   watch:{at:v(-2.609,2.171,2.39),yaw:1.083},
   spire:{at:v(-.901,8.003,.341),yaw:.793},
-  nest:{at:v(2.21,5.514,2.03),yaw:-.451},
+  nest:{at:v(2.36,5.474,1.418),yaw:-.451},
 }
 export const hornRest=v(.486,.488,-.147)
 
