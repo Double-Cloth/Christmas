@@ -5,6 +5,7 @@ import { planTree, span, stringLights } from '../src/layout.js'
 import { growFir } from '../src/branches.js'
 import { makeCamera } from '../src/camera.js'
 import { terrain } from '../src/clearing.js'
+import { along, deerRoute } from '../src/cast/blocking.js'
 
 globalThis.matchMedia = () => ({ matches: false })
 after(() => { delete globalThis.matchMedia })
@@ -14,6 +15,21 @@ const { wood, twigs } = growFir(plan)
 const { lights, cord, ascent } = stringLights(plan, twigs)
 const balls = plan.ornaments.filter(o => !['ice', 'bow'].includes(o.type))
 const globe = balls.find(o => o.type === 'glass')
+
+test('林间鹿径沿全程和四蹄下方均为缓坡，蹄印取样不遇到陡峭雪壁', () => {
+  const maxSlope = Math.tan(12 * Math.PI / 180)
+  for (let frame = 0; frame <= 920; frame++) {
+    const t = 53.1 + frame / 120
+    const {p, yaw} = deerRoute(t)
+    assert.equal(p.y, terrain(p.x, p.z))
+    for (const side of [-.17, 0, .17]) for (const fore of [-.52, 0, .52]) {
+      const {x, z} = along(p, yaw, side, 0, fore)
+      const dx = terrain(x + .005, z) - terrain(x - .005, z)
+      const dz = terrain(x, z + .005) - terrain(x, z - .005)
+      assert.ok(Math.hypot(dx, dz) < .01 * maxSlope, `${t} 秒雪面坡度超过十二度`)
+    }
+  }
+})
 
 test('五颗雪花球各有编号，所有吊绳都连到枝杈，球壳与木枝及邻球留有空隙', () => {
   assert.deepEqual(balls.flatMap(o => o.special ?? []).sort(), [0, 1, 2, 3, 4])
