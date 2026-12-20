@@ -181,8 +181,8 @@ const length=['01:20','01:12','01:22','00:17']
 const groups=['精选','冷杉','故事','角色','礼物','尾声','星愿','竖屏','实测','壁纸']
 const jumps=[
   [['入梦',0],['松果',5],['生长',11],['挂饰',24],['留灯',40],['星光',48],['鹿铃',54],['送礼',63],['挥手',74]],
-  [['相机',0],['快门',8.94],['球鞋',20],['射门',30.94],['潮汐',40.2],['鲸跃',50.54],['归家',61.2]],
-  [['列车',0],['发车',9.74],['音盒',23],['上弦',33.14],['回信',47.2],['叩门',57.74],['归家',71.2]],
+  [['相机',0,20],['快门',8.94,20],['球鞋',20,40.2],['射门',30.94,40.2],['潮汐',40.2,61.2],['鲸跃',50.54,61.2],['归家',61.2,Infinity]],
+  [['列车',0,23],['发车',9.74,23],['音盒',23,47.2],['上弦',33.14,47.2],['回信',47.2,71.2],['叩门',57.74,71.2],['归家',71.2,Infinity]],
   [['收光',0],['落星',1.2],['星阵',2.8],['环绕',4],['绽放',10.8],['余光',12.5],['祝福',14]]
 ]
 let film=-1,rows=[],position=0
@@ -206,34 +206,108 @@ function mark(parent,index){
     else el.removeAttribute('aria-current')
   })
 }
+// 时码对应原版 60 帧影片。子章节只改变起播点，沿用该份礼物的片尾。
+let segment=null,frameId=null,timer=null
+function stopWatch(){
+  if(frameId!==null)video.cancelVideoFrameCallback(frameId)
+  clearTimeout(timer)
+  frameId=timer=null
+}
+function boundary(){
+  return Math.min(segment.end,video.duration)
+}
+function finish(){
+  stopWatch()
+  segment.done=true
+  video.pause()
+  // 拖过边界时退回本段最后一帧，下一次播放仍从所选章节开始。
+  if(video.currentTime>=boundary())video.currentTime=boundary()-1/60
+}
+function watch(){
+  stopWatch()
+  if(!segment||segment.done||video.paused||video.seeking||!video.readyState)return
+  const part=segment,rate=video.playbackRate
+  // 合成回调可能比画面迟一帧，按播放速度预留一至两帧，同时兼容没有逐帧回调的浏览器。
+  const lead=(1+Math.max(1,rate))/60
+  const left=boundary()-video.currentTime-lead
+  if(left<=0){finish();return}
+  timer=setTimeout(watch,Math.max(1,1000*left/rate))
+  if(!video.requestVideoFrameCallback)return
+  function frame(now,{mediaTime}){
+    if(part!==segment||part.done||video.paused||video.seeking)return
+    if(Math.max(mediaTime,video.currentTime)+lead>=boundary())finish()
+    else frameId=video.requestVideoFrameCallback(frame)
+  }
+  frameId=video.requestVideoFrameCallback(frame)
+}
 function start(){
   video.play().catch(err=>{
     if(err.name!=='AbortError'&&err.name!=='NotAllowedError')unavailable()
   })
 }
+function chapter(index,autoplay=true){
+  stopWatch()
+  const list=jumps[film]
+  const [,from,end]=list[index]
+  const change=segment?.end!==end||!video.getAttribute('src')
+  const first=end?list.find(row=>row[2]===end)[1]:0
+  segment=end?{from,end,first,done:false}:null
+  if(change){
+    const rate=video.playbackRate
+    // 媒体片段也给浏览器一个原生停止点，后台页面的定时器可能被降频。
+    const range=end?'#t='+first+(Number.isFinite(end)?','+(end-1/60).toFixed(6):''):''
+    video.src='../output/演示/'+clips[film][0]+range
+    video.playbackRate=rate
+  }
+  if(from||!change)video.currentTime=from
+  mark('chapters',index)
+  if(autoplay)start()
+}
 function choose(i,autoplay=true){
-  const [path,poster]=clips[i]
   if(film!==i){
+    stopWatch()
+    video.pause()
+    video.removeAttribute('src')
     film=i
+    const [path,poster]=clips[i]
     video.setAttribute('aria-label',path.slice(3,-4))
     video.poster=poster
-    video.src='../output/演示/'+path
     mark('list',i)
-    by('chapters').replaceChildren(...jumps[i].map(([label,t])=>{
+    by('chapters').replaceChildren(...jumps[i].map(([label,t,end],index)=>{
       const b=make('button',label)
-      b.title='从第 '+t+' 秒播放'
-      b.onclick=()=>{video.currentTime=t;start()}
+      b.title='从第 '+t+' 秒播放'+(end?'，'+(Number.isFinite(end)?'到第 '+end+' 秒':'到片尾')+'停下':'')
+      b.onclick=()=>chapter(index)
       return b
     }))
-    mark('chapters',0)
-  }
-  if(autoplay){
+    chapter(0,autoplay)
+  }else if(autoplay){
     if(video.paused)start()
-    else if(video.readyState>1)video.pause()
-    if(video.getBoundingClientRect().top<0)video.scrollIntoView({block:'start'})
+    else video.pause()
   }
+  if(autoplay&&video.getBoundingClientRect().top<0)video.scrollIntoView({block:'start'})
 }
-video.addEventListener('timeupdate',()=>mark('chapters',jumps[film].findLastIndex(([,t])=>t<=video.currentTime+.016)))
+video.addEventListener('seeking',()=>{
+  stopWatch()
+  if(!segment||!video.readyState)return
+  const t=video.currentTime
+  if(t>=boundary()){finish();return}
+  if(t<segment.first)video.currentTime=segment.first
+  if(t<boundary()-1/60-.001)segment.done=false
+})
+video.addEventListener('play',()=>{
+  if(segment?.done){
+    segment.done=false
+    video.currentTime=segment.from
+  }
+})
+for(const event of ['playing','ratechange','seeked'])video.addEventListener(event,watch)
+for(const event of ['pause','waiting','emptied'])video.addEventListener(event,stopWatch)
+video.addEventListener('timeupdate',()=>{
+  if(video.seeking||!video.readyState)return
+  if(segment&&!segment.done&&video.currentTime>=boundary()-1/60)finish()
+  const time=segment?Math.min(video.currentTime,boundary()-1/60):video.currentTime
+  mark('chapters',jumps[film].findLastIndex(([,t])=>t<=time))
+})
 video.addEventListener('error',unavailable)
 clips.forEach(([file,,id],i)=>{
   const button=make('button')
