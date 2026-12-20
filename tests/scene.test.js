@@ -1,8 +1,12 @@
 import { after, test } from 'node:test'
 import assert from 'node:assert/strict'
-import { Line3, Vector3 } from 'three'
+import { Box3, Group, Line3, Vector3 } from 'three'
 import { planTree, span, stringLights } from '../src/layout.js'
 import { growFir } from '../src/branches.js'
+import { makeFir } from '../src/fir.js'
+import { makeOrnaments } from '../src/ornaments.js'
+import { materials } from '../src/materials.js'
+import { smooth } from '../src/shared.js'
 import { makeCamera } from '../src/camera.js'
 import { terrain } from '../src/clearing.js'
 import { along, deerRoute } from '../src/cast/blocking.js'
@@ -15,6 +19,50 @@ const { wood, twigs } = growFir(plan)
 const { lights, cord, ascent } = stringLights(plan, twigs)
 const balls = plan.ornaments.filter(o => !['ice', 'bow'].includes(o.type))
 const globe = balls.find(o => o.type === 'glass')
+
+test('四档成年顶针计入最大风偏后仍留在金星下沿以下，木芽刚好抵住内肩', () => {
+  const tree = planTree()
+  const fir = makeFir(new Group(), tree)
+  const mats = materials()
+  const { star } = makeOrnaments(new Group(), tree, mats)
+  const bottom = new Box3().setFromObject(star, true).min.y
+  const sleeve = star.children.find(o => o.material === mats.metal)
+  const wall = sleeve.geometry.attributes.position
+  const ends = []
+  for (let i = 0; i < wall.count; i++) {
+    if (Math.hypot(wall.getX(i), wall.getZ(i)) < 1e-6 && wall.getY(i) < 0) ends.push(wall.getY(i))
+  }
+  const bud = fir.wood[38].b.clone().applyMatrix4(star.matrixWorld.clone().invert())
+  assert.ok(Math.hypot(bud.x, bud.z) < 1e-6 && Math.abs(bud.y - Math.min(...ends)) < 1e-6)
+
+  const leader = fir.twigs.reduce((a, b) => a.b.y > b.b.y ? a : b)
+  const patch = fir.leaves.patches.find(p => p.parts.includes(leader))
+  const j = patch.parts.indexOf(leader)
+  assert.deepEqual(patch.variants.map(g => g.index.count / 3), [33, 137, 611, 104])
+  for (const mesh of patch.variants) {
+    // 从实际实例属性重建每片针叶。两个风项都取最大正向值，涵盖换种与任意停留时间。
+    const { origin, axis, traits, position, detail, bearing, daylight } = mesh.attributes
+    const step = new Vector3().fromBufferAttribute(axis, j)
+    const z = step.clone().normalize()
+    const x = new Vector3(z.z + .00001, 0, -z.x).normalize().applyAxisAngle(z, traits.getY(j))
+    const y = z.clone().cross(x)
+    let top = -Infinity
+    for (let k = 0; k < position.count; k++) {
+      const p = new Vector3().fromBufferAttribute(origin, j).addScaledVector(step, position.getZ(k))
+      const leaf = new Vector3(position.getX(k), position.getY(k), detail.getX(k))
+      const s = traits.getW(j) * smooth(.46, .9, position.getZ(k))
+      if (s) {
+        const hinge = new Vector3(-bearing.getY(k), bearing.getX(k), 0)
+        if (hinge.lengthSq()) leaf.applyAxisAngle(hinge.normalize(), Math.asin(s))
+      }
+      leaf.multiplyScalar(traits.getX(j))
+      p.addScaledVector(x, leaf.x).addScaledVector(y, leaf.y).addScaledVector(z, leaf.z)
+      const wind = .39 * smooth(.18, 1.81, Math.hypot(p.x, p.z)) + .41 * daylight.getY(j) * detail.getY(k)
+      top = Math.max(top, p.y + .3 * .046 * (.125 + .853) * wind)
+    }
+    assert.ok(top < bottom - .003, `顶针风偏上界 ${top}，星体下沿 ${bottom}`)
+  }
+})
 
 test('林间鹿径沿全程和四蹄下方均为缓坡，蹄印取样不遇到陡峭雪壁', () => {
   const maxSlope = Math.tan(12 * Math.PI / 180)
