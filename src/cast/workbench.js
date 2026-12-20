@@ -4,6 +4,7 @@ import { color, common, mesh, mix, sequence, shader, smooth, TAU, up, v } from '
 import { trunkTime } from '../branches.js'
 import { along, hold, liftFrame, threadBeat } from './blocking.js'
 import { bank, carrier, cup, drawbar } from './tow.js'
+import { sled } from './reel.js'
 import { ballNest, forks, handhold, loaded, perchRadius, perchWidth } from './climb.js'
 import { rigging, saddle } from './hoist.js'
 import { winch } from './winch.js'
@@ -18,19 +19,25 @@ function coil(s,parent,size,type) {
   const wrap=wood?'#9a5427':'#7d1e33'
   const kind=wood?METAL:WOOL
   const core=s.joint(parent)
-  // 线轴横躺。转角跟随放线长度，两侧保留木纹、铜钉和穿轴孔。
+  // 线轴横躺。两侧保留木纹、铜钉和穿轴孔。
   const shape=s.joint(core)
   shape.rotation.z=Math.PI*.5
   shape.scale.setScalar(size)
-  s.loft(shape,wheat,WOOD,[
+  // 中段轴颈穿过线筒，两个轮毂各自咬住盘面。放尽铜线以后，铆钉下方仍有木料。
+  s.loft(shape,wheat,WOOD,wood?[
+    [-.161,.039,.039],[-.157,.051,.051],[-.151,.066,.066],[-.132,.079,.079],[-.119,.085,.085],
+    [-.111,.083,.083],[-.11,.038,.038],[-.109,.026,.026],[.109,.026,.026],[.11,.038,.038],
+    [.111,.083,.083],[.119,.085,.085],[.132,.079,.079],[.151,.066,.066],[.157,.051,.051],[.161,.039,.039],
+  ]:[
     [-.161,.039,.039],[-.151,.066,.066],[-.119,.085,.085],
     [.119,.085,.085],[.151,.066,.066],[.161,.039,.039],
-  ],{sides:21})
+  ],{sides:21,rings:wood?15:undefined})
   for(const side of sides){
     if(wood){
       s.loft(shape,wheat,WOOD,[
-        [-.022,.13,.13],[-.018,.173,.173],[-.009,.184,.184],[.014,.181,.181],[.021,.13,.13],
-      ],{pos:[0,side*.126,0],sides:39})
+        [-.017,.077,.077],[-.017,.127,.127],[-.014,.166,.166],[-.007,.182,.182],
+        [-.002,.184,.184],[.011,.181,.181],[.016,.168,.168],[.019,.127,.127],[.019,.064,.064],
+      ],{pos:[0,side*.127,0],rot:side>0?null:[Math.PI,0,0],sides:39})
       s.band(shape,gilt,METAL,.148,.004,[0,.144*side,0],{rot:[Math.PI*.5,0,0],sides:41})
       for(let i=0;i<8;i++) {
         const a=i*TAU/8
@@ -41,10 +48,16 @@ function coil(s,parent,size,type) {
     s.lens(shape,'#502717',HIDE,[0,.162*side,0],[.034,.011,.034])
   }
   const drum=wood?s.joint(shape):shape
-  s.loft(drum,wrap,kind,[
+  // 端缘停在轮毂前，截面按实际行程逐圈采样，避免长轴两端的曲线越过侧盘。
+  s.loft(drum,wrap,kind,wood?[
+    [-.108,.05,.05],[-.108,.119,.119],[-.107,.133,.133],[-.104,.138,.138],
+    [-.101,.14,.14],[-.084,.14,.14],[-.053,.14,.14],[-.018,.14,.14],
+    [.018,.14,.14],[.053,.14,.14],[.084,.14,.14],[.101,.14,.14],
+    [.104,.138,.138],[.107,.133,.133],[.108,.119,.119],[.108,.05,.05],
+  ]:[
     [-.109,.05,.05],[-.107,.133,.133],[-.101,.14,.14],
     [.098,.14,.14],[.107,.133,.133],[.109,.05,.05],
-  ],{sides:37})
+  ],{sides:37,rings:wood?15:undefined})
   if(wood)for(let i=0;i<17;i++){
     s.band(drum,i%3?wrap:'#c47638',METAL,.14,.006,[0,(i-8)*.01247,0],{rot:[Math.PI*.5+.017*Math.cos(i),0,0]})
   }else for(const side of sides) {
@@ -52,7 +65,37 @@ function coil(s,parent,size,type) {
     for(let i=0;i<4;i++)s.band(shape,i%2?'#ab4457':'#7d1e26',WOOL,.129-i*.018,.008,[0,.112*side,0],
       {rot:[Math.PI*.5,0,0]})
   }
-  return {root:core,drum}
+  return {root:core,drum,skids:wood?carriage(s,core):null}
+}
+
+// 侧盘固定在两片白蜡木雪橇上，卷铜线的内筒可以在盘间自由转动。
+// 两端的铜销穿过立柱，立柱下端随各自橇片的纵坡摆动。
+function carriage(s,root) {
+  const {rail,height,reach,grip,side:width,radius}=sled
+  return sides.map(sign=>{
+    const z=sign*rail
+    const skid=s.joint(root,0,-height,z)
+    skid.userData.bind=new T.Matrix4().makeTranslation(0,height,-z)
+    const route=[[-.221,.037],[-.202,.014],[-.174,0],[0,0],[.168,0],[.201,.012],[.235,.044],[.243,.064]]
+    const strip=(y,r)=>route.map(([x,h])=>[x,h-height+y,z,r])
+    s.string(skid,mahogany,WOOD,strip(0,.015),{sides:8,rings:26})
+    s.string(skid,gilt,METAL,strip(-.012,.004),{sides:6,rings:26})
+    for(const [x,h] of [route[0],route.at(-1)]){
+      s.lens(skid,gilt,METAL,[x,h-height,z],[.016,.014,.016],{sides:10})
+    }
+    for(const end of sides) {
+      const x=end*.169
+      const rows=[[end*.143,-.01,z,.016],[x,-.01,z,.014],[x,-.042,z,.012],[x,-height,z,.014]]
+      s.string(root,wheat,WOOD,rows,{sides:9,rings:12,bind:t=>[root,skid,smooth(.33,.944,t)]})
+      s.lens(root,gilt,METAL,[end*.181,-.021,z],[.005,.009,.009],{sides:8})
+    }
+    const post=sign*(width-.068)
+    s.string(root,mahogany,WOOD,[[-.146,grip,post,.014],[-reach,grip,post,.014]],{sides:10,rings:2})
+    s.part(root,new T.CylinderGeometry(radius,radius,.136,14),gilt,METAL,
+      {pos:[-reach,grip,width*sign],rot:[Math.PI*.5,0,0]})
+    s.lens(root,wheat,WOOD,[-reach,grip,sign*(width+.071)],[.014,.014,.01],{sides:9})
+    return skid
+  })
 }
 
 function basket(s,parent) {
@@ -634,15 +677,19 @@ export function makeWorkbench(root,plan,actors) {
       rockerSeat.update(t)
       for(const lever of levers)lever.rotation.z=-(b.tow?.angle??(t<25.55?.349:-1.432))
       lift.update(b)
-      const {center,yaw,scale,spin,roll:turn}=b.reel
+      const {center,yaw,scale,spin,tracks}=b.reel
       if(t>=threadBeat.uncover&&t<threadBeat.rest){
         b.reel.rails=roost.rails
         b.reel.shoulder=m.body.getWorldPosition(v())
         b.reel.brow=m.head.getWorldPosition(v())
       }
       spool.root.position.copy(center)
-      spool.root.rotation.set(turn,yaw,0,'YXZ')
-      spool.drum.rotation.y=spin+turn
+      spool.root.rotation.y=yaw
+      for(const [i,skid]of spool.skids.entries()){
+        skid.position.y=tracks[i].drop
+        skid.rotation.z=tracks[i].angle
+      }
+      spool.drum.rotation.y=spin
       spool.drum.scale.set(scale,1,scale)
       const unreel=smooth(30.991,31.246,t)
       const handle=m.arms[0].end.getWorldPosition(v()).lerp(m.arms[1].end.getWorldPosition(v()),.5)
