@@ -1,0 +1,143 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { Group, Quaternion, Ray } from 'three'
+import { terrain } from '../src/clearing.js'
+import { planTree } from '../src/layout.js'
+import { v } from '../src/shared.js'
+import { makeCast } from '../src/cast/index.js'
+
+const cast=makeCast(new Group(),{},planTree())
+const {santa,deer}=cast.actors
+const aspects=[16/9,390/844]
+const sample=(t,aspect,variant=1,reduced=false,base=42.916)=>cast.update({
+  story:null,time:base+t*1.25,seed:7177,quality:1,aspect,reduced,
+  action:variant==null?null:{id:'deer',variant,t},
+})
+const pad=leg=>leg.hoof.localToWorld(v(0,-.067,.021))
+let field
+cast.root.traverse(n=>{
+  if(n.renderOrder===11&&n.geometry?.attributes.pointSize)field=n.geometry
+})
+const powder=()=>{
+  const {alphaKind,pointSize}=field.attributes,points=[]
+  for(let i=0;i<field.instanceCount;i++){
+    if(alphaKind.getY(i)===1)points.push(v().fromBufferAttribute(pointSize,i))
+  }
+  return points
+}
+
+// 从每个掌面、拇指和指端的实顶点沿手掌法线投向吻部或额头。距离为负表示皮面越过了毛面。
+const vertices=(actor,node)=>{
+  const points=[]
+  for(const {geometry} of actor.blocks){
+    const {bone,position}=geometry.attributes
+    for(let i=0;i<bone.count;i++){
+      if(bone.getX(i)===node.userData.bone&&!bone.getZ(i))points.push(v().fromBufferAttribute(position,i))
+    }
+  }
+  return points
+}
+
+function separation(arm,nose){
+  const target=nose?deer.nose:deer.head
+  const triangles=[]
+  for(const {geometry} of deer.blocks){
+    const {bone,position}=geometry.attributes,indices=geometry.index.array
+    for(let i=0;i<indices.length;i+=3){
+      if(bone.getX(indices[i])!==target.userData.bone)continue
+      const abc=[0,1,2].map(k=>v().fromBufferAttribute(position,indices[i+k]))
+      if(abc.some(p=>nose?p.z>.031:p.y>.061&&p.z>.007&&Math.abs(p.x)<.096))triangles.push(abc)
+    }
+  }
+  const outward=v(arm===santa.arms[0]?-1:1,0,0).applyQuaternion(arm.end.getWorldQuaternion(new Quaternion()))
+  outward.applyQuaternion(target.getWorldQuaternion(new Quaternion()).invert())
+  const ray=new Ray(v(),outward.clone().negate()),point=v()
+  let gap=Infinity
+  for(const node of [arm.end,arm.finger]){
+    for(const p of vertices(santa,node)){
+      ray.origin.copy(target.worldToLocal(node.localToWorld(p))).addScaledVector(outward,.096)
+      for(const abc of triangles){
+        if(ray.intersectTriangle(...abc,false,point))gap=Math.min(gap,ray.origin.distanceTo(point)-.096)
+      }
+    }
+  }
+  return gap
+}
+
+test('两次落蹄后雪粉从原脚印扬起，倒拖可复采，减少动态不喷粉',()=>{
+  const leg=deer.legs[0]
+  assert.ok(leg.fore&&leg.side<0)
+  for(const aspect of aspects)for(const variant of [0,1]){
+    for(const [raise,land] of [[.889,1.141],[1.459,1.688]]){
+      sample(raise,aspect,variant)
+      const p=pad(leg)
+      assert.ok(p.y-terrain(p.x,p.z)>.1)
+      if(raise<1)assert.equal(powder().length,0)
+      const b=sample(land,aspect,variant)
+      const print=pad(leg)
+      const target=b.scrapes.find(mark=>mark.time===land)
+      assert.ok(print.distanceTo(target.point)<1e-7)
+      assert.ok(Math.abs(print.y-terrain(print.x,print.z))<.008)
+      sample(land+.061,aspect,variant)
+      const snow=powder()
+      assert.ok(snow.length>5&&snow.every(point=>point.distanceTo(print)<.15))
+      sample(3.37,aspect,variant)
+      sample(land+.061,aspect,variant)
+      assert.deepEqual(powder(),snow)
+      sample(land+.061,aspect,variant,true)
+      assert.equal(powder().length,0)
+    }
+  }
+})
+
+test('会合与回转沿雪坡锁定四蹄和双靴，出入待机时关节连续',()=>{
+  const feet=deer.legs.map(leg=>vertices(deer,leg.hoof).filter(p=>p.y<-.055))
+  const world=()=>[deer,santa].flatMap(a=>a.nodes.flatMap(n=>n.matrixWorld.elements))
+  const p=v()
+  for(const aspect of aspects){
+    for(const t of [0,5.18]){
+      sample(t,aspect,null,true)
+      const idle=world()
+      sample(t,aspect,1,true)
+      assert.ok(world().every((x,i)=>Math.abs(x-idle[i])<1e-8))
+    }
+    const last=[]
+    for(let n=0;n<=208;n++){
+      const b=sample(n/40,aspect)
+      for(const [i,leg] of deer.legs.entries()){
+        const mark=b.deerFeet[i],point=pad(leg)
+        assert.ok(point.distanceTo(mark.point)<1e-7)
+        assert.ok(leg.upper.userData.stretch<1.08)
+        if(mark.lift>1e-10){last[i]=null;continue}
+        if(last[i])assert.ok(point.distanceTo(last[i])<1e-7)
+        last[i]=point
+        let low=Infinity
+        for(const toe of feet[i]){
+          p.copy(toe).applyMatrix4(leg.hoof.matrixWorld)
+          low=Math.min(low,p.y-terrain(p.x,p.z))
+        }
+        assert.ok(low<0&&low>-.011)
+      }
+      for(const [i,leg] of santa.legs.entries()){
+        const mark=b.santaFeet[i]
+        if(!mark.weight){last[4+i]=null;continue}
+        const point=leg.end.localToWorld(leg.pad.clone())
+        assert.ok(point.distanceTo(mark.point)<1e-7)
+        if(last[4+i])assert.ok(point.distanceTo(last[4+i])<1e-7)
+        last[4+i]=point
+      }
+    }
+  }
+})
+
+test('老人先用掌心接鼻，再沿鹿额轻抚，等待时长不改变手套的实际间隙',()=>{
+  for(const aspect of aspects){
+    const arm=santa.arms[aspect<.77?1:0]
+    for(const base of [0,93.29])for(const t of [2.014,2.114,2.48,2.614,2.83]){
+      sample(t,aspect,1,false,base)
+      const gap=separation(arm,t<2.2)
+      assert.equal(arm.upper.userData.stretch,1)
+      assert.ok(gap>=0&&gap<.0009,`第 ${t} 秒手套离鹿面 ${gap}`)
+    }
+  }
+})

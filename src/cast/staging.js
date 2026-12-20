@@ -54,6 +54,53 @@ function knockRoute(b,act) {
   b.santaStride={time:t,period:turn?.462:.246,route}
 }
 
+// 横屏只要换向靠近。竖屏的两位先沿雪场外缘走，越过两只盒子和兔子的长耳再转进来。
+// 记录这条曲线的任意时刻，让支撑脚在整个受力段留在同一枚雪印里。
+function visit(b,t,portrait){
+  // 竖屏相距较远，回程先沿外弧转身小跑，在树下绕回自己的脚印。
+  const home=(id,time,origin,yaw)=>{
+    const left=id==='deer',end=5.038
+    const p=left?path(time,[2.941,-.803,0,3.518],[3.312,-.997,0,3.861],
+      [3.665,-1.821,0,3.99],[3.998,-2.971,0,3.63],[4.273,-3.636,0,2.967],
+      [4.566,-3.734,0,2.011],[4.812,-3.337,0,1.613],[end,origin.x,0,origin.z])
+      :path(time,[2.941,.701,0,3.493],[3.312,.974,0,3.916],
+      [3.665,1.849,0,4.039],[3.998,3.157,0,3.776],[4.273,3.921,0,2.938],
+      [4.566,4.014,0,1.679],[4.812,3.716,0,1.037],[end,origin.x,0,origin.z])
+    p.y=terrain(p.x,p.z)
+    const direction=left?-1:1
+    const face=pose(time,[2.941,left?1.236:-1.284],[3.233,-.36*direction],[3.513,1.064*direction],
+      [3.752,1.778*direction],[4.095,2.544*direction],[4.325,3.233*direction],
+      [4.634,4.173*direction],[4.873,5.281*direction],[end,TAU*direction+yaw])
+    return {p,yaw:face}
+  }
+  const route=(id,keys,turns)=>{
+    const origin=b[id],yaw=b[id+'Yaw']
+    const begin=portrait?.247:.743,arrive=portrait?2.084:2.099,leave=2.941,end=portrait?4.956:4.53
+    return time=>{
+      if(portrait&&time>=leave)return home(id,time,origin,yaw)
+      const u=clamp((time-begin)/(arrive-begin))*(1-clamp((time-leave)/(end-leave)))
+      const p=path(u,[0,origin.x,0,origin.z],...keys)
+      p.y=terrain(p.x,p.z)
+      const face=pose(u,[0,yaw],...turns)
+      return {p,yaw:face}
+    }
+  }
+  b.visit=portrait?route('deer',[
+    [.191,-3.084,0,2.417],[.371,-3.027,0,3.113],[.565,-2.41,0,3.569],[.812,-1.33,0,3.62],[1,-.803,0,3.518],
+  ],[[.221,.071],[.413,.509],[.633,1.29],[.807,1.364],[1,1.236]])
+    :route('deer',[[1,4.94,0,1.288]],[[1,-1.438]])
+  const step=portrait?route('santa',[
+    [.163,3.586,0,1.631],[.361,3.624,0,2.733],[.539,3.113,0,3.465],[.818,1.329,0,3.551],[1,.701,0,3.493],
+  ],[[.168,.252],[.356,-.116],[.532,-.855],[.789,-1.43],[1,-1.284]])
+    :route('santa',[[1,3.383,0,1.133]],[[1,1.365]])
+  const deer=b.visit(t),santa=step(t)
+  b.deer=deer.p
+  b.deerYaw=deer.yaw
+  b.santa=santa.p
+  b.santaYaw=santa.yaw
+  b.santaStride={time:t,period:portrait?.271:.421,route:step}
+}
+
 function freeScene(b,frame,plan) {
   const {action:act,reduced}=frame
   if(!act)return
@@ -81,20 +128,7 @@ function freeScene(b,frame,plan) {
     b.robin.y+=fade*(.237*arc(.19,.847,t)+.36*arc(3.467,4.091,t))
     b.robinYaw=pose(t,[.19,-.451],[.72,2.43],[3.589,8.281],[4.091,TAU-.451])
   }else if(id==='deer'&&variant) {
-    const touch=hold(.743,2.099,2.941,3.98,t)
-    const left=frame.aspect<.77
-    if(!left) {
-      place(b,'deer',ground(4.94,1.288),-1.438,touch)
-      place(b,'santa',ground(3.383,1.133),1.365,touch)
-    }else {
-      // 竖屏鹿和老人分立两侧，先沿外圈上前会合。
-      place(b,'deer',ground(-.803,3.518),1.236,touch)
-      place(b,'santa',ground(.701,3.493),-1.284,touch)
-      b.deer.z+=.772*Math.sin(touch*Math.PI)
-      b.santa.z+=1.003*Math.sin(touch*Math.PI)
-      b.deer.y=terrain(b.deer.x,b.deer.z)
-      b.santa.y=terrain(b.santa.x,b.santa.z)
-    }
+    visit(b,t,frame.aspect<.77)
   }else if(id==='santa'&&variant===2&&act.box){
     knockRoute(b,act)
   }

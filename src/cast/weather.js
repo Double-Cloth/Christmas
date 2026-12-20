@@ -204,9 +204,7 @@ export function makeWeather(root) {
       for(const start of [54.067,55.975,57.778,59.013,60.701,62.57,72.294])field.breath(nose,t-start,yaw)
       field.breath(nose,paw-1.934,yaw,1.176)
       if(paw>0){
-        const heel=d.legs[0].hoof.getWorldPosition(v())
-        heel.y=terrain(heel.x,heel.z)+.014
-        for(const start of [.889,1.459])field.spray(heel,paw-start,23,b.deerYaw)
+        for(const {point,time,heading} of b.scrapes)field.spray(point,paw-time,23,heading)
         if(action?.variant===0)for(const side of [-1,1]) {
           const tip=d.head.localToWorld(v(side*.311,.427,-.138))
           field.spray(tip,paw-2.862-.047*side,18,0,.861,true,.765)
