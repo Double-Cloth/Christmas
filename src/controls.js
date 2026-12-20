@@ -234,7 +234,12 @@ export function controls(canvas,rig,tree,plan,ornaments,cast,gifts,contents,hous
     else mute(event)
   }
   for(const type of ['pointerup','pointercancel','lostpointercapture','blur'])seek.addEventListener(type,releaseSeek)
-  back.addEventListener('click',()=>{clear();focusCanvas()})
+  back.addEventListener('click',()=>{
+    // 「返回树下」直接离开小屋。「回到小屋」与 Esc 仍可只折起信纸。
+    if(words.expanded)words.read(false)
+    clear()
+    focusCanvas()
+  })
   byId('read').addEventListener('click',()=>{interact();words.read(!words.expanded)})
   const soundLabels={
     muted:'开启全部声音',
