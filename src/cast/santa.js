@@ -340,7 +340,40 @@ function parcelBag(s,body) {
     s.lens(ring,cordovan,KNIT,[0,-.03,0],[.019,.03,.022],{sides:11})
     straps.push({strap,ring,side})
   }
-  return {sack,mouth,drawstring:cord,straps}
+  // 袋内的承托盘由皮风箱和内筒托起。盘顶整圈同高，盒底与双掌交接时才卸压。
+  const bellows=s.joint(sack)
+  const tray=s.joint(sack)
+  function shell(node,code,material,rows) {
+    s.plane(node,code,material,36,rows.length-1,(u,t)=>{
+      const [y,x,z]=rows[Math.round(t*(rows.length-1))]
+      return v(x*Math.sin(u*TAU),y,z*Math.cos(u*TAU))
+    })
+  }
+  shell(bellows,umber,HIDE,Array.from({length:29},(_,i)=>[
+    i/28,i%2?.125:.089,i%2?.109:.074,
+  ]))
+  for(const y of [.004,.957])shell(bellows,gold,METAL,[
+    [y,.121,.107],[y+.014,.133,.113],[y+.034,.133,.113],[y+.039,.121,.107],
+  ])
+  shell(tray,'#75412b',HIDE,[
+    [-.036,.001,.001],[-.036,.206,.167],[-.027,.236,.184],[-.009,.236,.184],
+    [0,.228,.178],[0,.001,.001],
+  ])
+  shell(tray,gold,METAL,[[-.024,.239,.187],[-.014,.239,.187]])
+  // 解开肩带后，铜轴上的分节撑杆能拉也能推。两端沿腰带和袋颈滚边滑动。
+  const reel=s.joint(body),lead=s.joint(body),eyelet=s.joint(body)
+  s.lens(reel,umber,HIDE,[0,0,-.015],[.04,.041,.029],{sides:15})
+  s.lens(reel,gold,METAL,[0,0,.002],[.032,.031,.014],{sides:15})
+  s.lens(eyelet,gold,METAL,[0,0,0],[.022,.022,.022],{sides:12})
+  for(let i=0;i<6;i++){
+    const y=i/24,r=.018-.00165*i
+    shell(lead,i%2?'#8c562e':'#b57a3d',METAL,[
+      [y,r,r],[y+.0417,r,r],[y+.0417,r-.0018,r-.0018],
+    ])
+    shell(lead,gold,METAL,[[y+.036,r+.0016,r+.0016],[y+.0417,r+.0016,r+.0016]])
+  }
+  const harness={reel,lead,eyelet,slider:u=>point(u,.359,.027)}
+  return {sack,mouth,drawstring:cord,straps,bellows,tray,harness}
 }
 
 export function makeSanta(parent) {

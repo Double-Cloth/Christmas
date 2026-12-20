@@ -8,6 +8,7 @@ import { reflection, worldVertex } from './materials.js'
 import { fallenNeedles, terrain } from './clearing.js'
 import { gifts } from './layout.js'
 import { lidTap } from './cast/track.js'
+import { handles, uncover } from './cast/carry.js'
 
 const paperFragment=reflection+/* glsl */`
   uniform vec3 dye;
@@ -51,7 +52,7 @@ const paperFragment=reflection+/* glsl */`
 `
 
 const clearSpace=[[-1.63,3.85,-.19],[.86,4.33,.16],[2.25,3.81,.22]]
-const release=[63.15,67.15,70.55]
+
 const cloth={train:'#124632',musicBox:'#711e35',letter:'#74253b',whale:'#103d5e',camera:'#265043',cleats:'#53333d'}
 
 export function clearances({w,h,d}) {
@@ -86,6 +87,32 @@ function flecks(parent,w,d,index) {
     pieces.visible=!reduced&&time>1.84&&time<3.5
     if(pieces.visible)pieces.geometry.instanceCount=42+Math.round(5+5*Math.sin(uniforms.uVariant.value+index))
   }
+}
+
+// 两个提耳共轴。轴座缝在短边外侧，提耳抬起后掌背从下方穿入。
+function boxHandles(body,base,spec,index,m) {
+  const {pivot,length}=handles(spec,index,0)
+  const shaft=group(body,v(pivot.x,pivot.y,0))
+  shaft.name='提耳'
+  function rod(owner,mat,q,radius,height,across=true) {
+    const part=mesh(owner,new T.CylinderGeometry(radius,radius,height,16),mat,q)
+    if(across)part.rotation.x=Math.PI/2
+  }
+  for(const flank of [-1,1]){
+    const z=flank*pivot.z
+    rod(shaft,m.bronze,v(0,-length,z),.016,.212)
+    for(const side of [-1,1]) {
+      const edge=z+side*.102
+      rod(shaft,m.gold,v(0,-length*.5,edge),.009,length,false)
+      rod(shaft,m.gold,v(0,-length,edge),.0173,.022)
+      rod(base,m.gold,v(pivot.x,pivot.y,edge),.021,.043)
+      const tab=mesh(base,new T.CylinderGeometry(.034,.034,.013,17),m.bronze,
+        v(pivot.x-Math.sign(pivot.x)*.013,pivot.y,edge))
+      tab.rotation.z=Math.PI*.5
+    }
+  }
+  joinParts(shaft)
+  return shaft
 }
 
 function parcel(parent,spec,index,m,clearing) {
@@ -125,6 +152,7 @@ function parcel(parent,spec,index,m,clearing) {
     round(base,m.gold,.011,.007,d-.013,s*(w*.5-.006),lower-.007,0,.003)
     round(base,m.gold,.214,.085,.02,s*w*.29,lower-.039,-d*.5-.005)
   }
+  const handle=boxHandles(body,base,spec,index,m)
   joinParts(base)
   // 单独做可滑动的榫轴。掀盖前先沿两根铜销上移，避免内衬刮过止口。
   const hinge=group(body,v(0,lower,-d*.5-.014))
@@ -182,7 +210,7 @@ function parcel(parent,spec,index,m,clearing) {
     const destination=portrait?photoStage:travel
     const sidestep=portrait&&index<2
     const moving=smooth(sidestep?.313:.048,portrait?1.36:.716,age)
-    body.visible=t>=release[index]
+    body.visible=t>=uncover[index]
     body.position.copy(work?.boxes[index]??origin)
     body.position.lerp(destination,moving)
     const pos=body.position
@@ -194,6 +222,8 @@ function parcel(parent,spec,index,m,clearing) {
     const tap=lidTap(action,index)
     const shake=wrapBounce(index,t,tap)
     if(!body.visible)return
+    const {side,turn:angle}=handles(spec,index,t)
+    handle.rotation.z=side*angle
     body.position.y-=.011*tap
     if(lining!==box.id) {
       lining=box.id

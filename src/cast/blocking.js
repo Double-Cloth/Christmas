@@ -3,6 +3,8 @@ import { gifts, span } from '../layout.js'
 import { climb, climbCrown, forks, station } from './climb.js'
 import { hoist } from './hoist.js'
 import { guideStar } from './star.js'
+import { portage, uncover } from './carry.js'
+import { landTime } from '../wrapping.js'
 import { boughs } from './perch.js'
 import { along, arc, ground, hold, hopRoute, path, pose } from './track.js'
 
@@ -190,9 +192,52 @@ export function santaRoute(t,aspect=16/9,deerPlace=deerRoute(t,aspect)) {
   const riding=1-smooth(61.07,62.063,t)
   const mounted=along(deer,deerYaw,-.812*smooth(60.8,61.68,t),.611+.117*arc(60.837,61.46,t),-.05)
   santa.lerp(mounted,riding)
-  const santaYaw=pose(t,[60.71,-1.23],[61.526,-.919],[62.618,-.327],[63.133,-1.526],[63.692,-1.917],
+  let santaYaw=pose(t,[60.71,-1.23],[61.526,-.919],[62.618,-.327],[63.133,-1.526],[63.692,-1.917],
     [64.19,-1.973],[65.288,-1.995],[66.21,-2.034],[66.744,.128],[67.125,1.251],[67.729,1.116],[68.417,1.621],
     [69.79,2.194],[70.522,1.274],[71.138,1.484],[72.12,2.069],[72.403,2.586],[72.661,2.341],[73.312,2.021],[73.837,2.273],[75.092,-.1],[76.596,-.29])
+  if(t>62.44&&t<72.38)for(const [i,spec] of gifts.entries()){
+    const grip=portage(t,spec,i)
+    if(!grip)continue
+    const p=along(parcels(t)[i],spec.yaw,grip.x,0,grip.z)
+    santa.lerp(ground(p.x,p.z),grip.lift)
+    santaYaw=mix(santaYaw,grip.heading,grip.lift)
+  }
+  // 放稳前一盒后把转身分摊到整个往返，避免两次走位权重叠加时挤出一步长跨。
+  for(let i=0;i<2;i++){
+    const start=landTime[i]+.042,end=uncover[i+1]-.158
+    if(t<=start||t>=end)continue
+    const ends=[i,i+1].map((k,j)=>{
+      const spec=gifts[k],at=j?end:start
+      const grip=portage(at,spec,k)
+      return {p:along(parcels(at)[k],spec.yaw,grip.x,0,grip.z),yaw:grip.heading}
+    })
+    const f=(t-start)/(end-start)
+    const ease=x=>x<.164?x*x/.328:x-.082
+    const step=f<.5?ease(f)/.836:1-ease(1-f)/.836
+    santa.copy(ends[0].p).lerp(ends[1].p,step)
+    santa.y=ground(santa.x,santa.z).y
+    santaYaw=mix(ends[0].yaw,ends[1].yaw,smooth(0,1,f))
+  }
+  if(t>71.986&&t<74.354){
+    const arc=path(t,[71.986,-1.045,1.881,.091],[72.094,-1.04,1.904,.154],
+      [72.155,-1.04,2.031,.385],[72.215,-.962,2.38,.724],[72.267,-.712,2.836,.926],
+      [72.329,-.371,3.081,.997],[72.506,-.326,3.101,1.012],[72.722,-.535,2.679,1.04],
+      [73.02,-.939,2.437,.783],[73.326,-.951,2.517,.639],[73.831,-.961,2.524,.656],
+      [74.054,-.922,2.383,.817],[74.354,-.523,1.511,.979])
+    const target=along(parcels(t)[2],gifts[2].yaw,arc.x,0,arc.z)
+    const weight=hold(71.986,72.047,74.052,74.354,t)
+    santa.lerp(ground(target.x,target.z),weight)
+    santaYaw=mix(santaYaw,arc.y,weight)
+  }
+  // 退开时让衣摆先绕出缎带和星签，经过右侧盒沿后再收回到挥手位置。
+  if(t>73.938&&t<76.324) {
+    const x=.211*hold(74.769,75.416,75.642,76.283,t)
+      +(portrait?.163*hold(75.082,75.589,76.029,76.324,t):0)
+    const z=.352*hold(73.938,74.294,75.516,76.071,t)
+    const p=along(santa,gifts[2].yaw,x,0,z)
+    santa=ground(p.x,p.z)
+  }
+
   return {p:santa,yaw:mix(santaYaw,deerYaw,riding)}
 }
 
