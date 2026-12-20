@@ -139,8 +139,11 @@ export function animateRabbit(a,f,b) {
   const train=f.gift?.id==='train'?f.gift:null
   if(train?.root) {
     const p=train.root.localToWorld(trainHead(train))
-    const local=a.root.worldToLocal(p)
-    const w=smooth(-.29,2.894,train.show)*(1-(train.close??0))
+    // 眼睛跟着车头，脖子稍后跟转。两次都从轨道里程重算，允许从中间直接定位。
+    const prior={...train,elapsed:Math.max(0,(train.elapsed??0)-.092),show:train.show-.092}
+    const local=a.root.worldToLocal(train.root.localToWorld(trainHead(prior)))
+    const w=b.rail??0
+    b.engine={aim:p,weight:w}
     a.head.rotation.y+=clamp(Math.atan2(local.x,local.z),-.992,.992)*w
     a.head.rotation.x+=clamp(Math.atan2(.504-local.y,Math.hypot(local.x,local.z)),-.864,.641)*w
   }
@@ -153,6 +156,10 @@ export function animateRabbit(a,f,b) {
     rest.y+=.217*(b.cheer??0)+.096*snap
     rest.z+=.049*snap-.019*(b.cheer??0)
     rest.x+=side*.057*(b.cheer??0)
+    if(b.rail){
+      rest.z-=.064*b.rail
+      rest.y+=.031*b.rail
+    }
     let target, contact=0
     if(prod&&i===0){target=v(-.175,.386,.153);contact=prod}
     if(pull){target=b.basket.clone().add(v(-.214,.332,.138+side*.087));contact=pull}

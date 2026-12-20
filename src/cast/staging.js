@@ -2,6 +2,7 @@ import { clamp, mix, polar, smooth, TAU, v } from '../shared.js'
 import { gifts, span } from '../layout.js'
 import { terrain } from '../clearing.js'
 import { homeBeat } from '../beats.js'
+import { railSeat, seatTime } from '../treasures/train.js'
 import { along, arc, blocking, ground, hold, path, pose } from './blocking.js'
 import { hornRest } from './perch.js'
 import { forks, transfer } from './climb.js'
@@ -265,6 +266,40 @@ function joinPitch(b,g) {
   if(g.match)b.match={ball:g.match,look:smooth(6.875,7.174,t),turn:smooth(6.982,7.284,t)}
 }
 
+function watchTrain(b,g) {
+  const {slot,root}=g
+  const t=seatTime(g.show,g.close)
+  if(t<=-.156)return
+  const red=slot==='red',green=slot==='green'
+  const {axis,z,span,height}=railSeat(slot)
+  const edge=(gifts[['green','ivory','red'].indexOf(slot)]?.w??1.25)*.5/root.scale.x
+  const anchor=v(red?-.68:green?-edge+.008:-.609,.008,red?.09:green?.246:.16)
+  const facing=root.getWorldDirection(v())
+  const yaw=Math.atan2(facing.x,facing.z)+Math.PI*.5
+  const steps=green?[
+    [.706,1.148,ground(-2.814,2.697),-.141,.235],
+    [1.301,1.749,ground(-3.025,3.487),.174,.214],
+  ]:red?[
+    [.016,.46,ground(-1.739,2.767),.952,.219],
+    [.571,1.016,ground(-.541,3.113),1.161,.287],
+    [1.133,1.561,ground(.482,3.629),1.038,.238],
+  ]:[
+    [.416,.861,ground(-2.312,2.782),.738,.271],
+    [1.017,1.476,ground(-1.17,3.411),.988,.254],
+  ]
+  steps.push([1.941,2.762,root.localToWorld(anchor.clone()),yaw,green?.442:.57,green?-.119:-.213,.057,'deck'])
+  const hop=hopRoute(t,b.rabbit,b.rabbitYaw,steps)
+  // 两脚后跟退到板中线后方，前趾始终留在嵌铜边条里。小跳落地前就要完成收脚。
+  const settle=smooth(1.945,2.616,t)
+  hop.offset=v(anchor.z-z,height-anchor.y,axis-span*.5-anchor.x).multiplyScalar(root.scale.x)
+  hop.offset.z-=.061
+  hop.offset.multiplyScalar(settle)
+  b.rail=settle
+  b.rabbitHop=hop
+  b.rabbit=hop.position
+  b.rabbitYaw=hop.yaw
+}
+
 function listen(b,g) {
   const {slot,root}=g
   const red=slot==='red',green=slot==='green'
@@ -300,11 +335,7 @@ function present(b,frame) {
   const {id,show,slot}=g
   if(id==='camera')tableau(b,g)
   else if(id==='train'){
-    const w=gifts[['green','ivory','red'].indexOf(slot)]?.w??1.25
-    const edge=w*.5/g.root.scale.x
-    const x=slot==='red'?-.68:slot==='ivory'?-.609:-edge+.008
-    const z=slot==='red'?.09:slot==='ivory'?.16:.246
-    fromBox(b,g,'rabbit',v(x,.008,z),1.875,smooth(-.69,2.762,show),.291)
+    watchTrain(b,g)
   }else if(id==='musicBox'){
     listen(b,g)
   }else if(id==='cleats'){
