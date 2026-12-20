@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+<defs>
+<radialGradient id="sky" cx=".37" cy=".27" r=".72"><stop stop-color="#20436a"/><stop offset="1" stop-color="#071427"/></radialGradient>
+<radialGradient id="spark"><stop stop-color="#fff"/><stop offset=".15" stop-color="#fff2af"/><stop offset=".43" stop-color="#ffcc6b" stop-opacity=".54"/><stop offset="1" stop-color="#ed8e27" stop-opacity="0"/></radialGradient>
+<linearGradient id="gold" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#fff6c9"/><stop offset=".45" stop-color="#eac284"/><stop offset=".8" stop-color="#fff4c5"/><stop offset="1" stop-color="#c1904e"/></linearGradient>
+</defs>
+<rect x="4" y="4" width="248" height="248" rx="61" fill="url(#sky)" stroke="#36516c" stroke-width="2"/>
+<path d="M60 33l2 9 10 2-10 2-2 10-2-10-10-2 10-2Z M210 153l3 13 12 2-12 3-3 13-3-13-12-3 12-2Z M188 41l2 7 7 2-7 2-2 7-2-7-7-2 7-2Z" fill="#fff2cc" opacity=".83"/>
+<path d="M128 134L128.00,25.00 155.68,95.91Z" fill="#996133"/>
+<path d="M128 134L155.68,95.91 231.67,100.32Z" fill="#ffefbf"/>
+<path d="M128 134L231.67,100.32 172.78,148.55Z" fill="#96501f"/>
+<path d="M128 134L172.78,148.55 192.07,222.18Z" fill="#e8ad62"/>
+<path d="M128 134L192.07,222.18 128.00,181.09Z" fill="#925022"/>
+<path d="M128 134L128.00,181.09 63.93,222.18Z" fill="#ffc877"/>
+<path d="M128 134L63.93,222.18 83.22,148.55Z" fill="#bd833d"/>
+<path d="M128 134L83.22,148.55 24.33,100.32Z" fill="#ffdfa1"/>
+<path d="M128 134L24.33,100.32 100.32,95.91Z" fill="#975d2f"/>
+<path d="M128 134L100.32,95.91 128.00,25.00Z" fill="#fff1c3"/>
+<path d="M128.00,25.00 155.68,95.91 231.67,100.32 172.78,148.55 192.07,222.18 128.00,181.09 63.93,222.18 83.22,148.55 24.33,100.32 100.32,95.91Z" stroke="url(#gold)" stroke-linejoin="round" fill="none" stroke-width="4"/>
+<path d="M128 134L128.00,25.00" stroke="#fff3bf" stroke-width="1.7"/>
+<path d="M128 134L231.67,100.32" stroke="#fff3bf" stroke-width="1.7"/>
+<path d="M128 134L192.07,222.18" stroke="#fff3bf" stroke-width="1.7"/>
+<path d="M128 134L63.93,222.18" stroke="#fff3bf" stroke-width="1.7"/>
+<path d="M128 134L24.33,100.32" stroke="#fff3bf" stroke-width="1.7"/>
+<circle cx="128" cy="134" r="56" fill="url(#spark)"/>
+<circle cx="128" cy="134" r="8" fill="#fffef3"/>
+</svg>
