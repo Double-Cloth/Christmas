@@ -1,7 +1,8 @@
 import * as T from 'three'
 import { clamp, mesh, shader, smooth, v } from '../shared.js'
 import { basketPressure, terrain } from '../clearing.js'
-import { along, hold } from './blocking.js'
+import { along, hold, threadBeat } from './blocking.js'
+import { sled } from './reel.js'
 import { hoofContact, hoofOffset, trot } from './riders.js'
 
 // 与蹄关节使用相同的支撑点，向前拖进度也能可靠还原留在雪上的足印。
@@ -168,7 +169,14 @@ export function makeGrounding(root) {
     }
     const load=t>=5&&t<32.76?(1-smooth(30.32,31.16,t))*(1+.193*hold(26.63,26.704,28.503,28.59,t)):0
     basketPressure.set(...b.basket,load)
-    if(t>=33.42&&t<40.04)shadow.add(b.spool,0,.433,.447,.519)
+    if(t>=threadBeat.uncover&&t<40.04){
+      const pressure=hold(threadBeat.uncover,33.654,39.317,40.04,t)
+      shadow.add(b.spool,sled.yaw,.426,.319,.397*pressure)
+      for(const z of [-sled.rail,sled.rail]){
+        const skid=along(b.spool,sled.yaw,.006,0,z)
+        shadow.add(skid,sled.yaw,.338,.053,.663*pressure)
+      }
+    }
     if(t>63.15&&t<73.86){
       for(const [i,t0] of [63.15,67.15,70.55].entries()){
         const age=t-t0

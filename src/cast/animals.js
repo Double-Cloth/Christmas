@@ -8,6 +8,7 @@ import { gifts } from '../layout.js'
 import { along, arc, goldBeat, hold, parcelBeat, path, pose } from './blocking.js'
 import { basketSteps, braceFeet, footTarget, forkSteps, leapFeet, plant, stirrupSteps } from './footing.js'
 import { rigging } from './hoist.js'
+import { pressHandle, pushHandle } from './reel.js'
 import { braceGreen, palmGreen } from './receive.js'
 import { facePalm, findCone, touchRabbit } from './forage.js'
 import { starBeat } from './star.js'
@@ -80,7 +81,7 @@ export function animateRabbit(a,f,b) {
   const raise=hold(27.482,27.756,27.811,28.107,t)
   const cheer=hold(28.825,29.046,29.353,29.568,t)
   const clapBeat=clapTime.reduce((hit,at)=>hit+hold(at-.081,at-.005,at+.006,at+.088,t),0)
-  const spindle=hold(33.38,33.913,38.633,39.147,t)
+  const spindle=hold(33.625,33.88,38.633,38.79,t)
   const globe=hold(39.771,40.03,45.684,45.921,t)
   const lift=hold(45.644,45.781,47.708,47.965,t)
   const heave=lift*(b.rig?.crank??0)
@@ -100,7 +101,7 @@ export function animateRabbit(a,f,b) {
     +arc(9.668,9.973,t)+arc(25.942,26.231,t)+b.lift.landing+arc(28.384,28.547,t)+arc(28.926,29.144,t)
   const settle=hold(.972,1.148,1.182,1.314,e)+hold(1.872,2.058,2.097,2.305,e)
   const stride=hold(14.829,15.448,24.813,25.496,t)+hold(25.572,25.666,25.868,25.99,t)
-    +hold(32.194,33.294,36.737,37.396,t)+hold(39.079,39.382,41.081,41.667,t)
+    +hold(39.806,39.984,41.081,41.667,t)
     +hold(63.413,63.761,65.883,66.219,t)+tap*.267+(alt?0:hold(2.913,3.026,3.396,3.499,e))
   const gait=clock*17.392
   const photo=b.photo??0, snap=b.snap??0
@@ -115,6 +116,17 @@ export function animateRabbit(a,f,b) {
     -.283*(jump+first)-.211*(tap+pat)+.114*pull-.226*catchGold+.041*Math.sin(clock*1.873)-.11*turn,
     -.187*idle-.411*turn-.229*catchGold-.16*globe+look*.4+.211*growth-.31*turnRight-.37*cheer,
     -.296*hold(8.268,8.627,9.044,9.513,t)+.161*idle-.168*turn+.167*acorn+.083*Math.sin(clock*1.11),'YXZ')
+  // 先回头再松柄，侧跳回绞盘时让耳梢和围巾晚半拍落下。
+  const retreat=hold(38.573,38.973,39.282,39.604,t)
+  a.head.rotation.y-=1.043*retreat
+  a.body.rotation.y-=.216*retreat
+  a.body.rotation.z+=.172*retreat
+  if(spindle){
+    a.body.rotation.x+=.106*spindle
+    a.body.position.y-=.029*spindle*jump
+    a.head.rotation.x+=.143*spindle
+    a.head.position.z-=.021*spindle
+  }
   a.head.position.z-=.023*catchGold+.052*globe+.038*(jump+first)*catchGold+.024*raise
   a.head.rotation.x-=.119*raise+.136*facing
   const loose=hold(25.244,25.331,25.391,25.506,t)
@@ -185,7 +197,8 @@ export function animateRabbit(a,f,b) {
   }
   a.nose.position.z+=.0044*Math.sin(clock*28.233)*(.19+.75*idle+.76*prod)
   a.nose.position.y+=.0053*Math.cos(clock*27.377)*(.15+.8*idle+.61*turn)
-  const delayed=arc(26.267,26.71,t)+arc(28.599,29.021,t)
+  const settleHop=u=>arc(38.859,39.108,u)+arc(39.166,39.433,u)+arc(39.488,39.759,u)
+  const delayed=arc(26.267,26.71,t)+arc(28.599,29.021,t)+.433*settleHop(t)
   a.tie.rotation.x=.047*Math.sin(clock*2.83)-.082-.136*stride-.314*jump-.211*(first+leap)-.384*delayed
   if(alt)a.tie.rotation.x+=.426*acorn
   a.tie.rotation.z=.134*Math.sin(gait-.29)*stride+clean*.134
@@ -194,7 +207,7 @@ export function animateRabbit(a,f,b) {
     const ear=a.ears[i],side=i*2-1
     const x=e-.073*i,y=t-.116*i
     const spring=arc(.534,1.18,x)+arc(1.263,2.082,x)+arc(7.742,8.164,y)
-      +arc(8.253,8.687,y)+arc(9.41,9.84,y)+arc(26.224,26.696,y)+arc(28.557,29.031,y)
+      +arc(8.253,8.687,y)+arc(9.41,9.84,y)+arc(26.224,26.696,y)+arc(28.557,29.031,y)+.561*settleHop(y)
     const free=hold(.105,.367,.508,.77,x)
     const bob=y>9.34&&y<10.6?Math.sin((y-9.4)*15.7)*Math.exp(-(y-9.4)*2.88):0
     ear.rotation.set(-.047-.155*idle-.564*spring-.191*compress-.142*growth-.316*flinch+.206*prod
@@ -216,7 +229,7 @@ export function animateRabbit(a,f,b) {
     const rise=f.story==null?Math.abs(b.rabbit.y-terrain(b.rabbit.x,b.rabbit.z)):1
     let support=1-smooth(0,.069,rise+.112*(jump+stride+compress+settle))
     if(b.tow)support=smooth(23.327,23.581,t)
-    if(t>=29.421&&t<31.012)support=1-smooth(30.72,31.012,t)
+    if(t>=29.421&&t<30.72)support=1
     if(t>63.234&&t<69.237)support=hold(63.234,63.46,69,69.237,t)
     if(support<1)animalFeet(a,true,gait,stride,jump+.711*settle,compress+prod,jump>0||photo>.29)
     if(support)b.rabbitFeet=a.legs.map((leg,i)=>{
@@ -275,7 +288,7 @@ export function animateRabbit(a,f,b) {
       contact=catchGold
     }
     if(spindle) {
-      target=b.spool.clone().add(v(-.169,.265+.032*Math.sin(t*16+i*3),.082+side*.072))
+      target=along(pushHandle(b.reel,side),b.reel.yaw,-.05027,.023,0)
       contact=spindle
     }
     if(globe){
@@ -316,6 +329,7 @@ export function animateRabbit(a,f,b) {
       q.multiply(new T.Quaternion().setFromAxisAngle(v(0,1,0),Math.PI*.5))
       wrist.quaternion.slerp(q,grip)
     }
+    if(spindle)pressHandle(a.arms[i],spindle)
     if(steady)palmGreen(a.arms[i],steady)
     facePalm(a.arms[i],held)
     if(cheer)clap(a.arms[i],side,cheer,clapBeat)

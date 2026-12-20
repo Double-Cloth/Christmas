@@ -2,6 +2,7 @@ import { clamp, mix, polar, smooth, TAU, v } from '../shared.js'
 import { gifts, span } from '../layout.js'
 import { climb, climbCrown, forks, station } from './climb.js'
 import { hoist } from './hoist.js'
+import { axleAt, escort, runners, sled } from './reel.js'
 import { guideStar } from './star.js'
 import { portage, uncover } from './carry.js'
 import { basketAt, drawBasket, inCup, pickup } from './tow.js'
@@ -146,20 +147,19 @@ function deliver(t,plan,basket) {
   return {gold,red,ice,bow,globe,...guideStar(t)}
 }
 
-// 木轴的中圈引出一小截铜线。木轮沿雪面慢滚，芯筒按已经放出的线长另行旋转。
+// 木轴的中圈引出一小截铜线。木橇顺着雪坡送线，芯筒按已经放出的线长旋转。
 export const threadBeat={uncover:33.42,grasp:34.65,first:35.25,last:39.8,rest:40.125}
 function bobbin(t,spool,wire,plan) {
-  const yaw=-.131,slot=.06235
-  const center=spool.clone()
-  center.y+=.17-.401*(1-hold(threadBeat.uncover,33.683,39.243,40.063,t))
-  const tip=along(center,yaw,slot,.193,.171)
-  const roll=((spool.x+2.154)*Math.sin(yaw)+(spool.z-2.412)*Math.cos(yaw))/.184
+  const {yaw}=sled,slot=.06235
+  const exposed=hold(threadBeat.uncover,33.683,39.243,40.063,t)
+  const {center,tracks}=runners(spool,exposed)
+  const tip=along(spool,yaw,slot,.193+mix(-.231,.17,exposed),.171)
   const lengths=plan.cord?.getLengths()
   const index=wire*((lengths?.length??1)-1),i=Math.floor(index)
   const paid=lengths?mix(lengths[i],lengths[i+1]??lengths[i],index-i):0
   const scale=Math.sqrt(1-.555*(lengths?paid/lengths.at(-1):wire))
   const spin=2*paid/(.14*(1+scale))
-  return {center,tip,yaw,slot,roll,spin,scale,release}
+  return {center,tip,yaw,slot,tracks,spin,scale,release}
 }
 
 // 把最急的两段分摊到整圈，给攀枝和扶星的枝杈预留完整的翼展。
@@ -301,8 +301,7 @@ export function blocking(plan,t=80,aspect=16/9) {
   const start=t<5
   if(start)t=80
   const basket=basketAt(t)
-  const spool=onSnow(path(t,[33.42,-2.154,0,2.412],[34.74,-1.19,0,2.763],[36.37,-.362,0,3.176],
-    [39.081,-.151,0,3.081],[40,-.034,0,2.793]))
+  const spool=axleAt(t)
   const work=deliver(t,plan,basket)
   const air=flight(t,work.starRig,spool,plan)
   const boxes=parcels(t)
@@ -333,7 +332,7 @@ export function blocking(plan,t=80,aspect=16/9) {
   const lift=liftBasket(t,basket,plan.ornaments[GOLD],rabbit,rabbitYaw,work.gold)
   rabbitYaw=lift.yaw
   const tow=t>=23.13&&t<25.55?drawBasket(t,basket):null
-  const rabbitHop=tow?(t>=23.588?tow.hop:null):receive(t)
+  const rabbitHop=tow?(t>=23.588?tow.hop:null):escort(t,lift.exit)??receive(t)
   if(tow){
     const enter=smooth(23.13,23.588,t)
     rabbit.lerp(tow.hop.position,enter)
@@ -346,8 +345,10 @@ export function blocking(plan,t=80,aspect=16/9) {
   const rig=t>=39.46&&t<48.52?hoist(t,plan.ornaments[0]):null
   if(rig) {
     const w=hold(39.46,39.84,47.811,48.52,t)
-    rabbit.lerp(rig.rabbit,w)
-    rabbitYaw=mix(rabbitYaw,1.318,w)
+    if(!rabbitHop){
+      rabbit.lerp(rig.rabbit,w)
+      rabbitYaw=mix(rabbitYaw,1.318,w)
+    }
     work.globe.copy(rig.ball)
     if(t>=41.284&&t<47.763) {
       squirrel.copy(rig.rider)
