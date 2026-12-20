@@ -16,9 +16,63 @@ const end=along(v(-.961,2.462,2.603),4.712,0,0,front)
 const globe=v(-2.295,.591,3.38)
 const brace=ground(-2.837,3.24)
 const liftFrom=ground(-3.081,2.853)
-const wait=pin.clone().add(v(0,-.147,.093))
+export const wait=pin.clone().add(v(0,-.147,.093))
 // 上方导轮的出绳点比轴心低 .03，脚蹬吊环在板上方 .018。
-const fulcrum=pin.clone().add(v(0,-.048,0))
+export const fulcrum=pin.clone().add(v(0,-.048,0))
+
+// 分开的两只铜耳用横销连成一体。树上的闩销接左耳，活动吊钩从正面穿入右耳。
+// 环坯取自原有挂件。闩销与钩背的上缘贴住内圆，吊钩卸力后先下移再退出。
+const eyeScale=.28
+export const hanger={
+  eyeScale,eyeY:-.118,spacing:.072,bore:(.093-.022*Math.cos(Math.PI/7))*eyeScale,
+  bolt:.0085,toe:.006,seat:.144,drum:.051,
+}
+
+// 支架从滑轮下方的轴座接住卷筒，留出绳端的垂直通道。
+export const saddle=anchor.clone().addScaledVector(v(guide.x-anchor.x,0,guide.z-anchor.z).normalize(),hanger.drum)
+saddle.y-=.019
+
+export function catchLine(t,site,rig) {
+  const {eyeY,spacing,bore,toe}=hanger
+  const reach=hold(44.136,45.161,47.864,48.278,t)
+  const inside=hold(45.332,45.547,47.743,47.864,t)
+  const loaded=hold(45.547,taut,hook,47.743,t)
+  const lock=t<5?1:smooth(47.535,hook,t)
+  const seat=along(rig?.loop??site.anchor,site.angle,spacing,eyeY+(bore-toe-.000019)*loaded,.057*(1-inside))
+  const parked=anchor.clone().add(v(-.097,-.139,.037))
+  const grip=parked.lerp(seat,reach)
+  const knot=along(grip,site.angle,0,.052,.028)
+  const slack=reach*(1-(rig?.tension??0))
+  const exit=anchor.clone().add(v(0,-.03,0))
+  const bend=exit.clone().lerp(knot,.5)
+  bend.x-=.052*slack
+  bend.y-=.013*slack
+  return {grip,knot,bend,exit,reach,lock}
+}
+
+// 雪兔拉的是带回簧的小卷筒。先从绳端与导向口求出受力线，再把两只肉垫贴在线的两侧。
+const yaw=Math.atan2(anchor.x-guide.x,anchor.z-guide.z)
+const offset=.088,radius=.024
+export const drive={yaw,side:offset,radius,exit:along(guide,yaw,-offset,-.03,hanger.drum-radius)}
+function hauling(t,rabbit,crank) {
+  const first=hold(45.515,45.653,45.828,45.942,t)
+  const tuck=hold(45.815,45.936,46.022,46.211,t)
+  const back=hold(45.539,45.716,45.824,45.999,t)
+  const low=along(rabbit,1.318,-.098-.009*first+.014*tuck,.295-.082*crank,.194-.023*crank-.053*back)
+  const axis=drive.exit.clone().sub(low).normalize()
+  const side=v(Math.cos(1.318),0,-Math.sin(1.318))
+  side.addScaledVector(axis,-axis.dot(side)).normalize()
+  const palm=v().crossVectors(axis,side)
+  const high=low.clone().addScaledVector(axis,.112)
+  // 腕心到掌垫截面 .038917，加上绳半径 .0074，沿各自的掌面法线外移。
+  const wrists=[low,high].map((p,i)=>p.clone().addScaledVector(side,(i?1:-1)*.04633).addScaledVector(palm,.023))
+  // 松绳先从左掌外侧荡入，卸重后向前摆开。绷紧期间三点共线。
+  const tip=low.clone().addScaledVector(axis,-.115)
+  tip.addScaledVector(side,-.137*(1-hold(45.704,45.776,47.724,47.841,t)))
+  const sweep=hold(45.653,45.715,45.747,45.781,t)+hold(47.708,47.743,47.815,47.916,t)
+  tip.addScaledVector(palm,-.055*sweep-.040*hold(47.716,47.748,47.834,47.937,t))
+  return {low,high,tip,axis,side,palm,wrists}
+}
 
 export function globeLoad(t) {
   const age=t-hook
@@ -99,5 +153,5 @@ export function hoist(t,site) {
   // 空蹬放下时导轮先转向，松鼠仍在原来的雪地脚印上等它。
   const riderYaw=mix(forks.ground.yaw,forks.landing.yaw,pull)
   return {top,bar,yaw,pin,guide,anchor,loop,ball,rabbit,rider,riderYaw,on,across,leap,landAt,
-    turn,crank,tension,weight:hold(board,board+.079,step,land,t),length:top.distanceTo(fulcrum)}
+    haul:hauling(t,rabbit,crank),turn,crank,tension,weight:hold(board,board+.079,step,land,t),length:top.distanceTo(fulcrum)}
 }

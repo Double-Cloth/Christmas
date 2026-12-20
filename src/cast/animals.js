@@ -167,7 +167,15 @@ export function animateRabbit(a,f,b) {
     a.head.position.z-=.046*support+.018*pat+.045*hold(66.689,66.959,67.407,67.71,t)
   }
   a.head.position.z-=.047*loose+.029*pull+.021*recoil
-  a.head.position.x+=.031*lift
+  // 从玻璃背面换到牵绳时先向后收颏，再顺着绳向抬头。
+  const lean=hold(45.03,45.255,47.987,48.273,t)
+  const braceBack=hold(45.537,45.708,47.867,48.112,t)
+  const rock=hold(45.615,45.726,45.885,46.107,t)
+  a.body.position.z-=.039*rock
+  a.body.rotation.x-=(.285-.124*heave)*braceBack+.058*rock
+  a.head.rotation.x+=.178*braceBack
+  a.head.position.z-=.062*lean-.047*braceBack
+  a.head.position.x+=.062*lean
   a.head.rotation.y+=.263*lift
   a.body.rotation.x-=.184*(b.cheer??0)
   if(f.ending!=null){
@@ -275,10 +283,13 @@ export function animateRabbit(a,f,b) {
       contact=globe
     }
     if(lift) {
-      const grip=along(b.rabbit,b.rabbitYaw,-.159+.143*i,.481-.152*heave-.077*i,.233+.011*i-.048*heave)
+      const grip=b.rig.haul.wrists[i]
       if(target)target.lerp(grip,lift)
-      else target=grip
-      contact=Math.max(contact,lift)
+      else target=grip.clone()
+      target.addScaledVector(v(Math.sin(b.rabbitYaw),0,Math.cos(b.rabbitYaw)),-(i?.036:.054)*arc(45.644,45.781,t)**2)
+      if(!i)target.addScaledVector(b.rig.haul.side,-.026*arc(45.678,45.781,t)**2)
+      target.addScaledVector(b.rig.haul.side,side*.036*arc(47.708,47.842,t)**2)
+      contact=t<45.781?1:lift
     }
     const steady=hold(64.943,65.117,i===0?66.691:66.123,i===0?66.872:66.331,t)
     if(steady) {
@@ -295,7 +306,9 @@ export function animateRabbit(a,f,b) {
     }
     const pushing=hold(23.431,23.789,25.581,25.806,t)+turn
     const bend=pushing||helping?v((.557+.84*pushing+.625*helping)*side,-1+.43*catchGold,-.35+.416*pushing+.384*helping):null
-    paws(a,i,target,rest,contact,0,onLift||brace||b.rabbitHop||cheer?1:1.175,bend)
+    // 收肘时给围巾和膝盖让位，右肘前送，左肘向外。保持肩肘腕在同一弯曲面。
+    const elbow=braceBack?v(.557*side,-1,-.35).lerp(i?v(.72,-.741,2.41):v(-1.45,-.44,.389),braceBack):bend
+    paws(a,i,target,rest,contact,0,onLift||brace||b.rabbitHop||cheer?1:1.175,elbow)
     const grip=hold(23.607,23.937,25.335,25.446,t)
     if(grip){
       const wrist=a.arms[i].end
@@ -308,6 +321,14 @@ export function animateRabbit(a,f,b) {
     if(cheer)clap(a.arms[i],side,cheer,clapBeat)
     if(catchGold)cradle(a.arms[i],b.gold,b.rabbitYaw,catchGold)
     if(globe)cradle(a.arms[i],b.globe,b.rabbitYaw,globe*(1-lift))
+    if(lift){
+      const {axis,side,palm}=b.rig.haul
+      const basis=new T.Matrix4().makeBasis(axis.clone().multiplyScalar(i?1:-1),palm,side.clone().multiplyScalar(i?-1:1))
+      const wrist=a.arms[i].end
+      const local=wrist.parent.getWorldQuaternion(new T.Quaternion()).invert()
+      local.multiply(new T.Quaternion().setFromRotationMatrix(basis))
+      wrist.quaternion.slerp(local,lift)
+    }
   }
 }
 
