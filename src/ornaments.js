@@ -3,7 +3,7 @@ import { bow, etching, joinParts, ring, sphere, starPoint, tube, polygon } from 
 import { attribute, common, group, mesh, surface, TAU, v, shader, clamp, smooth, up, random, uniforms } from './shared.js'
 import { GOLD, RED, ICE, threadBeat, goldBeat, goldLoad, hold } from './cast/blocking.js'
 import { globeLoad, hanger, rigging } from './cast/hoist.js'
-import { hookScale, hookDrop, hookWind } from './cast/climb.js'
+import { crystalTop, hookScale, hookDrop, hookWind } from './cast/climb.js'
 import { cradle, guideStar, starBeat, unfold } from './cast/star.js'
 import { reflection, worldVertex } from './materials.js'
 
@@ -264,14 +264,14 @@ export function makeOrnaments(scene,plan,m) {
     entry.body=body
     const top=type==='ice'?2.96:1.39
     const length=Math.max(.02,drop-r*top)
-    if(i===GOLD||i===RED){
+    if(i===GOLD||i===RED||i===ICE){
       const line=group(pivot)
       const loop=group(pivot)
       entry.tether={line,loop}
       fit(line,entry,cord,m.string)
       // 挂环内径大于实际承重枝，在枝梢上套进后向分叉处滑动。
       fit(loop,entry,hook,m.bronze,v(),i===GOLD?r*1.76:hookScale)
-      if(i===RED){
+      if(i===RED||i===ICE){
         // 吊杆从铜环下沿摆动，环本身留在木梢的受力点。
         const seat=hookDrop+.093*hookScale
         const joint=group(pivot,v(0,-seat,0))
@@ -349,11 +349,15 @@ export function makeOrnaments(scene,plan,m) {
     trinket.visible=t>=38.4
     for(const e of entries) {
       const {item,pivot,index:i}=e
-      const start=i===GOLD?5:i===RED?16:i===ICE?37.65:i===3?31.16:i===0?threadBeat.uncover:e.install-.46
+      const start=i===GOLD?5:i===RED||i===ICE?16:i===3?31.16:i===0?threadBeat.uncover:e.install-.46
       pivot.visible=i===0?t>start:t>=start
       if(!pivot.visible)continue
       if(i===0)pivot.scale.setScalar(work?.offer?.open??1)
       if(i===RED)pivot.scale.setScalar(work?.redScale??1)
+      if(i===ICE){
+        pivot.scale.setScalar(work?.iceScale??1)
+        pivot.rotation.y=item.angle+(work?.iceTurn??0)
+      }
       const hit=reduced?99:Math.max(0,time-e.since)
       if(item.type==='bow'){
         tieBow(e,t,hit,story,work)
@@ -376,7 +380,9 @@ export function makeOrnaments(scene,plan,m) {
       if(e.hover)e.hover.value=hoverIndex===item.special?1:0
       if(i===0&&age>=0)pivot.position.y-=globeLoad(t)
       const f=Math.max(0,i===0?t-rigging.release:age)
-      const settle=(i===GOLD?.146:.067+.03*Math.sin(e.phase))*Math.sin((9+Math.sin(e.phase)*2)*f)*Math.exp(-(1.37+.29*Math.sin(e.phase))*f)
+      // 手刚松开时惯性先由指腹卸到吊杆，随后才绕铜环摆动。
+      const sway=i===ICE?smooth(0,.106,f):1
+      const settle=sway*(i===GOLD?.146:.067+.03*Math.sin(e.phase))*Math.sin((9+Math.sin(e.phase)*2)*f)*Math.exp(-(1.37+.29*Math.sin(e.phase))*f)
       const swing=.096*Math.sin(9.5*hit)*Math.exp(-1.71*hit)*(1-smooth(1.65,2.13,hit))
       const wind=i%7===2?uniforms.uWind.value*.62*Math.sin(time*2.13+e.phase):0
       const moving=e.joint??pivot
@@ -388,17 +394,18 @@ export function makeOrnaments(scene,plan,m) {
           else pivot.position.add(hookWind(item))
         }
         const {line,loop}=e.tether
-        const carried=i===GOLD?work?.lift?.ring:work?.redLoop
+        const carried=i===GOLD?work?.lift?.ring:i===ICE?work?.iceLoop:work?.redLoop
         if(age<0&&carried)loop.position.copy(pivot.worldToLocal(carried.clone()))
         else loop.position.set(0,i===GOLD?0:-hookDrop,0)
         const eye=loop.position.clone()
-        if(i===RED)eye.y-=hookScale*.093
-        const tip=i===RED?pivot.worldToLocal(e.body.localToWorld(v(0,item.radius*1.414,0))):
+        if(i!==GOLD)eye.y-=hookScale*.093
+        const top=i===ICE?crystalTop:1.414
+        const tip=i!==GOLD?pivot.worldToLocal(e.body.localToWorld(v(0,item.radius*top,0))):
           v(0,item.radius*1.334-item.drop,0)
         const direction=eye.clone().sub(tip)
         line.position.lerpVectors(tip,eye,.5)
-        const gauge=i===RED?.00283:.0039
-        line.scale.set(gauge,direction.length()+(i===RED?.003:.005),gauge)
+        const gauge=i===GOLD?.0039:.00283
+        line.scale.set(gauge,direction.length()+(i===GOLD?.005:.003),gauge)
         line.quaternion.setFromUnitVectors(up,direction.normalize())
       }
     }

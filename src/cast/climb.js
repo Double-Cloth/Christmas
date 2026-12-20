@@ -13,13 +13,14 @@ export const forks={
   bow:rest(1.521,4.951,2.083,4.11,.031),
   red3:rest(1.912,3.796,2.52,3.658),
   red:rest(1.9988,3.322,1.878,3.659,.027),
-  ice1:rest(.843,4.658,2.318,2.638),
-  ice2:rest(.472,5.516,2.104,3.654),
-  ice3:rest(-.028,6.317,1.647,4.163),
-  ice:rest(-.37,6.971,1.148,4.53,.021),
+  rebound:rest(2.222,3.764,2.867,4.394),
+  ice1:rest(.819,4.658,2.611,4.784),
+  ice2:rest(.472,5.516,2.104,4.726),
+  ice3:rest(.073,6.317,1.883,4.59),
+  ice:rest(-.368,6.971,1.244,4.246,.021),
   down1:rest(-.92,5.312,1.841,4.892),
   down2:rest(-2.103,3.622,2.917,4.658),
-  down3:rest(-1.795,1.823,2.162,4.972),
+  down3:rest(-1.693,1.823,2.332,5.148),
   ground:{at:ground(-1.741,3.259),yaw:4.93,sag:0},
   landing:rest(-.963,2.57,2.313,4.712,.018),
   home:rest(1.94,1.7,2.67,5.731,.018),
@@ -49,15 +50,21 @@ const route=[
   [29.014,29.338,'climb1'],[29.359,29.669,'climb2'],[29.684,30.007,'climb3'],
   [30.034,30.353,'climb4'],[30.386,30.708,'climb5'],[30.747,31.112,'bow'],
   [33.827,34.209,'climb5'],[34.241,34.601,'climb4'],[34.636,34.987,'red3'],[35.021,35.461,'red',.155,.292,.234],
-  [37.16,37.61,'ice1',.417,.783,.717],[37.853,38.237,'ice2',.293,0,.116],
-  [38.344,38.713,'ice3',.275],[38.815,39.157,'ice',.249],
-  [39.643,40.013,'down1',.549],[40.073,40.439,'down2',.571,.126,.205],
+  [37.16,37.337,'rebound',.197,.311,.067],[37.387,37.61,'ice1',.264,.019,.134],[37.853,38.237,'ice2',.293,0,.116],
+  [38.344,38.713,'ice3',.275,0,.391],[38.815,39.157,'ice',.249],
+  [39.643,40.013,'down1',.549,.089,.279],[40.073,40.439,'down2',.571,.126,.205],
   [40.501,40.86,'down3',.593,.434,.423],[40.919,41.284,'ground',.611,0,.144],
 ]
 
 // 从冰晶枝向下的四次落脚。足尖先找着力面，身体约晚两帧压膝，下一蹬再回正。
 const descents=route.filter(([,,id])=>id.startsWith('down')||id==='ground')
 export function descentSeat(t) {
+  // 接力的一蹬很短，掌面先落稳，两次换重都留出屈膝的时间。
+  if(t>=37.07&&t<39.39){
+    return -.018*arc(37.07,37.16,t)-.027*arc(37.337,37.387,t)
+      -.023*arc(37.61,37.725,t)-.017*arc(37.755,37.853,t)
+      -.027*arc(38.237,38.344,t)-.027*arc(38.713,38.815,t)-.017*arc(39.157,39.284,t)
+  }
   if(t<descents[0][1]-.107||t>descents.at(-1)[1]+.162)return 0
   for(const [,land,id]of descents){
     const d=t-land
@@ -94,7 +101,7 @@ export function transfer(t,first,steps) {
     const yaw=angle+Math.atan2(Math.sin(turn),Math.cos(turn))*smooth(.066,.881,f)
     const limb=to
     const air=height?swing:0
-    position.x+=air*(to==='ice1'?mix(dx,-.176,f):dx)
+    position.x+=air*dx
     position.z+=air*dz
     position.y=height?position.y+air*height:mix(startPoint.y,finish.y,smooth(.214,.804,f))
     const grip=height?null:loaded(limb,loads[limb])
@@ -115,8 +122,13 @@ export function hookWind({anchor:{x,y,z}}) {
   return v(1,.3,-.35).multiplyScalar(wind*(.65+.35*Math.sin(z*2+y*3.7+uniforms.uTime.value*1.9-x*.53)))
 }
 
+// 铜托的中心与两掌合拢时的晶心共轴。上孔中心在 2.96，吊杆接到环顶。
+export const iceSeat=(weight=0)=>along(loaded('ice1',weight),forks.ice1.yaw,0,.294,.328)
+export const crystalTop=3.053
+
 function hangByHand(item,center,grip,offset) {
-  const span=item.drop-item.radius*1.414-hookDrop-.093*hookScale
+  const top=item.type==='ice'?crystalTop:1.414
+  const span=item.drop-item.radius*top-hookDrop-.093*hookScale
   center.copy(grip)
   center.y+=span-Math.sqrt(span*span-offset*offset)
   return grip.clone().add(polar(offset,item.angle,item.drop-hookDrop))
@@ -144,10 +156,18 @@ export function climb(t,work,plan) {
     grip.addScaledVector(hookWind(item),smooth(36.118,36.421,t))
     work.redLoop=hangByHand(item,work.red,grip,.109*pass)
   }else if(t>=36.95&&t<37.16)work.red.add(hookWind(plan.ornaments[14]))
-  if(t>=37.65&&t<39.35){
-    const p=along(position,yaw,.024*stage.air,mix(.29,.323,stage.air),.305)
-    work.ice.copy(p.lerp(plan.ornaments[4].point,smooth(39.162,39.35,t)))
-  }
+  if(t>=37.55&&t<39.35){
+    const item=plan.ornaments[4]
+    // 七棱冰晶从叉枝上的铜托中提起。沿途两掌和晶面一起转，末跳前把铜环举过梢尖。
+    const ready=smooth(37.747,37.876,t)
+    const pass=hold(38.741,39.085,39.168,39.35,t)
+    const grip=iceSeat(stage.loads.ice1)
+    grip.lerp(along(position,yaw,0,.333+.027*stage.air,.331),ready)
+    grip.lerp(item.point.clone().add(polar(.073*pass,item.angle,.1096*pass)),smooth(39.061,39.156,t))
+    grip.addScaledVector(hookWind(item),smooth(38.989,39.163,t))
+    work.iceTurn=mix(forks.ice1.yaw,yaw,ready)-forks.ice.yaw
+    work.iceLoop=hangByHand(item,work.ice,grip,.152*pass)
+  }else if(t>=39.35&&t<39.647)work.ice.add(hookWind(plan.ornaments[4]))
   return stage
 }
 
