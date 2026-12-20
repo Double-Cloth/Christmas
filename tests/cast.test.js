@@ -136,6 +136,27 @@ function branchContact() {
   return props
 }
 
+test('承重叉枝的木芯、侧梢和覆雪在静景与换脚时不碰挂球',()=>{
+  const p=v(),a=v(),b=v()
+  const shells=plan.ornaments.filter(item=>item.type!=='bow')
+  for(const t of [29.35,40.43,80]){
+    run(t)
+    for(const rig of cast.bench.roost.beds){
+      const matrices=rig.mat.uniforms.bones.value
+      for(const batch of rig.blocks){
+        const {bone,position}=batch.geometry.attributes
+        for(let i=0;i<bone.count;i++){
+          p.fromBufferAttribute(position,i)
+          a.copy(p).applyMatrix4(matrices[bone.getX(i)])
+          if(bone.getZ(i)>0)a.lerp(b.copy(p).applyMatrix4(matrices[bone.getY(i)]),bone.getZ(i))
+          for(const item of shells)if(a.distanceToSquared(item.point)<(item.radius+.012)**2)
+            assert.fail('承重支杈侵入挂球 '+plan.ornaments.indexOf(item)+'，原片 '+t)
+        }
+      }
+    }
+  }
+})
+
 test('扶星正反 60 Hz 牵绳、分叉落脚、扶正套筒与内肩承托',()=>{
   const wood=branchContact()
   const decor=makeOrnaments(new Group(),plan,materials())
