@@ -130,8 +130,11 @@ function actor({id,variant,box}) {
     [[1.221,'ribbon',.57],[2.673,'chime',.61,.13,86],[3.614,'air',.41]]
 }
 
+// 三种盒高使压雪最低点略有差别。相机还须先横移让出合影站位。
+const press={green:.072,ivory:.075,red:.064}
+const portraitPress={green:.191,ivory:.191,red:.151}
 const unbox=[
-  [.073,'snow',.54],[.291,'grain',.51],[.637,'ribbon',.69,-.14],
+  [.291,'grain',.51],[.637,'ribbon',.69,-.14],
   [.99,'ribbon',.64,.19],[1.34,'paper',.48,-.09],[1.467,'hook',.44,.15],
   [1.538,'latch',.56],[1.834,'paper',.82],[2.121,'grain',.37],[2.375,'wood',.48],
 ]
@@ -275,7 +278,11 @@ export function soundCues(s) {
   const g=s.gift
   if(s.mode==='closing')return s.reduced?fold(g).filter(([,voice])=>voice==='latch'||voice==='snow'):fold(g)
   if(s.mode!=='gift')return []
-  if(!g.action)return s.reduced?[[.768,'ribbon',.51],[2.187,'paper',.57],boxes[g.id].at(-1)]:boxes[g.id]
+  if(!g.action){
+    if(s.reduced)return [[.768,'ribbon',.51],[2.187,'paper',.57],boxes[g.id].at(-1)]
+    const at=(g.id==='camera'?portraitPress:press)[g.slot??'green']
+    return [[at,'snow',.54],...boxes[g.id]]
+  }
   const a=g.action
   let rows
   if(a==='engine')rows=engine(g.state)
