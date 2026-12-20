@@ -5,6 +5,7 @@ import { Group } from 'three'
 import { shadowRig } from '../src/shadows.js'
 import { branchFlex, flexPoint, growFir, layerDelay, trunkHeight, trunkPoint, trunkTime, youngShoots } from '../src/branches.js'
 import { makeFir } from '../src/fir.js'
+import { eyeOf, storyView } from '../src/cinematography.js'
 import { mix, uniforms, v } from '../src/shared.js'
 import { planTree, stringLights } from '../src/layout.js'
 
@@ -142,6 +143,30 @@ test('成熟轮廓、挂点和三百盏灯与原版逐点一致',()=>{
     'ddffea96371dc07cc00424e0f7aa77c0b61825864723552ec91c45b4b1bdd0cd')
   assert.equal(hash(lights.map(l=>round([...l.pos,l.t]))),'5cbcbd5e553fe8019fda13242e21c25e9708ba4e66422f64a9e887a5bfad2b3d')
   assert.equal(hash(cord.getPoints(3600).map(round)),'7748fa878f2ffa9a777ccdd0f53cb8962cf6b535c3865b8cd27828b10e9084f1')
+})
+
+test('退镜抬头期间已经长出来的针叶和雪不换网格，靠近背面仍可使用最高细节',()=>{
+  const tree=makeFir(new Group(),planTree())
+  tree.vary(7177)
+  const all=[...tree.leaves.patches,...tree.flakes.patches]
+  const first=all.map(({parts})=>Math.min(...parts.map(p=>p.begin+layerDelay(uniforms.uVariant.value,p.layer))))
+  for(const aspect of [16/9,390/844])for(const quality of [1,.7])for(const reduced of [false,true]){
+    const seen=[]
+    for(let i=14*30;i<=24*30;i++){
+      const t=i/30
+      uniforms.uStory.value=t
+      uniforms.uGrowth.value=t
+      tree.update(eyeOf(storyView(t,{}, {},aspect,reduced)),quality)
+      for(const [index,{obj}] of all.entries())if(t>first[index]){
+        if(seen[index])assert.equal(obj.geometry,seen[index])
+        seen[index]=obj.geometry
+      }
+    }
+  }
+  const back=tree.leaves.patches.find(({bounds:{center:p}})=>p.z<-2)
+  tree.update(back.bounds.center.clone().multiplyScalar(1.3),1)
+  assert.equal(back.obj.geometry,back.variants[2])
+  uniforms.uStory.value=-1
 })
 
 test('生长投影按绝对秒混合前后档，顺播重用上一档，倒拖不借用未来的树影',()=>{
