@@ -46,6 +46,7 @@ export function growFir(plan) {
   const rand = random(112), flurry = random(562)
   const twigs = [], wood = [], snow = [], sources = [], branches=[], leaders=[]
   const delays=random(7323)
+  const cable=v(-1.171,1.734,2.901),landing=v(-.785,2.712,2.55)
   let layer=0, branch=null
   const green = (a,b,gauge,twist,hue,begin,end,parent,at=0,free=false) => {
     if(b.y<.75||a.distanceToSquared(b)<.0015||plan.inside(b,.112))return false
@@ -86,6 +87,7 @@ export function growFir(plan) {
   }
   // 一枚侧枝先向外舒展，再发出错位的嫩梢，避免出现匀整的鱼骨排列。
   function fan(a,dir,angle,scale,twist,hue,frost,startTime,parent,at) {
+    const leaf=twigs.length,bank=snow.length
     const L=dir.length()
     const top=smooth(6.1,8.4,a.y)
     const duration=(.257+.54*L)*(1-.26*top)
@@ -121,6 +123,18 @@ export function growFir(plan) {
       if(needles&&i<.6*n)powder(start,end,scale*.84,frost*.51,mature,needles)
     }
     if(!cut)powder(a,b,scale*1.03,frost,endTime+.202,first,second)
+    // 绞盘上方的侧枝顺着脚蹬外缘伸展。确定各自的针数和雪量后整簇转向，避免后续随机序列错位。
+    if(!cut&&b.distanceToSquared(landing)<.225**2){
+      const turn=a.z<landing.z-.211?-.67:.669
+      const cluster=new Set([bend,b])
+      for(let i=leaf;i<twigs.length;i++)cluster.add(twigs[i].a).add(twigs[i].b)
+      for(let i=bank;i<snow.length;i++){
+        cluster.add(snow[i].center)
+        snow[i].dir.applyAxisAngle(up,turn)
+      }
+      cluster.delete(a)
+      for(const p of cluster)p.sub(a).applyAxisAngle(up,turn).add(a)
+    }
   }
   function limb(root,angle,length,height,scale,age,offset) {
     const start=trunkTime(root.y)+offset
@@ -245,6 +259,8 @@ export function growFir(plan) {
     green(foot,middle,.9,0,1,t+.045,t+.29,lower)
     green(middle,anchor,.95,0,1,t+.29,t+.46,fork)
     const end=anchor.clone().addScaledVector(u,.195).addScaledVector(up,.095)
+    // 低处挂环的短梢绕着木钩转开，给上行脚蹬让路。
+    if(end.distanceToSquared(cable)<.157**2)end.sub(anchor).applyAxisAngle(up,.954).add(anchor)
     const hook=stick(anchor,end,.014,.004,t+.36,t+.52,fork)
     green(anchor,end,.86,0,.93,t+.46,t+.65,hook)
     for(const side of [-1,1]) {
@@ -275,9 +291,36 @@ export function growFir(plan) {
   }
   const supports=[...branches,...leaders]
   laySnow(supports,snow)
+  combShoots(plan,twigs,snow)
   plan.wood=wood
   plan.roost=point=>bindRoost(wood,point)
   return {wood,twigs,snow,branches,supports}
+}
+
+// 脚蹬经过树腰、停靠横杈、蹬离的三处空间。小针梢从根部扇开，连同原先承着的雪一起转。
+function combShoots(plan,twigs,snow) {
+  const way=[[v(-1.23,1.69,2.894),.211],[v(-.813,2.713,2.632),.406],[v(-.697,3.077,2.673),.25]]
+  const inside=p=>way.some(([c,r])=>p.distanceToSquared(c)<r*r)
+  const turns=new Map()
+  for(const twig of twigs) {
+    const {a,b,center}=twig
+    if(!twig.free||b.z<2.2||!inside(b))continue
+    for(const t of [.39,-.39,.72,-.72,1.1,-1.1,1.42,-1.42,1.79,-1.79]){
+      const tip=b.clone().sub(a).applyAxisAngle(up,t).add(a)
+      const mid=a.clone().lerp(tip,.49)
+      if(inside(tip)||plan.inside(tip,.112)||plan.inside(mid,.112))continue
+      turns.set(twig,t)
+      b.copy(tip)
+      center.copy(mid)
+      break
+    }
+  }
+  for(const {parent,pin,center,dir} of snow) {
+    const t=turns.get(parent)
+    if(!t)continue
+    for(const p of [pin,center])p.sub(parent.a).applyAxisAngle(up,t).add(parent.a)
+    dir.applyAxisAngle(up,t)
+  }
 }
 
 // 以木段和承雪细梢的实际位置定接触点。积雪从枝面开始，上坡、背风、外侧的小片稍迟。
