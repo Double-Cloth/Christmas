@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { prepareCaptions, settings } from '../src/settings.js'
-import { captionFor } from '../src/titles.js'
+import { captionFor, letterOpacity } from '../src/titles.js'
 import { actors, makeStory } from '../src/story.js'
 import { giftIds, performances } from '../src/selection.js'
-import { homeBeat } from '../src/beats.js'
+import { homeBeat, playSeconds, untying } from '../src/beats.js'
 
 const original=settings.captions
 
@@ -95,5 +95,45 @@ test('六款操作提示只在待操作时显示，核心动作结束后回信�
       if(id==='letter')assert.equal(captionFor(scene),null)
       else assert.equal(captionFor(scene).text,original[id])
     }
+  }
+})
+
+test('不同长度的信件从首行依次显字，完成前已呈现全文，回看早期帧也能还原',()=>{
+  const {finish}=performances.letter
+  for(const count of [1,3,8,24,200]){
+    const rows=Array.from({length:count},(_,i)=>i)
+    const previous=rows.map(()=>0)
+    for(let t=2;t<=finish;t+=1/120){
+      for(const i of rows){
+        const alpha=letterOpacity(i,count,t)
+        assert.ok(alpha>=previous[i]&&alpha<=1)
+        if(i>0)assert.ok(alpha<=previous[i-1])
+        previous[i]=alpha
+      }
+    }
+    for(const i of rows){
+      assert.equal(letterOpacity(i,count,finish-.08),1)
+      assert.equal(letterOpacity(i,count,2.1),0)
+    }
+  }
+  assert.ok(letterOpacity(0,8,2.4)>0&&letterOpacity(0,8,2.4)<1)
+  assert.equal(letterOpacity(1,8,2.4),0)
+})
+
+test('回信在完整呈现和动作收尾之间退出不计完成，走完动作只记一次',()=>{
+  const {finish,show}=performances.letter
+  for(const leave of [true,false]){
+    const story=makeStory({fixed:{green:'letter'}})
+    story.open('green')
+    story.tick(playSeconds('gift',untying+show))
+    assert.equal(story.operate('door'),true)
+    story.tick(playSeconds('gift',finish-.001))
+    assert.equal(letterOpacity(23,24,story.s.gift.elapsed),1)
+    assert.deepEqual(story.s.round.order,[])
+    if(leave)story.close()
+    story.tick(playSeconds('gift',.001))
+    assert.deepEqual(story.s.round.order,leave?[]:['green'])
+    story.tick(5)
+    assert.deepEqual(story.s.round.order,leave?[]:['green'])
   }
 })

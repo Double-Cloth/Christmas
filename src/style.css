@@ -180,19 +180,25 @@ select:focus-visible, #seek:focus-visible, #night:focus-visible { outline: 1px s
 #night:focus-visible { outline-color: #e8c9927d; }
 #letter {
   position: absolute; left: 0; top: 0; pointer-events: none; color: #522f1d;
-  font: 400 25px/1.47 SnowSerif, "Noto Serif SC", SimSun, serif;
-  letter-spacing: .064em; display: grid; align-content: center;
-  transform-origin: 0 0; width: 530px; height: 340px; box-sizing: border-box;
-  padding: 10px 42px; text-align: left;
+  font: 400 25px/1.47 SnowSerif, "Noto Serif SC", SimSun, "Microsoft YaHei", "SimSun-ExtB", serif;
+  letter-spacing: .064em; display: grid; grid-template-columns: minmax(0,1fr); place-items: center;
+  transform-origin: 0 0; width: var(--paper-width); height: var(--paper-height); box-sizing: border-box;
+  text-align: left;
 }
-#letter .line { opacity: 0; }
-#letter .line:last-child { text-align: right; }
+#letter .writing { overflow-wrap: anywhere; line-break: strict; white-space: pre-wrap; }
+#letter:not(.spread) .writing { width: max-content; min-width: 62%; max-width: 84%; }
+#letter:not(.spread) .bookmark { display: none; }
+#letter .line { opacity: 0; min-height: 1lh; }
+#letter .single { text-align: center; }
+#letter .signature { text-align: right; }
 #read { bottom: auto; top: max(var(--right),env(safe-area-inset-top)); font-size: 14px; }
 #letter.spread {
-  left: 50%; top: 50%; transform: translate(-50%,-50%);
-  width: min(92vw,22em); height: auto; padding: 2.85em min(6.3vw,2.25em) 1.9em;
-  font-size: min(5vw,calc((100vh - 160px) / 20.8),30px); line-height: 1.79;
-  letter-spacing: .05em;
+  left: 50%; top: var(--letter-top); bottom: var(--letter-bottom); transform: translateX(-50%);
+  display: flex; flex-direction: column; margin-block: auto; pointer-events: auto;
+  width: min(92vw,22em); height: max-content; max-height: calc(100% - var(--letter-top) - var(--letter-bottom));
+  padding: 2.85em min(6.3vw,2.25em) 1.9em;
+  font-size: clamp(17px,min(5vw,calc((100vh - 160px) / 20.8)),30px); line-height: 1.79;
+  letter-spacing: .05em; color-scheme: light;
   background:
     linear-gradient(transparent 49.7%,#9b5f2410 50%,#fff7e6aa 50.3%,transparent 50.8%),
     repeating-linear-gradient(19deg,#82502203 0 1px,transparent 1px 4px),
@@ -214,15 +220,31 @@ select:focus-visible, #seek:focus-visible, #night:focus-visible { outline: 1px s
   height: 1px; width: 9em;
   background: linear-gradient(to right,transparent,#b68a47 40%,transparent 40.1% 60%,#b68a47 60.1%,transparent);
 }
-#letter.spread .line:first-child { margin-bottom: .6em; }
-#letter.spread .line:last-child { margin-top: .6em; color: #883826; }
+#letter.spread .writing {
+  min-height: 0; width: 100%; padding-bottom: .16em;
+  overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y;
+  scrollbar-width: thin; scrollbar-color: #a66e41 #f1dbb8;
+}
+#letter.spread .writing:focus { outline: none; }
+#letter.spread .writing:focus-visible { outline: 1px solid #ab7848; outline-offset: .32em; }
+#letter.spread .bookmark {
+  position: absolute; right: 4px; width: 7px; height: 16px; pointer-events: none;
+  background: linear-gradient(90deg,#83352c,#b04d38,#8f3828);
+  clip-path: polygon(0 0,100% 0,100% 100%,50% 77%,0 100%);
+}
+#letter.spread .salutation { margin-bottom: .6em; }
+#letter.spread .signature { margin-top: .6em; color: #883826; }
 @media (max-height: 545px) {
   #letter.spread {
     padding: .76em min(5vw,2.3em); width: min(94vw,21em);
-    font-size: min(5vw,calc((100vh - 130px) / 13),24px); line-height: 1.42;
+    font-size: clamp(17px,min(5vw,calc((100vh - var(--letter-top) - var(--letter-bottom) - 4px) / 13.1)),24px);
+    line-height: 1.42;
   }
   #letter.spread::before, #letter.spread::after { display: none; }
-  #letter.spread .line:is(:first-child,:last-child) { margin: 0; }
+  #letter.spread .line { margin: 0; }
+}
+@media (max-height: 362px) {
+  #letter.spread { padding-block: .65em; line-height: 1.16; }
 }
 #caption { z-index: 1; }
 #caption.note { font: 400 clamp(13px,1.78vh,16px)/1.74 SnowSans,"Microsoft YaHei",sans-serif; letter-spacing: .092em; }
