@@ -56,7 +56,7 @@ export function hopRoute(t,origin,heading,steps,kind='snow') {
 
 // 手掌与纸盖共同使用这一刻的受力曲线，避免指节到达时纸面仍在上一次回弹的位置。
 export function lidTap(action,index) {
-  if(action?.id==='rabbit'&&index===0)return Math.exp(-(((action.t-2.73)*17)**2))
+  if(action?.id==='rabbit'&&!action.variant&&index===0)return Math.exp(-(((action.t-2.73)*17)**2))
   if(action?.id!=='santa'||action.variant!==2||action.box!==['green','ivory','red'][index])return 0
   return Math.exp(-(((action.t-2.74)*21)**2))+Math.exp(-(((action.t-3.17)*21)**2))
 }

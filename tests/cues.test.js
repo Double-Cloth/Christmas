@@ -12,11 +12,27 @@ import { makeCast } from '../src/cast/index.js'
 import { goldBeat, parcelBeat } from '../src/cast/blocking.js'
 import { rigging } from '../src/cast/hoist.js'
 import { starBeat } from '../src/cast/star.js'
+import { lidTap } from '../src/cast/track.js'
 
 const plan=planTree()
 const score=soundCues({mode:'story'})
 const times=(rows,tone,from=0,to=Infinity)=>rows.filter(([t,name])=>name===tone&&t>=from&&t<to).map(([t])=>t)
 const near=(actual,target,epsilon=1e-7)=>assert.ok(Math.abs(actual-target)<epsilon,actual+' 应接近 '+target)
+
+test('雪兔拍盒和老人叩盖只压动对应的礼盒，挖松果时没有隔空受力',()=>{
+  for(let index=0;index<3;index++){
+    const tap=(id,t,variant=0,box)=>lidTap({id,t,variant,box},index)
+    assert.equal(tap('rabbit',2.73),index===0?1:0)
+    for(let i=0;i<420;i++)assert.equal(tap('rabbit',i/120,1),0)
+    for(const t of [2.74,3.17]){
+      for(const [i,box] of ['green','ivory','red'].entries()){
+        near(tap('santa',t,2,box),index===i?1:0)
+        assert.equal(tap('santa',t,1,box),0)
+      }
+      assert.equal(tap('santa',t,2,null),0)
+    }
+  }
+})
 
 test('轻响来自种子两次触雪，退跳声在其间，压窝和裂雪分别对齐最低点与破口',()=>{
   const cone=makeCone(new Group()),p=v()
