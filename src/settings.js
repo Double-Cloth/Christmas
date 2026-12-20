@@ -60,6 +60,7 @@ export const settings = {
     bloom: 1,
   },
   snow: { far: 4600, middle: 1900, near: 85 },
-  music: { enabled: false, volume: 0.33 },
+  // 默认希望播放背景音乐、环境声与互动拟音。首次操作时才向浏览器申请播放。
+  music: { enabled: true, volume: 0.33 },
   seed: 25122026,
 }

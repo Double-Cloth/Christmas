@@ -15,7 +15,8 @@ const times=(rows,tone)=>rows.filter(is(tone)).map(([t])=>t)
 const score=soundCues({mode:'story'})
 
 test('保留十六小节原八音盒，八十秒编曲从高音萌芽逐层进入，最后独奏',()=>{
-  assert.equal(settings.music.enabled,false)
+  assert.equal(settings.music.enabled,true)
+  assert.equal(settings.music.volume,.33)
   const idle=arrange()
   assert.deepEqual(idle.filter(is('tine')).slice(0,4).map(([t,,,,k])=>[t,k]),
     [[0,78],[1.5*.452,81],[3*.452,85],[5*.452,81]])
@@ -86,6 +87,7 @@ test('人物、纸页、打印、草场与浪花都跟随对应动作接触点�
 // 这里只模拟时钟、排程和连接关系，不依赖扬声器。真实声波另在 Chrome 的音频图中采样。
 class Param {
   value=0
+  cancelScheduledValues(t){assert.ok(t>=0)}
   setValueAtTime(x,t){
     assert.ok(Number.isFinite(x)&&t>=0)
     this.value=x
@@ -115,14 +117,16 @@ class Node {
   }
 }
 class Clock {
-  constructor(){Clock.instance=this}
+  constructor(){Clock.instance=this;Clock.total++}
+  static total=0
   currentTime=0
   sampleRate=8000
   state='suspended'
   destination={}
   live=new Set()
   starts=[]
-  createGain(){return new Node(this)}
+  gains=[]
+  createGain(){const gain=new Node(this);this.gains.push(gain);return gain}
   createBiquadFilter(){return new Node(this)}
   createStereoPanner(){return new Node(this)}
   createDelay(){return new Node(this)}
@@ -146,9 +150,13 @@ test('默认无音频上下文，暂停冻结，跳转不补声，连续交叉�
   const previous=globalThis.AudioContext
   globalThis.AudioContext=Clock
   t.after(()=>{if(previous)globalThis.AudioContext=previous;else delete globalThis.AudioContext})
-  const a=musicBox(), story=makeStory({seed:7})
+  const before=Clock.total, a=musicBox(), story=makeStory({seed:7})
   const {s}=story
   a.update(s)
+  assert.equal(a.enabled,true)
+  assert.equal(a.status,'waiting')
+  assert.equal(a.state,'off')
+  assert.equal(Clock.total,before)
   await a.set(false)
   assert.equal(a.state,'off')
   assert.equal(a.voices,0)
@@ -200,4 +208,151 @@ test('默认无音频上下文，暂停冻结，跳转不补声，连续交叉�
   assert.equal(a.state,'suspended')
   assert.equal(a.voices,0)
   assert.equal(clock.live.size,0)
+})
+
+function withClock(t,ClockClass){
+  const saved=globalThis.AudioContext
+  globalThis.AudioContext=ClockClass
+  t.after(()=>{if(saved)globalThis.AudioContext=saved;else delete globalThis.AudioContext})
+}
+
+test('开启意愿不申请授权，首次静音后重播与后台切换始终不创建音频上下文',async t=>{
+  withClock(t,Clock)
+  const before=Clock.total, audio=musicBox(),story=makeStory({seed:7})
+  const {s}=story
+  await audio.set(true,false)
+  assert.equal(audio.state,'off')
+  await audio.set(false)
+  for(let i=0;i<3;i++){
+    story.start()
+    story.tick(3.5)
+    audio.update(s)
+    await audio.pause(true)
+    await audio.pause(false)
+    story.endStory()
+    story.open('green')
+    story.tick(.57)
+    audio.update(s)
+    story.free()
+  }
+  assert.equal(audio.status,'muted')
+  assert.equal(audio.voices,0)
+  assert.equal(Clock.total,before)
+  await audio.set(true)
+  const clock=Clock.instance
+  assert.equal(Clock.total,before+1)
+  assert.equal(clock.gains[0].gain.value,.33)
+  const parts=clock.live.size
+  for(let i=0;i<23;i++)await audio.set(true)
+  assert.equal(audio.voices,parts)
+  assert.equal([...clock.live].filter(s=>s.loop).length,1)
+  assert.equal(Clock.total,before+1)
+  await audio.set(false)
+  assert.equal(clock.gains[0].gain.value,0)
+})
+
+test('首次按播放只排主片的首个音，推起增益后保留拨片瞬态',async t=>{
+  withClock(t,Clock)
+  const audio=musicBox(),story=makeStory({seed:7})
+  audio.update(story.s)
+  story.start()
+  await audio.set(true)
+  const clock=Clock.instance
+  const onset=[...clock.live].filter(source=>!source.loop)
+  assert.equal(onset.length,6)
+  assert.ok(onset.every(source=>source.when===.009))
+  assert.equal(audio.status,'playing')
+  await audio.pause(true)
+  assert.equal(audio.status,'paused')
+  await audio.pause(false)
+  assert.deepEqual([...clock.live].filter(source=>!source.loop),onset)
+  await audio.set(false)
+})
+
+test('允许下次手势重试创建失败、拒绝、仍暂停或不结算的恢复，只排当前时间后的音',async t=>{
+  const before=Clock.total
+  let creations=0,calls=0
+  class BlockedClock extends Clock{
+    constructor(){
+      if(!creations++)throw new Error('首次不允许创建')
+      super()
+    }
+    resume(){
+      calls++
+      if(calls===1)return Promise.reject(new Error('模拟用户代理拒绝'))
+      if(calls===2)return Promise.resolve()
+      if(calls===3)return new Promise(()=>{})
+      return super.resume()
+    }
+  }
+  withClock(t,BlockedClock)
+  const audio=musicBox(),story=makeStory({seed:7})
+  story.start()
+  for(let i=0;i<3;i++){
+    story.tick(.51)
+    audio.update(story.s)
+    await audio.set(true)
+    assert.equal(audio.enabled,true)
+    assert.equal(audio.status,'blocked')
+    assert.equal(audio.voices,0)
+  }
+  const stalled=audio.set(true)
+  assert.equal(calls,3)
+  story.seek(74.252)
+  audio.update(story.s)
+  const retry=audio.set(true)
+  assert.equal(calls,4)
+  await Promise.all([stalled,retry])
+  assert.equal(Clock.total,before+1)
+  assert.equal(audio.status,'playing')
+  const clock=Clock.instance
+  assert.equal(audio.voices,10)
+  assert.ok([...clock.live].filter(n=>!n.loop).every(n=>n.when>.16))
+  await audio.set(false)
+})
+
+test('晚到的播放许可不能让已静音的上下文继续运行',async t=>{
+  let allow
+  class SlowClock extends Clock{
+    resume(){return new Promise(resolve=>{allow=()=>{this.state='running';resolve()}})}
+  }
+  withClock(t,SlowClock)
+  const audio=musicBox()
+  const pending=audio.set(true)
+  await audio.set(false)
+  await pending
+  allow()
+  await new Promise(resolve=>setImmediate(resolve))
+  assert.equal(audio.status,'muted')
+  assert.equal(audio.state,'suspended')
+  assert.equal(Clock.instance.starts.length,0)
+  assert.equal(audio.voices,0)
+})
+
+test('暂停后恢复被拒绝或挂起，画面继续时放掉旧拍，重试从当前时间接入',async t=>{
+  withClock(t,Clock)
+  for(const blocked of ['reject','pending']){
+    const audio=musicBox(),story=makeStory({seed:7})
+    story.start()
+    audio.update(story.s)
+    await audio.set(true)
+    const clock=Clock.instance, first=[...clock.live]
+    assert.equal(first.length,7)
+    await audio.pause(true)
+    clock.resume=()=>blocked==='reject'?Promise.reject(new Error('恢复未获许可')):new Promise(()=>{})
+    const waiting=audio.pause(false)
+    if(blocked==='reject')await waiting
+    story.tick(1.37)
+    audio.update(story.s)
+    assert.equal(audio.status,'blocked')
+    assert.equal(audio.voices,0)
+    assert.equal(clock.live.size,0)
+    assert.equal(clock.gains[0].gain.value,0)
+    delete clock.resume
+    await Promise.all([waiting,audio.set(true)])
+    assert.equal(audio.status,'playing')
+    assert.ok([...clock.live].every(node=>!first.includes(node)))
+    assert.equal([...clock.live].filter(node=>node.loop).length,1)
+    await audio.set(false)
+  }
 })
