@@ -100,7 +100,10 @@ const needleVertex = basis + /* glsl */ `
     float base=traits.z*detail.z*(.39+.61*edge)*(.46+.54*sat(n.y));
     vec3 pigment=mix(uFir*vec3(.82,1.,.75),uFir*vec3(4.39,1.23,.71),t*t);
     float age=localTime()-mix(growth.x,growth.y,position.z*.8);
-    float young=(1.-smoothstep(.12,1.53,age))*(1.-smoothstep(22.19,23.075,uGrowth));
+    // 受光的针尖较迟转深，邻近嫩梢按针簇自身色差错开，避免整片树冠一起泛亮。
+    float youth=baby?1.53:.93+.29*traits.z+.23*t;
+    float young=(1.-smoothstep(.12,youth,age))*(1.-smoothstep(22.19,23.075,uGrowth));
+    if(!baby)young*=.38+.47*t*t;
     pigment+=vec3(.046,.112,.025)*young;
     c=pigment*base*(.27+tip*.75)*(.26+edge*.371)*uSky;
     c+=ice*uMoon*shade*(.25+.75*edge)*(
@@ -111,7 +114,12 @@ const needleVertex = basis + /* glsl */ `
     c+=vec3(.052,.139,.047)*young*(.37+.63*tip)*(.32+.72*sat(n.y)+.5*facing)*detail.z
       *mix(.31,1.,daylight.y);
     c+=vec3(.012,.024,.018)*(1.-smoothstep(14.85,19.13,uGrowth));
-    if(baby)c+=vec3(.022,.054,.027)*(1.-smoothstep(15.13,18.28,uGrowth))*(.41+.59*t);
+    if(baby){
+      // 低处幼枝还没被树冠盖住时，雪地反光仍可照到针尖。
+      float reflected=smoothstep(13.14,15.46,uGrowth)*(1.-smoothstep(1.55,2.65,origin.y));
+      c+=(vec3(.022,.054,.027)+vec3(.029,.061,.043)*reflected)
+        *(1.-smoothstep(15.53,18.28,uGrowth))*(.41+.59*t);
+    }
     gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
   }
 `
