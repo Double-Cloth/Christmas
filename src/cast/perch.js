@@ -60,7 +60,7 @@ export function perchRobin(a,b,f,deer) {
     a.root.position.y+=.232*arc(.764,1,x)
     b.ankleEase=1-smooth(.874,1,x)
     b.ankleRail={surface,align:smooth(.824,.988,x),flat:!!rail}
-    if(x===1)b.robinRest={id:rail?'lid':'horn',load:1,grasp:1,crouch:0,surface,point:local}
+    if(x===1)b.robinRest={id:rail?'lid':'horn',load:1,grasp:rail?1:.96*b.hornGrip,crouch:0,surface,point:local}
     flight=hold(0,.064,.937,1,x)
     brake=hold(.72,.884,.966,1,x)
   }else{
@@ -82,9 +82,13 @@ export function robinFeet(a,b,flight,brake) {
   const support=b.robinRest
   const rotation=support?.surface??a.root.getWorldQuaternion(new Quaternion())
   if(!support&&b.ankleRail)rotation.slerp(b.ankleRail.surface,b.ankleRail.align)
+  // 接角时脚掌的前向偏移也随鹿角倾斜，停稳前后共享同一个接触面。
   const point=support?.point??a.root.localToWorld(v(0,0,talon.offset))
+  if(!support&&b.ankleRail&&!b.ankleRail.flat){
+    a.root.getWorldPosition(point).add(v(0,0,talon.offset).applyQuaternion(rotation))
+  }
   const flat=b.ankleRail?.flat?b.ankleRail.align:0
-  const grip=support?.grasp??(b.ankleRail&&!flat?smooth(.961,1,b.ankleRail.align):0)
+  const grip=support?.grasp??0
   const reach=support?0:b.ankleEase??1
   const tuck=reach*flight*(1-brake)
   b.robinFeet=a.legs.map((leg,i)=>{

@@ -183,6 +183,8 @@ function tableau(b,gift) {
   const land=smooth(1.529,3.838,t)
   place(b,'robin',marks.robin.point,marks.robin.face,land,.753*Math.sin(Math.PI*land))
   b.perch=land
+  // 先落脚垫再从侧面扣趾。合影结束，按同一段时序先松开爪子。
+  b.hornGrip=smooth(3.838,3.919,t)
   b.photo=f*(1-waiting)
   b.photoEye=gift.photoEye??origin
   b.step=f*step

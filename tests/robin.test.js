@@ -1,9 +1,14 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { Group } from 'three'
+import { Group, Matrix4, Scene } from 'three'
 import { growFir } from '../src/branches.js'
 import { makeCast } from '../src/cast/index.js'
-import { boughs, talon } from '../src/cast/perch.js'
+import { boughs, hornRest, talon } from '../src/cast/perch.js'
+import { makeContents } from '../src/contents.js'
+import { makeGifts } from '../src/gifts.js'
+import { materials } from '../src/materials.js'
+import { makeRound } from '../src/selection.js'
+import { untying } from '../src/story.js'
 import { planTree } from '../src/layout.js'
 import { v } from '../src/shared.js'
 
@@ -118,5 +123,54 @@ test('240 Hz 检查落枝与蹬离前后的每一节趾爪，双足先抬离横�
       assert.ok(gap>-.00002,at+' 秒趾尖进入横枝 '+gap)
       if(b.robinRest)assert.ok(gap<.00002)
     }
+  }
+})
+
+test('三只相机开合时沿角叉落足和蹬离，合影抬头时两脚都跟住角面',()=>{
+  const scene=new Scene(),mats=materials(),clearing={contact(){},value:1}
+  const gifts=makeGifts(scene,mats,clearing)
+  const round=makeRound({pool:['camera'],seed:777},7177)
+  const contents=makeContents(gifts,{scene,mats,cast,clearing,renderer:{}})
+  contents.prepare(round)
+  const toes=[],bones=robin.mat.uniforms.bones.value
+  for(const {geometry:g}of robin.blocks){
+    const {position,bone}=g.attributes
+    for(const leg of robin.legs){
+      const nodes=[leg.end,leg.front,leg.rear,leg.fingers,leg.hallux]
+      for(let j=0;j<position.count;j++){
+        const id=bone.getX(j)
+        if(nodes.includes(robin.nodes[id]))toes.push({p:v().fromBufferAttribute(position,j),link:bones[id]})
+      }
+    }
+  }
+  assert.ok(toes.length>300)
+  const q=v(),inv=new Matrix4(),center=hornRest.clone().sub(v(0,talon.radius,0))
+  for(const slot of Object.keys(gifts.boxes)){
+    const gift={slot,id:'camera',serial:0,elapsed:0,operation:0,state:{}}
+    function sample(show,close=0){
+      Object.assign(gift,{show,age:show+untying,close})
+      const f={story:null,time:show,quality:1,round,gift,aspect:16/9,reduced:false}
+      gifts.update(f)
+      contents.update(f)
+      const b=cast.update(f)
+      inv.copy(cast.actors.deer.head.matrixWorld).invert()
+      let gap=Infinity
+      for(const {p,link}of toes){
+        q.copy(p).applyMatrix4(link).applyMatrix4(inv).sub(center)
+        if(Math.abs(q.x)<.081)gap=Math.min(gap,Math.hypot(q.y,q.z)-talon.radius)
+      }
+      assert.ok(gap>-.00002,slot+' 角叉落足 '+show+' '+close+' '+gap)
+      if(b.robinRest?.id==='horn')assert.ok(gap<.00002)
+      return b.robinFeet
+    }
+    for(let i=0;i<65;i++)sample(3.67+i/240)
+    assert.ok(sample(3.838).every(q=>q.kind==='horn'&&q.grip===0))
+    assert.ok(sample(3.919).every(q=>q.kind==='horn'&&q.grip>.9))
+    for(const serial of [1,2]){
+      Object.assign(gift,{action:'shutter',serial,operation:serial,elapsed:.6})
+      assert.ok(sample(6.2).every(q=>q.kind==='horn'&&q.weight===1))
+    }
+    gift.action=null
+    for(let i=0;i<42;i++)sample(5.6,.24+i/240)
   }
 })
