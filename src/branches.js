@@ -160,6 +160,18 @@ export function growFir(plan) {
       fan(anchor.clone().lerp(middle,rand(0,.73)),dir,a,.88,rand(-.27,.27),.98,type==='glass'?.84:.28)
     }
   }
+  // 将礼盒正上方压低的两丛枝梢略微抬高，保留末端自然下垂的形态。
+  const moved=new Set()
+  function lift(p) {
+    if(moved.has(p)) return
+    moved.add(p)
+    const side=smooth(.7,1.38,p.x)*(1-smooth(2.25,2.96,p.x))
+    p.y+=.48*side*smooth(.77,1.91,p.z)*(1-smooth(.94,1.84,p.y))
+  }
+  for(const part of [...wood,...twigs,...snow]) {
+    if(part.a) {lift(part.a);lift(part.b)}
+    if(part.center)lift(part.center)
+  }
   return {wood,twigs,snow}
 }
 

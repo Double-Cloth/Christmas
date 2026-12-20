@@ -1,8 +1,13 @@
 import * as T from 'three'
+import { controls } from './controls.js'
 import { makeCamera } from './camera.js'
 import { makeFir } from './fir.js'
 import { materials } from './materials.js'
 import { makeLights } from './illumination.js'
+import { distantHouse } from './cabin.js'
+import { makeGifts } from './gifts.js'
+import { makeSnow, gust } from './snow.js'
+import { makeKeepsake } from './keepsake.js'
 import { makeOrnaments } from './ornaments.js'
 import { planTree } from './layout.js'
 import { makeClearing } from './clearing.js'
@@ -27,58 +32,113 @@ async function start() {
   const mats = materials()
   const lights = makeLights(scene,plan)
   const ornaments = makeOrnaments(scene,plan,mats)
-  let quality = 1
-  let time = 0
-  let effects = true
+  const keepsake = makeKeepsake(ornaments.hero,mats)
+  const house = distantHouse(scene)
+  const gifts = makeGifts(scene,mats)
+  const snow = makeSnow(scene,plan)
+  const ui=controls(canvas,rig,fir,plan,ornaments)
+  let quality=1, time=0, effects=true
   function resize() {
-    rig.resize(innerWidth, innerHeight)
-    film.resize(innerWidth, innerHeight, quality)
+    if(innerWidth<1||innerHeight<1)return
+    rig.resize(innerWidth,innerHeight)
+    film.resize(innerWidth,innerHeight,quality)
+  }
+  function paint(dt) {
+    let reduced=false
+    if(review) {
+      rig.update(dt,time,false)
+      ornaments.update(time)
+    }else {
+      const show=ui.update(time,dt)
+      reduced=show.reduced
+      uniforms.uWish.value=show.wish
+      uniforms.uHome.value=show.macroLight
+    }
+    forest.update(camera,quality)
+    fir.update(camera.position,quality)
+    uniforms.uStill.value=reduced?1:0
+    uniforms.uTime.value=reduced?0:time
+    uniforms.uWind.value=effects&&!reduced?gust(Math.max(0,time-.27))*.046:0
+    snow.root.visible=effects
+    snow.update(reduced?0:time,quality,rig.state.macro)
+    lights.update(uniforms.uWish.value,effects,reduced)
+    film.render(scene,rig.state.radius,rig.state.macro,effects)
   }
   resize()
-  function paint(dt) {
-    rig.update(dt,time,!review && time>5)
-    forest.update(camera)
-    uniforms.uTime.value = time
-    ornaments.update(time)
-    lights.update(uniforms.uWish.value,effects)
-    film.render(scene, rig.state.radius,rig.state.macro,effects)
-  }
-  hint.textContent = settings.captions[matchMedia('(pointer: coarse)').matches?'touch':'desktop']
+  hint.textContent=settings.captions[matchMedia('(pointer: coarse)').matches?'touch':'desktop']
   await Promise.all([
     document.fonts.load('400 22px SnowSerif',settings.captions.home),
     document.fonts.load('400 14px SnowSans',hint.textContent),
   ])
+  film.bake(scene,quality)
   paint(0)
   document.body.classList.add('ready')
   hint.classList.toggle('show',!review)
-  let last = 0
+  window.desktop?.ready()
+
+  let last=0, sampleTime=0, frames=0, pending=0, suspended=false
   function frame(now) {
+    if(suspended)return
+    pending=requestAnimationFrame(frame)
     const dt=last?(now-last)*.001:0
     last=now
     time+=dt
-    if(time>4) hint.classList.remove('show')
     paint(dt)
-    requestAnimationFrame(frame)
+    if(time<1.5||dt>.38||rig.moving)return
+    sampleTime+=dt
+    frames++
+    if(sampleTime<2.36)return
+    const fps=frames/sampleTime
+    if(fps<43 && quality>.71) {
+      quality=quality>.9?.86:.7
+      resize()
+      film.bake(scene,quality)
+    }
+    sampleTime=frames=0
   }
-  window.addEventListener('resize',()=>{resize();paint(0)})
-  document.addEventListener('visibilitychange',()=>{last=0})
+  let resized=0
+  window.addEventListener('resize',()=>{
+    cancelAnimationFrame(resized)
+    resized=requestAnimationFrame(()=>{resize();paint(0)})
+  })
+  function pause(hidden) {
+    if(suspended===hidden||review)return
+    suspended=hidden
+    cancelAnimationFrame(pending)
+    last=0
+    if(!hidden)pending=requestAnimationFrame(frame)
+  }
+  document.addEventListener('visibilitychange',()=>pause(document.hidden))
+  window.desktop?.onMinimize(pause)
+  canvas.addEventListener('webglcontextrestored',()=>{
+    resize()
+    film.bake(scene,quality)
+    paint(0)
+  })
   if(review) {
     window.review = {
-      rig,scene,film,uniforms,fir,plan,ornaments,lights,
+      rig,scene,film,uniforms,fir,plan,ornaments,lights,keepsake,house,
       shot(opts={}) {
         time=opts.time??0
         effects=opts.effects??true
         uniforms.uLight.value=opts.light??1
         ornaments.root.visible=opts.decor??true
         lights.g.visible=opts.lamps??opts.decor??true
+        gifts.visible=opts.decor??true
         uniforms.uWish.value=opts.wish??-1
-        rig.frame((opts.angle??0)*Math.PI/180,opts.dist,opts.pitch,opts.target,opts.macro)
+        uniforms.uHome.value=opts.home?1:0
+        if(opts.home)rig.frame((opts.angle??-14.324)*Math.PI/180,opts.dist??rig.closeRadius,.078,ornaments.hero.point,1)
+        else rig.frame((opts.angle??0)*Math.PI/180,opts.dist,opts.pitch,opts.target,opts.macro)
         paint(0)
       },
     }
-  } else requestAnimationFrame(frame)
+  } else {
+    if(import.meta.env.DEV)window.inspection={rig,ui,film,ornaments,plan,fir,uniforms}
+    requestAnimationFrame(frame)
+  }
 }
 start().catch(error=>{
   console.error(error)
   document.querySelector('#error').hidden=false
+  window.desktop?.ready()
 })

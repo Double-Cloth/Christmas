@@ -1,7 +1,7 @@
 import * as T from 'three'
 import { attribute, common, instances, random, shader, TAU, v } from './shared.js'
 import { growFir, makeOcclusion } from './branches.js'
-import { stringLights } from './layout.js'
+import { span, stringLights } from './layout.js'
 
 const basis = common + /* glsl */ `
   attribute vec3 origin, axis;
@@ -24,7 +24,8 @@ const basis = common + /* glsl */ `
   }
 `
 const needleVertex = basis + /* glsl */ `
-  attribute vec3 detail;
+  attribute vec4 detail;
+  varying vec2 vein;
   void main(){
     vec3 z=normalize(axis);
     mat3 frame=localFrame(z,traits.y);
@@ -34,6 +35,7 @@ const needleVertex = basis + /* glsl */ `
     vec3 eye=normalize(cameraPosition-p);
     float shade=daylight.x, edge=daylight.y;
     float t=detail.y, tip=.3+.7*t;
+    vein=vec2(detail.w,t);
     float facing=sat(.45+dot(n,moon)*.55);
     float rim=pow(1.-abs(dot(eye,n)),3.);
     float refl=pow(sat(dot(normalize(eye+moon),n)),19.);
@@ -41,7 +43,7 @@ const needleVertex = basis + /* glsl */ `
     vec3 pigment=mix(uFir*vec3(.84,1.,.85),uFir*vec3(3.6,1.19,.824),t*t);
     c=pigment*base*(.32+tip*.64)*(.25+edge*.362)*uSky;
     c+=ice*uMoon*shade*(.25+.75*edge)*(
-      pigment*base*1.8*facing+tip*(.079*rim+.46*refl+.026*facing*facing));
+      pigment*base*1.8*facing+tip*(.121*rim+.82*refl+.033*facing*facing));
     c+=(.65+.76*tip)*vec3(.54,.308,.053)*localLight(p,n)*detail.z;
     gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
   }
@@ -112,18 +114,23 @@ const snowFragment = common + /* glsl */ `
 `
 const plainFragment = /* glsl */ `
   varying vec3 c;
-  void main(){gl_FragColor=vec4(c,1.);}
+  varying vec2 vein;
+  void main(){
+    float ridge=exp(-abs(vein.x)*12.);
+    float lamina=1.+.15*vein.x+.28*ridge;
+    gl_FragColor=vec4(max(vec3(.0001),c*lamina),1.);
+  }
 `
 
 // 横向反卷的针叶，在针尖逐渐收窄。近处增加拱起的中脊和根部转折。
-function needles(count,high) {
+function needles(count,level) {
   const rand=random(734)
   const geo=new T.BufferGeometry()
   const points=[],normals=[],details=[],indices=[]
-  function push(p,n,z,d,lum) {
+  function push(p,n,z,d,lum,side=0) {
     points.push(p.x,p.y,z)
     normals.push(n.x,n.y,n.z)
-    details.push(p.z,d,lum)
+    details.push(p.z,d,lum,side)
     return points.length/3-1
   }
   for(let i=0;i<count;i++){
@@ -138,16 +145,16 @@ function needles(count,high) {
     const turn=rand(-.6,.58)
     width.applyAxisAngle(dir,turn)
     baseNormal.applyAxisAngle(dir,turn)
-    const w=rand(.0067,.0108)
+    const w=rand(.0054,.0097)*[1.65,1.12,.91][level]
     const lum=rand(.856,1.12)
     const point=t=>dir.clone().multiplyScalar(length*t).add(v(0,length*.15*t*t,.014*t*t))
-    const rings=high?[0,.28,.68,.9]:[0,.62]
+    const rings=[[0],[0,.62],[0,.28,.66,.89,.966]][level]
     for(const [j,t] of rings.entries()) {
       const p=point(t)
-      const half=w*(.82+.24*Math.sin(t*4.1))
+      const half=w*(.77+.29*Math.sin(t*3.82))
       const n=baseNormal.clone().addScaledVector(dir,-t*.17).normalize()
-      const idx=push(p.clone().addScaledVector(width,-half),n.clone().addScaledVector(width,-.25).normalize(),z,t,lum)
-      push(p.clone().addScaledVector(width,half),n.clone().addScaledVector(width,.25).normalize(),z,t,lum)
+      const idx=push(p.clone().addScaledVector(width,-half),n.clone().addScaledVector(width,-.37).normalize(),z,t,lum,-1)
+      push(p.clone().addScaledVector(width,half),n.clone().addScaledVector(width,.37).normalize(),z,t,lum,1)
       if(j)indices.push(idx-2,idx-1,idx,idx-1,idx+1,idx)
     }
     const end=push(point(1),baseNormal,z,1,lum)
@@ -165,7 +172,7 @@ function needles(count,high) {
   }
   attribute(geo,'position',points,3)
   attribute(geo,'normal',normals,3)
-  attribute(geo,'detail',details,3)
+  attribute(geo,'detail',details,4)
   geo.setIndex(indices)
   return geo
 }
@@ -192,6 +199,50 @@ function batch(parent,model,material,items,occlusion,plan,type) {
   })
 }
 
+// 可见外冠、背面及树心共用实例属性，只切换原型几何。切换发生在枝叶遮挡区。
+function levels(scene,models,material,items,shade,plan,type) {
+  const buckets=Array.from({length:33},()=>[])
+  for(const item of items) {
+    const {x,y,z}=item.center
+    const angle=(Math.atan2(x,z)+TAU)%TAU
+    const outer=Math.hypot(x,z)>span(y)-.78
+    const vertical=Math.min(3,Math.floor(y/2.25))
+    buckets[outer?Math.floor(angle/TAU*8)+vertical*8:32].push(item)
+  }
+  const patches=[]
+  for(const [j,parts] of buckets.entries()) {
+    if(!parts.length)continue
+    const obj=batch(scene,models[1],material,parts,shade,plan,type)
+    const bounds=new T.Sphere().setFromPoints(parts.map(o=>o.center))
+    bounds.radius+=.58
+    const variants=models.map(model=>{
+      const g=new T.InstancedBufferGeometry()
+      g.index=model.index
+      for(const [key,attr] of Object.entries(model.attributes))g.setAttribute(key,attr)
+      for(const [key,attr] of Object.entries(obj.geometry.attributes)){
+        if(attr.isInstancedBufferAttribute) g.setAttribute(key,attr)
+      }
+      g.instanceCount=parts.length
+      g.boundingSphere=bounds
+      return g
+    })
+    obj.frustumCulled=true
+    obj.geometry=variants[1]
+    patches.push({obj,variants,bounds,inner:j===32})
+  }
+  function update(eye,quality) {
+    const distance=Math.hypot(eye.x,eye.z)
+    for (const {obj,variants,bounds,inner} of patches) {
+      const p=bounds.center
+      const radial=(p.x*eye.x+p.z*eye.z)/(distance*Math.hypot(p.x,p.z)+.001)
+      let level=(inner||radial<-.3)?0:1
+      if(!inner && radial>.17 && p.distanceTo(eye)<(quality<.85?3.9:5.6)) level=2
+      obj.geometry=variants[level]
+    }
+  }
+  return {patches,update}
+}
+
 export function makeFir(scene,plan) {
   const {twigs,wood,snow}=growFir(plan)
   Object.assign(plan,stringLights(plan,twigs))
@@ -201,7 +252,12 @@ export function makeFir(scene,plan) {
   const frost=shader(snowVertex,snowFragment)
   batch(scene,new T.CylinderGeometry(1,1,1,16,1,false),bark,wood.filter(o=>o.r>.029),shade,plan,'wood')
   batch(scene,new T.CylinderGeometry(1,1,1,5,1,true),bark,wood.filter(o=>o.r<=.029),shade,plan,'wood')
-  const flakes=batch(scene,new T.SphereGeometry(1,10,7),frost,snow,shade,plan,'snow')
-  const leaves=batch(scene,needles(39,false),needlesMat,twigs,shade,plan,'twig')
-  return { twigs,wood,snow,leaves,flakes }
+  const flakes=levels(scene,[new T.SphereGeometry(1,5,4),new T.SphereGeometry(1,9,6),
+    new T.SphereGeometry(1,16,11)],frost,snow,shade,plan,'snow')
+  const leaves=levels(scene,[needles(25,0),needles(39,1),needles(55,2)],needlesMat,twigs,shade,plan,'twig')
+  function update(eye,quality) {
+    leaves.update(eye,quality)
+    flakes.update(eye,quality)
+  }
+  return { twigs,wood,snow,leaves,flakes,update }
 }
