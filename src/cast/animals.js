@@ -216,12 +216,12 @@ export function animateRabbit(a,f,b) {
     const rise=f.story==null?Math.abs(b.rabbit.y-terrain(b.rabbit.x,b.rabbit.z)):1
     let support=1-smooth(0,.069,rise+.112*(jump+stride+compress+settle))
     if(b.tow)support=smooth(23.327,23.581,t)
-    if(t>=29.421&&t<29.712)support=1-smooth(29.421,29.712,t)
+    if(t>=29.421&&t<31.012)support=1-smooth(30.72,31.012,t)
     if(t>63.234&&t<69.237)support=hold(63.234,63.46,69,69.237,t)
     if(support<1)animalFeet(a,true,gait,stride,jump+.711*settle,compress+prod,jump>0||photo>.29)
     if(support)b.rabbitFeet=a.legs.map((leg,i)=>{
       const side=i*2-1
-      const yaw=t>=29.421&&t<29.712?mix(b.rabbitYaw,.965,support):b.rabbitYaw
+      const yaw=t>=29.421&&t<30.72?.965:b.rabbitYaw
       return plant(leg,side,footTarget(leg,b.rabbit,yaw,side,'snow',.094),support)
     })
   }
