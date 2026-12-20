@@ -310,8 +310,7 @@ function miniature(pack,view,aspect,wide=1.4) {
 
 // 观众转到动物一侧时顺势升高，越过耳朵和尾巴再看向轨道或穹顶。
 // 角度在盒身坐标中计算，三种朝向与减少动态的静态机位共用。
-function inspectGift(view,g,angle,scale) {
-  const u=g.orbit
+function inspectGift(view,g,angle,scale,u=g.orbit) {
   const yaw=view.yaw-angle+u.x
   const side=g.id==='train'?-yaw:g.id==='musicBox'?yaw:0
   const rise=smooth(.397,1.132,side)*smooth(0,.521,Math.abs(u.x))
@@ -377,14 +376,20 @@ export function giftView(g,pack,item,entry,aspect,reduced=false,exit=entry) {
   const wide=id==='train'||id==='whale'?1.73:id==='cleats'?1.59:1.47
   const stage=miniature(pack,local,aspect,local.wide??wide)
   let view=reduced?dissolve(stage,from,1-blend):blendViews(from,stage,blend)
-  if(g.orbit&&age>=untying)inspectGift(view,requested,pack.body.rotation.y,pack.scale)
+  const move=g.startOrbit
+  if(move&&!move.near){
+    const previous={...view}
+    inspectGift(previous,requested,pack.body.rotation.y,pack.scale,move.from)
+    inspectGift(view,requested,pack.body.rotation.y,pack.scale)
+    view=dissolve(view,previous,move.weight)
+  }else if(g.orbit&&age>=untying)inspectGift(view,requested,pack.body.rotation.y,pack.scale)
   if(local.insert){
     const side=miniature(pack,local.insert,aspect,local.insert.wide)
     if(g.orbit)inspectGift(side,requested,pack.body.rotation.y,pack.scale)
     view=dissolve(view,side,local.insert.weight)
   }
   if(!closing)return view
-  // 在侧拍叠化中途按返回，保留第一帧的两个权重。先淡出较弱的机位，再接回盒口。
+  // 在侧拍或操作回正的叠化中途按返回，先淡出较弱的机位，再接回盒口。
   if(view.dissolve){
     const {view:other,weight}=view.dissolve
     const main={...view,dissolve:null}

@@ -1,7 +1,7 @@
 import { after, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { Scene } from 'three'
-import { makeCamera } from '../src/camera.js'
+import { centerGift, makeCamera, takeGiftOrbit, updateGiftOrbit } from '../src/camera.js'
 import { makeCast } from '../src/cast/index.js'
 import { planTree } from '../src/layout.js'
 import { eyeOf, giftView } from '../src/cinematography.js'
@@ -306,4 +306,98 @@ test('纸雕从封蜡到开门、热茶和阅读全程连贯，减少动态时�
       }
     }
   }
+})
+
+test('从盒侧开始六件动作都可在叠化的前后半段接管，缩放与转向不会被下一帧覆盖',()=>{
+  const {gifts,contents,rig}=studio()
+  const close=(a,b)=>{
+    assert.ok(eyeOf(a).distanceTo(eyeOf(b))<1e-6)
+    assert.ok(a.aim.distanceTo(b.aim)<1e-6&&Math.abs(a.fov-b.fov)<1e-6)
+  }
+  for(const [id,spec] of Object.entries(performances)){
+    const story=makeStory({pool:[id],seed:777},7177),{s}=story
+    contents.prepare(s.round)
+    for(const reduced of [false,true])for(const at of [0,.21,.79,1]){
+      const slot=reduced?'ivory':'red'
+      const pack=gifts.boxes[slot],item=contents.models[slot]
+      story.free()
+      story.open(slot)
+      const g=s.gift
+      const frame={gift:g,story:null,time:12,round:s.round,reduced}
+      g.age=untying+spec.show
+      g.show=spec.show
+      g.orbit={x:id==='train'?-1.69:1.69,y:.24,zoom:.694}
+      gifts.update(frame)
+      contents.update(frame)
+      const aspect=reduced?390/844:1366/768
+      rig.resize(844*aspect,844)
+      const entry=rig.freeView()
+      const shot=()=>giftView(g,pack,item,entry,aspect,reduced)
+      const before=shot()
+      assert.ok(story.operate(spec.core[0]))
+      centerGift(g,reduced)
+      contents.update(frame)
+      close(before,shot())
+      const span=g.startOrbit.span
+      story.tick(playSeconds('gift',at*span))
+      contents.update(frame)
+      updateGiftOrbit(g)
+      const active=shot()
+      if(at===1){
+        assert.equal(g.startOrbit,null)
+        assert.deepEqual(g.orbit,{x:0,y:0,zoom:1})
+        assert.ok(!active.dissolve)
+        continue
+      }
+      const weight=active.dissolve?.weight??1
+      const main=active.dissolve&&weight>.5?active.dissolve.view:active
+      for(const close of [.001,.099,.387,.762]){
+        const back=giftView({...g,close,before:g.age},pack,item,entry,aspect,reduced)
+        assert.ok(!back.dissolve?.view.dissolve)
+      }
+      takeGiftOrbit(g)
+      close(main,shot())
+      assert.ok(Math.abs((shot().dissolve?.weight??0)-Math.min(weight,1-weight))<1e-6)
+      g.orbit.x-=.027*Math.sign(g.orbit.x||1)
+      g.orbit.zoom*=1.12
+      const keep={...g.orbit}
+      assert.ok(Math.abs(shot().radius/main.radius-1.12)<1e-6)
+      for(let i=0;i<60;i++){
+        story.tick(1/60)
+        updateGiftOrbit(g)
+        takeGiftOrbit(g)
+        assert.deepEqual(g.orbit,keep)
+      }
+      assert.ok(!shot().dissolve)
+    }
+  }
+})
+
+test('小角度回正保持缓动，手势中断后不再拉回',()=>{
+  const g={action:'moon',locked:5.8,elapsed:0,orbit:{x:.051,y:.009,zoom:.981}}
+  centerGift(g)
+  assert.ok(g.startOrbit.near)
+  g.elapsed=g.startOrbit.span*.5
+  updateGiftOrbit(g)
+  assert.ok(Math.abs(g.orbit.x-.0255)<1e-6)
+  takeGiftOrbit(g)
+  g.elapsed=2
+  updateGiftOrbit(g)
+  assert.ok(Math.abs(g.orbit.x-.0255)<1e-6)
+  assert.equal(g.startOrbit,null)
+})
+
+test('扳杆等短动作接管后的余像在解锁前消退，下一次操作不带入旧视角',()=>{
+  const g={action:'lever',locked:.32,elapsed:0,orbit:{x:-1.14,y:.26,zoom:1.41}}
+  centerGift(g)
+  g.elapsed=.216
+  updateGiftOrbit(g)
+  takeGiftOrbit(g)
+  assert.ok(g.startOrbit.held&&g.startOrbit.weight>0)
+  g.elapsed=g.locked
+  updateGiftOrbit(g)
+  assert.equal(g.startOrbit,null)
+  g.elapsed=0
+  centerGift(g)
+  assert.equal(g.startOrbit,null)
 })
