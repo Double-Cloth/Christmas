@@ -344,7 +344,7 @@ export function makeCritter(parent,rabbit) {
     [-.095,.014,.011,.046],[-.082,.076,.084,.049],[-.065,.111,.109,.033],
     [-.039,.133,.119,.021],[-.008,.132,.115,.008],[.032,.123,.111,-.006],
     [.067,.111,.101,-.013],[.091,.088,.085,-.019],[.114,.046,.05,-.013],[.123,.001,.001,-.018],
-  ],{sides:64,rings:42,...cheeks(rabbit)})
+  ],{sides:64,rings:42,caps:true,...cheeks(rabbit)})
   const ears=[],eyes=[],arms=[],legs=[]
   for(const side of sides){
     ears.push(ear(s,head,side,rabbit))
@@ -554,4 +554,3 @@ export function makeRobin(parent) {
   s.target(body,.147,0,.031,0)
   return {...s.finish(),body,head,...face,wings,legs,tail,fan}
 }
-
