@@ -1,6 +1,12 @@
 import * as T from 'three'
 import { clamp, mix, polar, smooth, v } from './shared.js'
 
+export function minimumPitch(range,target) {
+  const reach=range+Math.hypot(target.x,target.z)
+  const floor=Math.max(.488,.131*reach+.14)
+  return Math.asin(clamp((floor-target.y)/range,-1,.5))
+}
+
 export function makeCamera() {
   const camera = new T.PerspectiveCamera(38, 1, .055, 178)
   const center = v(0,4.87,0)
@@ -8,10 +14,10 @@ export function makeCamera() {
   const state = { yaw: 0, pitch: -.047, radius: 18.15, macro: 0, aim }
   let distance=state.radius, closeRadius=3.07, tangent=Math.tan(19*Math.PI/180)
   let from=null, flight=null, velocity=0, coast=0, pitchSpeed=0
-  let directed=null, lensBias=0, inspection=0
+  let directed=null, lensBias=0, inspection=0, residual=null
   const alternate=camera.clone()
   const motion=matchMedia('(prefers-reduced-motion: reduce)')
-  const save = () => ({...state, aim:aim.clone()})
+  const save = () => ({...state, aim:aim.clone(),lensBias})
   const home = () => ({yaw:0,pitch:Math.max(-.047,minimumPitch(eyeDistance(distance),center)),
     radius:distance,macro:0,aim:center.clone()})
 
@@ -21,6 +27,7 @@ export function makeCamera() {
     state.pitch=mix(a.pitch,b.pitch,t)
     state.macro=mix(a.macro,b.macro,t)
     state.radius=mix(a.radius,b.radius,t)
+    lensBias=mix(a.lensBias??0,b.lensBias??0,t)
     state.aim.lerpVectors(a.aim,b.aim,t)
   }
 
@@ -29,11 +36,6 @@ export function makeCamera() {
     return radius<=25?radius:25+Math.tanh(radius-25)
   }
 
-  function minimumPitch(range,target) {
-    const reach=range+Math.hypot(target.x,target.z)
-    const floor=Math.max(.488,.131*reach+.14)
-    return Math.asin(clamp((floor-target.y)/range,-1,.5))
-  }
   function limitElevation() {
     const k=state.macro
     const bottom=minimumPitch(eyeDistance(),aim)
@@ -41,6 +43,7 @@ export function makeCamera() {
   }
   function position() {
     directed=null
+    if(residual)orient(alternate,residual.view)
     if(camera.view?.enabled)camera.clearViewOffset()
     limitElevation()
     // 推镜中途接管时，观察中心尚未到球心。按当前方位求视线与树冠安全边界的交点。
@@ -101,8 +104,11 @@ export function makeCamera() {
 
   function update(dt,time,canOrbit) {
     const reduced=motion.matches
+    if(residual){
+      residual.age+=dt
+      if(residual.age>=.174||reduced)residual=null
+    }
     if(reduced)velocity=pitchSpeed=0
-    if(lensBias)lensBias=Math.abs(lensBias)<.0001?0:lensBias*Math.exp(-dt*4)
     if(flight){
       const f=clamp((time-flight.start)/flight.length)
       set(flight.a,flight.b,reduced?1:smooth(0,1,f))
@@ -176,8 +182,8 @@ export function makeCamera() {
     constrain()
     if(!state.macro) {
       if(state.radius<previous) {
-        aim.y+=.66*(.5-focusY)*(previous-state.radius)
-        aim.y=clamp(aim.y,1.52,8.39)
+        const dy=.66*(.5-focusY)*(previous-state.radius)
+        aim.y=clamp(aim.y+dy,Math.min(1.52,aim.y),Math.max(8.39,aim.y))
       } else {
         const amount=clamp((state.radius-previous)/Math.max(.001,distance-previous))
         aim.y=mix(aim.y,center.y,amount)
@@ -188,6 +194,7 @@ export function makeCamera() {
   }
   function frame(yaw, radius=distance, pitch=-.047, target=center, macro=0) {
     stop()
+    residual=null
     lensBias=inspection=0
     from=null
     set(save(),{yaw,radius,pitch,aim:target,macro},1)
@@ -197,7 +204,7 @@ export function makeCamera() {
   function ordinary(s=state) {
     const r=eyeDistance(s.radius)
     return {...s,aim:s.aim.clone(),radius:r,focus:r,roll:0,
-      fov:Math.atan(tangent*s.radius/r)*360/Math.PI+lensBias}
+      fov:Math.atan(tangent*s.radius/r)*360/Math.PI+(s===state?lensBias:0)}
   }
   function orient(eye,view) {
     const {yaw,pitch,radius,aim,fov,roll}=view
@@ -217,12 +224,14 @@ export function makeCamera() {
     eye.updateMatrixWorld()
   }
   function direct(view) {
+    residual=null
     directed=view
     orient(camera,view)
     if(view.dissolve)orient(alternate,view.dissolve.view)
   }
   function depart() {
-    const view=directed??(from?ordinary():null)
+    const shot=directed?.dissolve?.weight>.5?directed.dissolve.view:directed
+    const view=shot?{...shot,dissolve:null}:from?ordinary():null
     if(from) {
       set(save(),from,1)
       from=null
@@ -232,23 +241,36 @@ export function makeCamera() {
   }
   function take(view=directed) {
     if(!view)return
+    // 叠化中由占画面较多的机位接管，另一幅在手势开始后短暂收淡。
+    const transition=view.dissolve
+    if(transition){
+      const previous=transition.weight>.5
+      residual={view:previous?view:transition.view,age:0,weight:previous?1-transition.weight:transition.weight}
+      if(previous)view=transition.view
+    }
     stop()
     from=null
     aim.copy(view.aim)
     // 竖屏宽镜头用虚拟距离还原自由态，避免结束演出时视场跳窄。
     const virtual=view.radius*Math.tan(view.fov*Math.PI/360)/tangent
     state.radius=view.radius>25&&virtual>=25?virtual:view.radius
-    inspection=view.radius<5.82?Math.min(view.radius,1.89):0
+    inspection=view.radius<5.82||view.macro>.2&&view.radius<12?Math.min(view.radius,1.89):0
     state.yaw=view.yaw
     state.pitch=view.pitch
     state.macro=0
+    // 接管后保留焦段。复位或前往纪念球时随行程平滑拉回，松手不自动推近。
     lensBias=view.fov-Math.atan(tangent*state.radius/eyeDistance())*360/Math.PI
     position()
   }
   return {
     camera, alternate, state, resize, update, stop, focus, leave, reset, frame,drag,release,zoom,
     direct,take,depart,freeView:()=>ordinary(),front:()=>ordinary(home()),
-    get view(){return directed??ordinary()},
+    get view(){
+      if(directed)return directed
+      const shot=ordinary()
+      if(residual)shot.dissolve={view:residual.view,weight:residual.weight*(1-smooth(0,.174,residual.age))}
+      return shot
+    },
     get distance(){return distance},
     get closeRadius(){return closeRadius},
     get moving(){return !!flight},

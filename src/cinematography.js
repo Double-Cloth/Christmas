@@ -4,6 +4,8 @@ import { actors, untying } from './story.js'
 import { performances } from './selection.js'
 import { homeBeat, wishBeat } from './beats.js'
 import { trunkHeight, trunkPoint } from './branches.js'
+import { terrain } from './clearing.js'
+import { minimumPitch } from './camera.js'
 
 const rad=Math.PI/180
 export const eyeOf=view=>polar(view.radius*Math.cos(view.pitch),view.yaw,
@@ -351,26 +353,31 @@ export function giftView(g,pack,item,entry,aspect,reduced=false) {
 export function actorView(act,work,entry,aspect,reduced=false,exit=entry) {
   const {id,t,variant}=act
   if(reduced)return exit
-  const bounce=hold(0,.891,actors[id]-.786,actors[id],t)
+  const end=actors[id]
+  const approach=hold(0,.514,end-.524,end,t)
+  const begin=t<end*.5?entry:exit
+  if(!approach)return begin
   let view
   if(id==='robin'){
     // 后半圈保留树冠与遮挡，等鸟从左侧掠出再贴近，跟到脚爪落稳。
-    const turn=smooth(.467,2.92,t),near=smooth(2.236,3.466,t)
+    const turn=smooth(.409,2.962,t),near=smooth(2.116,3.536,t)
     const point=work.robin.clone().add(v(0,.172,0))
     const aim=v(point.x*.373,6.42+(point.y-6.42)*.59,.214).lerp(point,near)
-    const yaw=.453-.726*turn+.441*near
+    const yaw=.329-.493*turn+.312*near
     const range=mix(8.48,2.333,near)
     const focus=range-(point.z-aim.z)*Math.cos(yaw)-(point.x-aim.x)*Math.sin(yaw)
     view=frame(aspect,aim,range,yaw,.02+.078*near,37-3*near,mix(6.31,1.735,near),
       .224+.487*near,focus)
   }else if(id==='rabbit'){
-    const target=work.rabbit.clone().add(v(.147,.389,.003))
+    // 雪兔在镜头里跳，视线跟随落脚的雪坡，避免每跳一次就抬头和低头。
+    const target=work.rabbit.clone().add(v(.147,.416,.003))
+    target.y=mix(terrain(work.rabbit.x,work.rabbit.z)+.439,target.y,.137)
     view=frame(aspect,target,2.741,-.42+.21*smooth(.69,2.82,t),variant?.324:.262,32,1.924,.713)
   }else if(id==='squirrel'){
-    const peek=hold(1.471,1.981,2.299,2.926,t)
-    const target=work.squirrel.clone().add(v(.042+.198*peek,.331+.004*peek,.038-.08*peek))
-    view=frame(aspect,target,2.65-.815*peek,.388-.327*smooth(.294,2.409,t),.015+.052*peek,
-      33,1.861-.622*peek,.747)
+    const peek=hold(1.124,1.986,2.464,3.339,t)
+    const target=work.squirrel.clone().add(v(.042+.12*peek,.331+.004*peek,.038-.08*peek))
+    view=frame(aspect,target,2.65-.731*peek,.354-.299*smooth(.294,2.409,t),.015+.052*peek,
+      33,1.861-.389*peek,.747)
   }else if(id==='deer'){
     const target=work.deer.clone().add(v(aspect<.77?.226:-.38,1.086,.19))
     if(variant)target.lerp(work.santa.clone().add(v(0,1.203,.103)),.3)
@@ -380,19 +387,20 @@ export function actorView(act,work,entry,aspect,reduced=false,exit=entry) {
     if(work.lid)target.lerp(work.lid,.535*hold(1.46,2.362,3.812,4.487,t))
     const wave=variant===1?hold(1.66,2.898,4.2,5.188,t):0
     target.y+=.434*wave
-    const tap=work.lid?hold(.715,2.122,3.887,5.16,t):0
-    const angle=tap?({green:-.814,ivory:.408,red:-.704})[act.box]:0
+    const tap=work.lid?hold(.327,2.368,3.762,5.912,t):0
+    const angle=work.lid?({green:-.814,ivory:.408,red:-.704})[act.box]:0
     const white=act.box==='ivory'?tap:0
-    if(white)target.lerp(v(1.016,.841,2.013),white)
-    view=frame(aspect,target,5.61+wave*.72-.66*tap-.842*white,mix(.198-.366*smooth(.553,4.511,t),angle,tap),
-      .063+.119*tap-.148*white,32,3.34-.36*tap-.576*white,.531)
+    if(white)target.lerp(v(.86,1.002,2.061),white*smooth(1.604,2.461,t)*(1-smooth(3.842,4.927,t)))
+    const heading=work.lid?angle*.376:.198-.366*smooth(.553,4.511,t)
+    view=frame(aspect,target,5.61+wave*.72-.66*tap-.485*white,mix(heading,angle,tap),
+      .063+.119*tap-.148*white,32,3.34-.36*tap-.314*white,.531)
   }
-  const begin=t<actors[id]*.5?entry:exit
-  if(!bounce)return begin
-  const fly=blendViews(begin,view,bounce)
-  const offset=Math.abs(Math.atan2(Math.sin(begin.yaw-view.yaw),Math.cos(begin.yaw-view.yaw)))
-  if(offset>1.9)fly.radius+=3.576*Math.sin(bounce*Math.PI)
-  return fly
+  // 远景和特写都在拍同一刻的动作，背面唤起时无需围着树急转半圈。
+  const settle=1-hold(0,1.136,end-1.047,end,t)
+  view.radius*=1+.095*settle
+  view.focus*=1+.095*settle
+  view.pitch=Math.max(view.pitch,minimumPitch(view.radius,view.aim))
+  return dissolve(view,begin,1-approach)
 }
 
 export function endingView(t,entry,front,aspect,globe,reduced=false) {
