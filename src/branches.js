@@ -1,0 +1,187 @@
+import { random, mix, TAU, v, polar, clamp, smooth, up } from './shared.js'
+import { span } from './layout.js'
+
+// 一个骨架同时供应木质枝干、针叶、积雪、挂点及拾取遮挡。
+export function growFir(plan) {
+  const rand = random(112), flurry = random(562)
+  const twigs = [], wood = [], snow = [], sources = []
+  const green = (a,b,gauge,twist,hue) => {
+    if (b.y < .75 || a.distanceToSquared(b)<.0015 || plan.inside(b,.057)) return
+    const center=a.clone().lerp(b,.49)
+    if(plan.inside(center,.08)) return
+    twigs.push({a,b,scale:gauge,twist,hue,center})
+  }
+  const stick = (a,b,r,tip) => wood.push({a,b,r,tip})
+  function powder(a,b,size,amount) {
+    const d=b.clone().sub(a)
+    const L=d.length()
+    if (L<.12 || d.y/L>.65 || flurry()>amount) return
+    const start=flurry(-.13,.29)
+    const end=flurry(.46,1.04)
+    const x=v(d.z,0,-d.x).normalize()
+    const count=Math.max(1,Math.ceil(L*flurry(3,6)))
+    for(let k=0;k<count;k++) {
+      const f=(k+flurry(.1,.94))/count
+      const t=mix(start,end,f)
+      const width=size*flurry(.064,.148)*(1.16-.41*t)
+      const mid=a.clone().addScaledVector(d,t).addScaledVector(up,size*.083).addScaledVector(x,flurry(-.036,.036))
+      const len=Math.min(L*.58,flurry(.143,.319)*size)
+      if(plan.inside(mid,width)) continue
+      snow.push({ center:mid, dir:d.clone().setLength(len), width, height:width*flurry(.29,.62), seed:flurry(0,321) })
+      if(flurry()<.68) {
+        const side=mid.clone().addScaledVector(x,width*flurry(-.96,.96)).addScaledVector(d,flurry(-.18,.19)).addScaledVector(up,-.012)
+        snow.push({center:side,dir:d.clone().setLength(len*.64),width:width*.57,height:width*.31,seed:flurry(0,321)})
+      }
+    }
+  }
+  // 一枚侧枝先向外舒展，再发出错位的嫩梢，避免出现匀整的鱼骨排列。
+  function fan(a,dir,angle,scale,twist,hue,frost) {
+    const L=dir.length()
+    const b=a.clone().add(dir)
+    const bend=a.clone().lerp(b,.52).addScaledVector(up,-L*rand(.025,.134))
+    if(plan.inside(b,.07) || plan.inside(bend,.05)) return
+    stick(a,bend,.015*scale,.009*scale)
+    stick(bend,b,.009*scale,.003*scale)
+    green(a,bend,scale*.93,twist,hue)
+    green(bend,b,scale*1.04,twist,hue)
+    const n=Math.max(2,Math.round(L*rand(8,12)))
+    const side=rand()<.5?1:-1
+    for(let i=0;i<n;i++){
+      const f=(i+rand(.16,.9))/(n+.22)
+      const q=mix(.125,.884,f)
+      const start=q<=.52?a.clone().lerp(bend,q/.52):bend.clone().lerp(b,(q-.52)/.48)
+      const offset=(i%2===0?1:-1)*side
+      const alpha=angle+offset*rand(.41,1.04)*(1.14-q*.38)
+      const radius=Math.min(.438,L*rand(.42,.78))*(1.07-.42*q)
+      const h=dir.y/(L+.01)+rand(-.18,.49)+twist*offset*.72
+      const end=start.clone().add(polar(radius,alpha,radius*h))
+      green(start,end,scale*rand(.79,1.06),twist+rand(-.3,.3),hue)
+      if(i<.6*n) powder(start,end,scale*.84,frost*.51)
+    }
+    powder(a,b,scale*1.03,frost)
+  }
+  function limb(root,angle,length,height,scale,age) {
+    const yaw=rand(-.14,.14)
+    const dip=rand(.036,.085)*length
+    const harvest=rand(.22,.74)
+    const twist=rand(-.24,.24)
+    const hue=rand(.64,1.26)
+    const curve=t=>{
+      const p=polar(t*length,angle+yaw*t)
+      const settle=t*.39+.61*smooth(0,1,t)
+      p.y=height*settle + Math.sin(t*Math.PI)*.078*length
+        -dip*Math.sin(smooth(.4,1.,t)*Math.PI*.9)
+        + .021*length*t**9
+      return p.add(root)
+    }
+    const segments=Math.ceil(5+length*2)
+    const radius=(.031+.015*length)*scale
+    for(let i=0;i<segments;i++) {
+      const a=curve(i/segments), b=curve((i+1)/segments)
+      stick(a,b,radius*(1.04-i/segments),radius*(1.04-(i+1)/segments))
+      sources.push(b)
+      if(i>0) green(a,b,scale,twist,hue)
+    }
+    const n=Math.floor(8+length*5.32)
+    const startSide=rand()<.5?1:-1
+    const baseLength=Math.min(1.05,length*.49)
+    for(let i=0;i<n;i++) {
+      const t=.106+.886*(i+rand(.06,.92))/n
+      const base=curve(t)
+      const side=(i%2===0?1:-1)*startSide
+      const shoot=(i%5===2 && t<.8)
+      const alpha=angle+yaw*t+side*(shoot?rand(0,.59):rand(.53,1.28))*(1.05-t*.36)
+      const radius=baseLength*rand(.59,1.22)*(1.08-.85*t*t)
+      const rise=shoot?rand( .24,.83):rand(-.46,.155)-age*.164+twist*side
+      const dir=polar(radius,alpha,radius*(rise+t**6*.13))
+      const size=scale*rand(.89,1.185)
+      const frost=harvest*(shoot?.3:(.64+smooth(.38,.76,t)*.61))
+      fan(base,dir,alpha,size,twist+rand(-.28,.28),hue*rand(.87,1.12),frost)
+    }
+    const tip=curve(1)
+    green(tip,tip.clone().add(polar(.146*scale,angle,.044*scale)),scale,twist,hue)
+  }
+  const trunk=t=>v(.037*Math.sin(t*1.66),t,.022*Math.sin(t*1.37))
+  const radius=y=>.193*(1.-y/9.82)**1.12+.019
+  for(let i=0;i<39;i++){
+    const y=i*.235
+    stick(trunk(y),trunk(y+.235),radius(y),radius(y+.235))
+  }
+  const levels=[1.32,1.93,2.54,3.13,3.78,4.38,4.98,5.6,6.24,6.88,7.42,7.98,8.48]
+  for(const [k,y] of levels.entries()) {
+    const n=[11,10,10,11,10,10,10,9,10,9,8,8,6][k]
+    const age=1-y/9
+    const phase=k*2.399963+rand(-.23,.23)
+    for(let j=0;j<n;j++) {
+      const angle=phase+(j+rand(-.29,.29))*TAU/n
+      const x=Math.sin(angle), z=Math.cos(angle)
+      const rootY=y+.033+age*.74+rand(-.17,.215)
+      const tip=y+rand(-.34,.31)*(k===0?.67:1)
+      const short=(j+2*k)%4===0
+      let len=span(y)*rand(.884,1.049)*(short?.84:1)
+      if(x>.83 && z>-.3 && y>4.4 && y<5.7) len*=.76
+      if(x<-.78 && z>-.46 && y>2.38 && y<3.22) len*=1.082
+      if(z<-.74 && y>2.36 && y<3.8) len*=1.044
+      if(z<-.79 && x<-.08 && y>5.5 && y<6.8) len*=.8
+      const top=smooth(6.5,8.5,y)
+      limb(trunk(rootY), angle,len-.085,tip-rootY+top*.18,rand(.88,1.11)-top*.19,age)
+    }
+  }
+  // 主梢只长几根参差的新芽，给星座套筒留出位置。
+  for(let i=0;i<7;i++) {
+    const a=i*2.4
+    const len=rand(.087,.276)
+    const base=trunk(8.38+i*.051)
+    fan(base,polar(len,a,rand(.094,.258)),a,.68,.07,.94,.19)
+  }
+  for (let i=0;i<3;i++) green(trunk(8.48+i*.14),trunk(8.69+i*.14),.65,.1,1.2)
+
+  // 从已有承重枝上找相邻枝杈，长出专门承托挂线的叉枝。
+  for(const item of plan.ornaments) {
+    const {anchor,angle,type}=item
+    const u=polar(1,angle)
+    const goal=anchor.clone().addScaledVector(u,-.42).addScaledVector(up,.11)
+    let best=Infinity, foot
+    for(const s of sources) {
+      const cost=s.distanceToSquared(goal)+1.6*Math.abs(anchor.y-s.y-.085)
+      if(cost<best) {best=cost;foot=s}
+    }
+    const middle=foot.clone().lerp(anchor,.54).addScaledVector(up,.052)
+    stick(foot,middle,.028,.022)
+    stick(middle,anchor,.022,.014)
+    green(foot,middle,.9,0,1)
+    green(middle,anchor,.95,0,1)
+    const end=anchor.clone().addScaledVector(u,.195).addScaledVector(up,.095)
+    stick(anchor,end,.014,.004)
+    green(anchor,end,.86,0,.93)
+    for(const side of [-1,1]) {
+      const a=angle+side*rand(.68,1.23)
+      const dir=polar(rand(.218,.414),a,rand(-.089,.093))
+      fan(anchor.clone().lerp(middle,rand(0,.73)),dir,a,.88,rand(-.27,.27),.98,type==='glass'?.84:.28)
+    }
+  }
+  return {wood,twigs,snow}
+}
+
+// 在一张低分辨率体素网格上累积针叶厚度，沿月光方向估计透射率。
+export function makeOcclusion(twigs) {
+  const S=52, area=S*S, voxels=new Float32Array(area*71)
+  function index(x,y,z) {
+    return Math.floor(x*6.2+26)+S*Math.floor(z*6.2+26)+area*Math.floor(y*6.2)
+  }
+  for (const {center:p,scale} of twigs) {
+    const key=index(p.x,p.y,p.z)
+    voxels[key]+=scale
+    for(const offset of [1,-1,S,-S,area,-area]) voxels[key+offset]+=.24*scale
+  }
+  return p=>{
+    let shade=0
+    for(let i=1;i<=16;i++){
+      const x=p.x-.127*i, y=p.y+.106*i, z=p.z-.074*i
+      if(Math.abs(x)>3.83 || Math.abs(z)>3.83 || y>9.3) break
+      shade+=voxels[index(x,y,z)]
+    }
+    const edge=clamp(1.08-(span(p.y)-Math.hypot(p.x,p.z))*.89,.04,1)
+    return [Math.exp(-shade*.32),edge]
+  }
+}
