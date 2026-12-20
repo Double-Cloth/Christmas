@@ -3,7 +3,7 @@ import { bow, etching, joinParts, ring, sphere, starPoint, tube, polygon } from 
 import { attribute, common, group, mesh, surface, TAU, v, shader, clamp, smooth, up, random, uniforms } from './shared.js'
 import { GOLD, RED, ICE, goldBeat, goldLoad, hold } from './cast/blocking.js'
 import { globeLoad, rigging } from './cast/hoist.js'
-import { guideStar, starBeat } from './cast/star.js'
+import { cradle, guideStar, starBeat, unfold } from './cast/star.js'
 import { reflection, worldVertex } from './materials.js'
 
 function faces(triangles) {
@@ -62,9 +62,15 @@ function makeStar(parent,m) {
   }
   mesh(g,faces(main),m.star)
   mesh(g,faces(border),m.edging)
+  // 星尖的小转轴收起系绳，松喙后铜耳停在轴套上方。
+  mesh(g,sphere(.021,16),m.metal,cradle.spindle)
+  for(const side of [-1,1]){
+    mesh(g,ring(.013,.003),m.edging,v(0,cradle.spindle.y,.021*side))
+    mesh(g,sphere(.0073,10),m.bronze,v(0,cradle.spindle.y,.022*side))
+  }
   // 下口外翻、内壁渐收。顶芽穿过整段管腔，抵住上端内肩，金属外壁不贯穿木料。
-  const profile=[[.045,-.4485],[.052,-.4485],[.052,-.443],[.038,-.222],[.038,-.2175],
-    [0,-.2175],[0,-.277],[.031,-.277],[.031,-.333],[.039,-.431],[.045,-.4485]]
+  const profile=[[.045,-cradle.depth],[.052,-cradle.depth],[.052,-.443],[.038,-.222],[.038,-.2175],
+    [0,-.2175],[0,-.277],[.031,-.277],[.031,-.333],[.039,-.431],[.045,-cradle.depth]]
   mesh(g,new T.LatheGeometry(profile.map(([r,y])=>new T.Vector2(r,y)),32),m.metal)
   for(const y of [-.255,-.41,-.44]){
     mesh(g,ring(y===-.255?.041:.05,.006),m.edging,v(0,y,0)).rotation.x=Math.PI/2
@@ -311,7 +317,9 @@ export function makeOrnaments(scene,plan,m) {
   function update(time,hoverIndex=-1,reduced=false,story=null,work=null) {
     const past=story!=null&&story>=5&&story<54
     const t=past?story:80
-    star.visible=t>=starBeat.enter
+    const open=unfold(t)
+    star.visible=open>0
+    star.scale.setScalar(open)
     const flight=work??guideStar(t)
     star.position.copy(flight.star)
     if(flight.starRig)star.rotation.copy(flight.starRig.rotation)

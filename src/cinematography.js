@@ -127,10 +127,10 @@ const storyRail=track([
   [44.904,-1.475,.591,3.38,2.935,-.268,.059,32,2.277,.886,.025],
   // 沿绳向后看清卷轴与兔脚。挂环吃力后连续上移，跟住松鼠离开脚蹬的前两跳。
   [45.531,-1.526,.801,3.317,4.436,-.218,.068,32.5,2.897,.706,.012],
-  [46.379,-1.658,1.823,3.055,8.238,-.177,.054,34,4.211,.409,.053],
-  [46.69,-1.662,1.947,2.877,8.739,-.162,.045,34,4.243,.358,.014],
-  [47.107,-1.521,2.093,2.84,9.144,-.126,.045,34,4.318,.344,.014],
-  [47.704,-1.054,2.907,2.739,12.18,-.071,.036,34.5,5.893,.281,-.163],
+  [46.379,-1.658,1.836,3.055,8.319,-.177,.054,34,4.211,.409,.053],
+  [46.69,-1.662,2.028,2.877,9.038,-.162,.045,34,4.349,.358,.014],
+  [47.157,-1.521,2.561,2.84,10.944,-.126,.045,34,4.901,.344,.014],
+  [47.704,-1.054,2.946,2.739,12.394,-.071,.036,34.5,5.893,.281,-.163],
   [47.893,-.766,3.25,2.612,12.782,-.039,.025,35,6.586,.253,-.242],
   [48.395,.449,4.645,2.257,9.895,.056,-.009,35,6.051,.305,-.259],
   [48.978,1.456,5.981,1.824,6.897,.191,-.038,35,4.32,.431,-.163],
@@ -178,7 +178,7 @@ const edits=[
 
 // 减少动态时用固定机位，两个视角同时观察当前时刻的动作，柔和叠化。
 const cuts=[0,1.27,5,7.18,9.15,11.36,13.52,15.08,16.73,18.3,21.53,24.08,26.57,29.17,31.46,34,
-  35.82,37.43,38.67,39.94,41.32,43.23,45.71,47.32,48.569,49.562,50.502,52.47,54.32,56.32,
+  35.82,37.43,38.67,39.94,41.32,43.23,45.68,47.18,48.569,49.562,50.502,52.47,54.32,56.32,
   58.43,60.12,62.89,64.353,65.21,67.051,68.94,70.49,71.74,74.26,76.914,80]
 function dissolve(current,previous,weight) {
   if(weight>=1)return previous
@@ -195,11 +195,11 @@ export function storyView(t,entry,front,aspect,reduced=false,height=Infinity,roo
       // 固定镜头须留住叠化结束前长出的树梢，幼苗和低枝各多停一档。
       const growth=cuts[i]>=11.36&&cuts[i]<24.08
       // 松鼠逐枝起跳时，机位要兼顾较低的蹬地脚与上方牵线的知更鸟。
-      const ascent=cuts[i]>=47.32&&cuts[i]<52.47
-      const at=growth?Math.min(24.05,cuts[i+1]+.38):mix(cuts[i],cuts[i+1],ascent?.368:.6)
+      const ascent=cuts[i]>=47.18&&cuts[i]<52.47
+      const at=growth?Math.min(24.05,cuts[i+1]+.38):mix(cuts[i],cuts[i+1],ascent?.368:cuts[i]===45.68?.845:.6)
       const shot=storyView(at,front,front,aspect,false,height,room)
       const view=shot.dissolve?.weight>.5?shot.dissolve.view:shot
-      const factor=growth?1.019:ascent?1.29:at<5?1.07:1.21
+      const factor=growth?1.019:ascent?1.34:at<5?1.07:1.21
       return {...view,dissolve:null,fov:Math.min(123,view.fov*factor)}
     }
     const i=Math.max(0,cuts.findLastIndex(x=>x<=t))
@@ -209,7 +209,9 @@ export function storyView(t,entry,front,aspect,reduced=false,height=Infinity,roo
   }
   const shot=storyShot(t,entry,front,aspect)
   // 按实际栏高向下扩展，合并竖屏原有的树梢移轴。保留眼点和空球透过远窗的光轴。
-  const limit=.215-.045*hold(11.36,13.98,24.05,25.42,t)
+  // 小方窗的两排控件可能占去三分之一高度。保住上沿，给脚掌留出实际所需的雪面。
+  const stacked=.152*smooth(.269,.38,room/height)
+  const limit=.215+stacked-.045*hold(11.36,13.98,24.05,25.42,t)
   const inset=smooth(.46,.701,aspect)*clamp((room/height-.09)*1.46,0,limit)*hold(4.524,5.526,75.973,78.273,t)
   if(!inset)return shot
   const fit=view=>({...view,shift:(view.shift??0)*(1-inset)+inset/2,fov:2*Math.atan(Math.tan(view.fov*rad/2)/(1-inset))/rad})
