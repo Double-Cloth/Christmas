@@ -599,6 +599,62 @@ test('知更鸟越过前枝到落脚始终在画幅内，保留近景，退回�
   }
 })
 
+test('竖屏蹭掌拍进两人的来回，抚额处停住，避开底栏并平缓退回入口',()=>{
+  const plan=planTree(),rig=makeCamera()
+  growFir(plan)
+  const cast=makeCast(new Group(),{},plan)
+  const {deer,santa}=cast.actors
+  const moments=[.052,.467,.743,1.013,1.36,1.612,1.831,2.084,2.114,2.52,2.81,3.21,3.59,
+    3.74,4.17,4.27,4.542,4.831,5.039]
+  for(const [w,h,bar] of [[390,844,77],[280,800,125],[320,568,78],[768,1024,79]]){
+    const aspect=w/h
+    rig.resize(w,h,bar)
+    const entry=rig.front()
+    for(const reduced of [false,true])for(const t of moments){
+      const action={id:'deer',variant:1,t}
+      const work=cast.update({story:null,action,time:t,reduced,eye:rig.camera.position,aspect,quality:1})
+      const shot=actorView(action,work,entry,aspect,reduced)
+      rig.direct(shot)
+      for(const actor of [deer,santa]){
+        const gap=edgeGap(actor,rig.camera,w,h,bar)
+        assert.ok(gap>w*.029,`${w}×${h} 第 ${t} 秒${actor===deer?'驯鹿':'老人'}距安全边 ${gap}`)
+      }
+    }
+    let last,still,fixed
+    for(let i=0;i<=389;i++){
+      const t=i*.8/60,action={id:'deer',variant:1,t}
+      const work=stage(plan,{story:null,action,aspect})
+      const shot=actorView(action,work,entry,aspect)
+      verify(shot)
+      const quiet=actorView(action,work,entry,aspect,true)
+      verify(quiet)
+      if(!i||t>=5.18){
+        assert.deepEqual(quiet,entry)
+        assert.deepEqual(shot,entry)
+        continue
+      }
+      if(!quiet.dissolve){
+        fixed??=quiet
+        assert.deepEqual(quiet,fixed)
+      }else assert.deepEqual(quiet.dissolve.view,entry)
+      if(shot.dissolve)assert.deepEqual(shot.dissolve.view,entry)
+      if(t>2.31&&t<2.76){
+        still??=shot
+        assert.deepEqual(shot,still)
+        const span=2*aspect*shot.radius*Math.tan(shot.fov*Math.PI/360)
+        assert.ok(span>=3.3&&span<3.65)
+      }
+      if(last){
+        near(shot.fov,last.fov)
+        near(shot.pitch,last.pitch)
+        near(shot.yaw,last.yaw)
+        assert.ok(60*Math.abs(Math.log(shot.radius/last.radius))<.9,`第 ${t} 秒推拉过急`)
+      }
+      last=shot
+    }
+  }
+})
+
 test('五位伙伴从树背面唤起时不绕树急转，叠化两侧任意一帧都能无跳位接管',()=>{
   const plan=planTree(),rig=makeCamera()
   for(const [w,h] of sizes)for(const [id,length] of Object.entries(actors)){

@@ -421,8 +421,13 @@ export function giftView(g,pack,item,entry,aspect,reduced=false,exit=entry) {
 
 export function actorView(act,work,entry,aspect,reduced=false,exit=entry) {
   const {id,t,variant}=act
-  if(reduced)return exit
   const end=characterDuration(act)
+  if(reduced){
+    if(id!=='deer'||!variant||aspect>=.77||t<=0||t>=end)return exit
+    // 来回绕经三盒外沿。减动版在同一台全景机位看完，不把视线拉到鹿鼻前再退回。
+    const still=frame(aspect,v(.171,2.687,3.263),15.23,.186,.097,31,10.124,.35)
+    return dissolve(still,exit,1-hold(0,.248,end-.246,end,t))
+  }
   const approach=hold(0,.514,end-.524,end,t)
   const begin=t<end*.5?entry:exit
   if(!approach)return begin
@@ -447,6 +452,16 @@ export function actorView(act,work,entry,aspect,reduced=false,exit=entry) {
     const target=work.squirrel.clone().add(v(.042+.12*peek,.331+.004*peek,.038-.08*peek))
     view=frame(aspect,target,2.65-.731*peek,.354-.299*smooth(.294,2.409,t),.015+.052*peek,
       33,1.861-.389*peek,.747)
+  }else if(id==='deer'&&variant&&aspect<.77){
+    // 竖屏从画幅两边走到一起，固定焦距和平视方向，按视野倍率缓入，在抚额处停留。
+    const close=hold(.948,2.297,2.774,4.28,t)
+    const high=1-hold(.035,2.091,3.036,5.15,t)
+    const away=smooth(2.929,4.237,t)
+    const target=v(.224+.157*hold(.421,.938,1.393,1.983,t)-.197*close+.102*away,
+      1.201+(2.278+1.335*smooth(.488,.77,aspect))*high,1.736+1.826*hold(.28,1.754,3.794,5.09,t))
+    const span=3.466*Math.pow((9.298+.559*away)/3.466,1-close)
+    const ratio=1.655
+    view=frame(aspect,target,span*ratio,.209,.114,2*Math.atan(.5/(ratio*aspect))/rad,span,.35+.206*close)
   }else if(id==='deer'){
     const target=work.deer.clone().add(v(aspect<.77?.226:-.38,1.086,.19))
     if(variant)target.lerp(work.santa.clone().add(v(0,1.203,.103)),.3)
