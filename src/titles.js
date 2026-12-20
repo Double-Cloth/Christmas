@@ -199,7 +199,7 @@ export function titles(rig,picker,contents) {
     const portraitEnd=!side&&kind==='finale'
     const right=kind==='actor'||portraitEnd
     const inset=Math.max(area.top,Math.min(pad,innerHeight*.038))
-    const floor=Math.min(area.tools.top,area.bounds.top)-10
+    const floor=Math.min(area.tools.top,area.bounds.top)-(innerHeight<=260?2:10)
     const available=floor-inset
     const goal=side?available:Math.min(available,innerHeight*(portraitEnd?.42:.216))
     const width=side?innerWidth*(right?.28:.31):portraitEnd?innerWidth*.37:Math.min(innerWidth-pad*2,840)
@@ -216,7 +216,10 @@ export function titles(rig,picker,contents) {
       }
       caption.style.fontSize=lo+'px'
     }
-    if(caption.offsetHeight>available)caption.style.maxWidth=Math.floor(room)+'px'
+    if(caption.offsetHeight>available){
+      caption.style.maxWidth=Math.floor(room)+'px'
+      if(caption.offsetHeight>available)caption.style.lineHeight='1.06'
+    }
     const w=caption.offsetWidth,h=caption.offsetHeight
     const beside=side&&w<=width+1
     const x=portraitEnd&&w<=width+1?innerWidth*.59:
@@ -258,6 +261,7 @@ export function titles(rig,picker,contents) {
       caption.classList.add('show')
       caption.style.maxWidth=''
       caption.style.fontSize=''
+      caption.style.lineHeight=''
       if(long)return paragraph(kind,pad)
       let size=caption.getBoundingClientRect()
       if(kind==='story'&&!side){
