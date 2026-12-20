@@ -330,6 +330,11 @@ export function makeStudio(ctx,volume) {
         tick(1467,.048)
         rush(1735,.99,.238,.002,0,.088,.016)
         break
+      case 'tooth':
+        tone(1467,.051,.002,0,.064)
+        tone(513,.031,.003,0,.096)
+        rush(3439,.94,.141,.002,0,.051)
+        break
       case 'ratchet':
         for(let i=0;i<3;i++){
           tone(1327+i*177,.041,.002,0,.073,.051*i)

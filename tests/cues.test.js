@@ -1,9 +1,9 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { Group } from 'three'
+import { DynamicDrawUsage, Group } from 'three'
 import { planTree } from '../src/layout.js'
 import { seedBed, seedRoot, snowAt, snowRise, terrain } from '../src/clearing.js'
-import { sampleSeconds } from '../src/beats.js'
+import { sampleSeconds, untying } from '../src/beats.js'
 import { makeCone } from '../src/pinecone.js'
 import { growFir, trunkHeight } from '../src/branches.js'
 import { makeMemory } from '../src/memory.js'
@@ -14,11 +14,81 @@ import { goldBeat, parcelBeat } from '../src/cast/blocking.js'
 import { rigging } from '../src/cast/hoist.js'
 import { starBeat } from '../src/cast/star.js'
 import { lidTap } from '../src/cast/track.js'
+import { stage } from '../src/cast/staging.js'
+import { makeMusicBox, melody } from '../src/treasures/musicBox.js'
 
 const plan=planTree()
 const score=soundCues({mode:'story'})
 const times=(rows,tone,from=0,to=Infinity)=>rows.filter(([t,name])=>name===tone&&t>=from&&t<to).map(([t])=>t)
 const near=(actual,target,epsilon=1e-7)=>assert.ok(Math.abs(actual-target)<epsilon,actual+' 应接近 '+target)
+
+function giftScore(id,slot,action=null,reduced=false,state={}){
+  return soundCues({mode:'gift',gift:{id,slot,action,state},reduced})
+}
+
+test('棘爪每落一齿只发一声，普通和减少动态的 21 个音都由对应的簧片拨出',()=>{
+  const root=new Group()
+  const item=makeMusicBox({root,lid:new Group(),width:1,depth:.78,height:.49,slot:'green',seed:0})
+  const pawl=root.getObjectByName('发条棘爪')
+  const keys=[...new Set(melody.map(([,key])=>key))].sort((a,b)=>a-b)
+  const reeds=[]
+  root.traverse(n=>{
+    const p=n.geometry?.attributes.position
+    if(p?.usage!==DynamicDrawUsage)return
+    let tip=0
+    for(let i=1;i<p.count;i++)if(p.getZ(i)<p.getZ(tip))tip=i
+    reeds.push({x:n.parent.parent.position.x,deflection:()=>p.getY(tip)})
+  })
+  reeds.sort((a,b)=>a.x-b.x)
+  assert.equal(reeds.length,keys.length)
+  for(const reduced of [false,true]){
+    const rows=giftScore('musicBox','green','wind',reduced)
+    const at=elapsed=>item.update({show:6.8,action:'wind',elapsed,reduced,close:0,state:{}})
+    const teeth=times(rows,'tooth')
+    assert.deepEqual(teeth,reduced?[.208,.446]:[.111,.208,.362,.446])
+    for(const t of teeth){
+      at(t-.001)
+      assert.ok(pawl.position.y>.098506)
+      at(t)
+      near(pawl.position.y,.0985,.000003)
+    }
+    const notes=rows.filter(([,tone])=>tone==='tine').map(([t,,,,key])=>[t,key])
+    assert.deepEqual(notes,melody)
+    for(const [t,key] of notes){
+      const {deflection}=reeds[keys.indexOf(key)]
+      at(t-.05)
+      const still=deflection()
+      at(t)
+      assert.ok(deflection()>still+.003)
+      at(t+.032)
+      assert.ok(deflection()<still-.002)
+    }
+  }
+})
+
+test('听琴时三条路线的踩雪、上板、碰窗和短跳都与姿态时钟一致',()=>{
+  for(const slot of ['green','ivory','red']){
+    const root=new Group()
+    const action=age=>stage(plan,{story:null,aspect:16/9,gift:{id:'musicBox',root,slot,show:age-untying,close:0}})
+    for(const reduced of [false,true]){
+      const rows=giftScore('musicBox',slot,null,reduced)
+      const steps=times(rows,'snow',untying)
+      const land=times(rows,'wood',untying)
+      assert.equal(steps.length,reduced?0:slot==='green'?2:1)
+      assert.equal(land.length,2)
+      for(const t of [...steps,...land]){
+        assert.ok(action(t-.003).squirrelHop.air>0)
+        const hop=action(t+.0001).squirrelHop
+        assert.equal(hop.air,0)
+        assert.equal(hop.from.kind,land.includes(t)?'deck':'snow')
+      }
+      const [glass]=times(rows,'glass')
+      assert.ok(action(glass-.003).listen.touch<1)
+      assert.equal(action(glass).listen.touch,1)
+      assert.deepEqual(times(rows,'tine'),[5.731+untying])
+    }
+  }
+})
 
 test('雪兔拍盒和老人叩盖只压动对应的礼盒，挖松果时没有隔空受力',()=>{
   for(let index=0;index<3;index++){
