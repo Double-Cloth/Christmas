@@ -9,6 +9,7 @@ import { makeCast } from '../src/cast/index.js'
 import { makeRound } from '../src/selection.js'
 import { planTree } from '../src/layout.js'
 import { untying } from '../src/story.js'
+import { playSeconds } from '../src/beats.js'
 import { eyeOf, giftView } from '../src/cinematography.js'
 import { photoLayout } from '../src/treasures/atelierPhoto.js'
 
@@ -118,6 +119,91 @@ test('桌面和窄屏的三只相机均从镜片透过盒口瞄准五张脸，�
       assert.equal(original.image.data[0],captures.length)
     }
     assert.equal(captures.length,6)
+  }
+})
+
+test('三盒合影侧拍保留整只礼盒和五位伙伴，复开出片也不裁鹿尾或猛退机位',()=>{
+  const {sample,cast,gifts,contents}=studio()
+  const screens=[[390,844],[768,1024],[1366,768],[1024,768],[568,320],[320,240]]
+  const src=v(),other=v(),p=v(),camera=new T.PerspectiveCamera(30,1,.055,178)
+  const check=(pack,shot,w,h,where)=>{
+    camera.aspect=w/h
+    camera.fov=shot.fov
+    camera.updateProjectionMatrix()
+    camera.position.copy(eyeOf(shot))
+    camera.lookAt(shot.aim)
+    camera.updateMatrixWorld()
+    const matrix=camera.projectionMatrix.clone().multiply(camera.matrixWorldInverse)
+    let edge=0,bottom=1
+    function addPoint(){
+      p.applyMatrix4(matrix)
+      edge=Math.max(edge,Math.abs(p.x),Math.abs(p.y))
+      bottom=Math.min(bottom,p.y)
+    }
+    pack.body.traverseVisible(node=>{
+      if(!node.isMesh||node.material.depthWrite===false)return
+      const {position}=node.geometry.attributes
+      for(let i=0;i<position.count;i++){
+        p.fromBufferAttribute(position,i).applyMatrix4(node.matrixWorld)
+        addPoint()
+      }
+    })
+    if(h<=320)assert.ok((bottom+1)*h*.5>56,where+' 盒底进入按键区')
+    // 鹿尾、鸟翼和蓬尾都越过头部包围球，按着色器相同的双骨权重逐点投影。
+    for(const actor of Object.values(cast.actors)){
+      const joints=actor.mat.uniforms.bones.value
+      for(const block of actor.blocks){
+        const {position,bone}=block.geometry.attributes
+        for(let i=0;i<position.count;i++){
+          src.fromBufferAttribute(position,i)
+          p.copy(src).applyMatrix4(joints[bone.getX(i)])
+          const weight=bone.getZ(i)
+          if(weight)p.lerp(other.copy(src).applyMatrix4(joints[bone.getY(i)]),weight)
+          addPoint()
+        }
+      }
+    }
+    assert.ok(edge<.97,where+' 缺少安全边距 '+edge)
+  }
+  for(const [slot,pack]of Object.entries(gifts.boxes)){
+    const model=contents.models[slot]
+    for(const saved of [false,true]){
+      const g={slot,id:'camera',state:{},serial:Number(saved),elapsed:0,action:null,close:0,orbit:{x:0,y:0,zoom:1}}
+      for(const show of [2.689,3.241,4.47,4.957,5.036]){
+        Object.assign(g,{show,age:untying+show})
+        sample(g,390/844,playSeconds('gift',g.age))
+        assert.equal(g.hasPhoto,saved)
+        for(const [w,h]of screens){
+          const view=giftView(g,pack,model,null,w/h,false,null,h)
+          check(pack,view.dissolve?.view??view,w,h,`${slot} ${w}×${h} ${show} 秒`)
+          assert.ok(!giftView(g,pack,model,null,w/h,true,null,h).dissolve)
+        }
+      }
+      // 每秒取 120 个样本。以实际秒计算焦段变化率和移机加速度，包含叠化中两侧的弱机位。
+      const dt=playSeconds('gift',2.347),count=Math.ceil(dt*120),hz=count/dt
+      for(const [w,h]of screens){
+        let last,velocity
+        for(let i=0;i<=count;i++){
+          const show=2.689+2.347*i/count
+          const frame={...g,show,age:untying+show,portrait:null}
+          const view=giftView(frame,pack,model,null,w/h,false,null,h)
+          const shot=view.dissolve?.view??view
+          if(last){
+            const speed=eyeOf(shot).sub(eyeOf(last)).multiplyScalar(hz)
+            assert.ok(Math.abs(shot.fov-last.fov)*hz<12,`${slot} ${show} 秒视场变化过快`)
+            if(velocity)assert.ok(speed.distanceTo(velocity)*hz<3,`${slot} ${show} 秒移机突跳`)
+            velocity=speed
+          }
+          last=shot
+        }
+      }
+      if(saved)continue
+      Object.assign(g,{action:'shutter',operation:1,serial:1})
+      for(const elapsed of [.6,4.8]){
+        Object.assign(g,{elapsed,show:5.6+elapsed,age:untying+5.6+elapsed})
+        sample(g,390/844,playSeconds('gift',g.age))
+      }
+    }
   }
 })
 

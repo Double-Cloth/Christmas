@@ -364,7 +364,7 @@ function wrappingView(g,pack,aspect,reduced) {
   return parcelLens(frame(aspect,aim,radius,yaw,pitch,34,width,.604),aspect,radius)
 }
 
-export function giftView(g,pack,item,entry,aspect,reduced=false,exit=entry) {
+export function giftView(g,pack,item,entry,aspect,reduced=false,exit=entry,height=Infinity) {
   const {age,id}=g
   if(age<=0)return g.close?exit:entry
   const from=wrappingView(g,pack,aspect,reduced)
@@ -384,7 +384,7 @@ export function giftView(g,pack,item,entry,aspect,reduced=false,exit=entry) {
   const back=closing?smooth(.013,.925,g.close):0
   if(back>=1)return from
   const requested=reduced?{...g,reduced,show:performances[id].show,action:null,close:0}:closing?{...g,close:0}:g
-  const local=item.view?.(requested)??{aim:v(0,.217,0),radius:2.81,yaw:.18,pitch:.53,fov:32}
+  const local=item.view?.(requested,aspect,height)??{aim:v(0,.217,0),radius:2.81,yaw:.18,pitch:.53,fov:32}
   const wide=id==='train'||id==='whale'?1.73:id==='cleats'?1.59:1.47
   const stage=miniature(pack,local,aspect,local.wide??wide)
   let view=reduced?dissolve(stage,from,1-blend):blendViews(from,stage,blend)

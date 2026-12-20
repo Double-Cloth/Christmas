@@ -172,7 +172,7 @@ async function start() {
       if(!manual){
         const g=s.gift
         const exit=g.close&&!review?rig.freeView():entry
-        rig.direct(giftView(g,gifts.boxes[g.slot],contents.models[g.slot],entry,aspect,reduced,exit))
+        rig.direct(giftView(g,gifts.boxes[g.slot],contents.models[g.slot],entry,aspect,reduced,exit,innerHeight))
       }
     }else contents.update(f)
     // 尾声里演员看着星星，星星落在门灯上。先更新吊点和屋门，再取本帧的世界位置。
