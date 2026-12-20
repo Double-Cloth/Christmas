@@ -3,11 +3,12 @@ import { attribute, common, instances, random, shader, TAU, v } from './shared.j
 import { growFir, makeOcclusion } from './branches.js'
 import { span, stringLights } from './layout.js'
 
+// 亚像素宽的松针常只覆盖一个采样点。在覆盖区内插值，避免把叶脉和光色外推成亮斑。
 const basis = common + /* glsl */ `
   attribute vec3 origin, axis;
   attribute vec4 traits, lantern;
   attribute vec2 daylight;
-  varying vec3 c;
+  centroid varying vec3 c;
   mat3 localFrame(vec3 z,float tilt) {
     vec3 side=normalize(vec3(z.z+.00001,0.,-z.x));
     vec3 above=cross(z,side);
@@ -31,7 +32,7 @@ const basis = common + /* glsl */ `
 `
 const needleVertex = basis + /* glsl */ `
   attribute vec4 detail;
-  varying vec2 vein;
+  centroid varying vec2 vein;
   void main(){
     vec3 z=normalize(axis);
     mat3 frame=localFrame(z,traits.y);
@@ -58,7 +59,7 @@ const needleVertex = basis + /* glsl */ `
 `
 
 const barkVertex = basis + /* glsl */ `
-  varying vec3 barkPos;
+  centroid varying vec3 barkPos;
   void main(){
     vec3 z=normalize(axis);
     mat3 frame=localFrame(z,0.);
@@ -79,7 +80,7 @@ const barkVertex = basis + /* glsl */ `
   }
 `
 const barkFragment = common + /* glsl */ `
-  varying vec3 c,barkPos;
+  centroid varying vec3 c,barkPos;
   void main(){
     vec2 uv=(barkPos.xz*1.45+vec2(1.,-.75)*barkPos.y*.19)*43.;
     float fiber=fbm(uv+noise2(barkPos.yx*17.)*.81);
@@ -88,7 +89,7 @@ const barkFragment = common + /* glsl */ `
 `
 
 const snowVertex = basis + /* glsl */ `
-  varying vec3 world, facing;
+  centroid varying vec3 world, facing;
   void main() {
     mat3 frame=localFrame(normalize(axis),0.);
     // 雪由枝杈向针尖铺薄，边缘被针叶分割，不做成光滑的椭球。
@@ -116,7 +117,7 @@ const snowVertex = basis + /* glsl */ `
   }
 `
 const snowFragment = common + /* glsl */ `
-  varying vec3 c, world, facing;
+  centroid varying vec3 c, world, facing;
   void main() {
     vec2 grain=world.xz+world.y*.87;
     float n=noise2(grain*193.);
@@ -129,8 +130,8 @@ const snowFragment = common + /* glsl */ `
   }
 `
 const plainFragment = /* glsl */ `
-  varying vec3 c;
-  varying vec2 vein;
+  centroid varying vec3 c;
+  centroid varying vec2 vein;
   void main(){
     float ridge=exp(-abs(vein.x)*12.);
     float lamina=1.+.15*vein.x+.28*ridge;
