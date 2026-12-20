@@ -780,21 +780,38 @@ export function makeMusicBox(ctx) {
     b.light()
     lidLight(sweep,smooth(5.05,5.86,t)*(.116+.247*power)*settle)
   }
-  function view({show,reduced=false,action,elapsed=0}) {
-    const gear=smooth(.0,.86,show)*(1-smooth(1.28,2.56,show))
-    const rise=smooth(1.06,2.7,show)*(1-smooth(4.14,6.78,show))
-    const orbit=smooth(2.75,4.98,show)
-    const lead=smooth(4.72,6.41,show)
-    const start=action==='wind'?smooth(.0,.74,elapsed)*(1-smooth(1.13,2.83,elapsed)):0
-    const lift=action==='wind'?smooth(1.45,3.31,elapsed)*(1-smooth(6.27,8.,elapsed)):0
-    const f=reduced?0:1
-    return {
-      aim:v(f*(.196*gear-.062*lead-.172*start),.231+f*(-.137*gear+.06*rise-.071*start),.022+f*(.182*gear+.059*lead+.153*start)),
-      radius:2.48-f*(1.16*gear+.43*rise+.72*start+.38*lift),
-      wide:1.47-f*(.104*lead+.241*start),
-      yaw:f*(.209+.118*gear-.369*orbit+.206*lift)-.047,
-      pitch:.396-f*(.104*gear+.163*rise+.058*lift),fov:30,
+  function view({show,reduced=false,action,elapsed=0,orbitEnd=0}) {
+    // 收起时的机芯、托盘上的小树和右侧的听众依次进入画面。以真实盒径给尾尖留空。
+    const small=ctx.slot==='red'
+    const side=small?.261:.186,level=small?.385:.293
+    const radius=small?3.036:2.526,wide=small?2.384:1.984
+    if(reduced)return {aim:v(.384,small?.51:.323,.056),radius:small?3.76:3.456,wide:small?3.032:2.932,
+      yaw:-.141,pitch:.361,fov:31}
+    const gear=smooth(0,1.319,show)*(1-smooth(1.472,2.782,show))
+    const rise=smooth(1.212,2.784,show)*(1-smooth(3.14,4.216,show))
+    const enter=smooth(2.791,4.118,show)
+    const jump=enter*(1-smooth(4.571,6.237,show))
+    const hear=smooth(4.709,6.364,show)
+    const play=action==='wind'?smooth(1.726,4.485,elapsed)*(1-smooth(5.859,8,elapsed)):0
+    const o={
+      aim:v(.167*gear+side*enter+.244*jump,
+        .214-.116*gear+.075*rise+(level-.214)*enter+(small?.194:.046)*jump,
+        .024+.153*gear+.032*enter),
+      radius:2.496-.661*gear-.342*rise+(radius-2.496)*enter+.916*jump,
+      wide:1.47-.178*gear+(wide-1.47)*enter+.942*jump,
+      yaw:.164+.118*gear-.337*smooth(2.47,4.627,show)-.05*hear+.157*play,
+      pitch:.401-.104*gear-.174*rise-.041*enter-.046*play,fov:31,
     }
+    if(action==='wind'){
+      // 正面操作在第一段扭动时看清双环；刚从侧面回正时等交接结束才进微距。
+      const weight=smooth(orbitEnd,orbitEnd+.218,elapsed)*(1-smooth(2.384,2.961,elapsed))
+      if(weight){
+        const sweep=smooth(.473,2.961,elapsed)
+        o.insert={aim:v(-.341+.219*sweep,.136,.288),radius:1.021+.221*sweep,
+          wide:.844+.153*sweep,yaw:-.532+.291*sweep,pitch:.341+.045*sweep,fov:30,weight}
+      }
+    }
+    return o
   }
   return {
     update,view,primary:'wind',
