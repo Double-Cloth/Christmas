@@ -9,6 +9,7 @@ import { materials } from '../src/materials.js'
 import { makeOrnaments } from '../src/ornaments.js'
 import { v } from '../src/shared.js'
 import { makeCast } from '../src/cast/index.js'
+import { EYE, LIGHT } from '../src/cast/sculpt.js'
 import { capLift, pressureUniforms } from '../src/cast/pressure.js'
 import { along, blocking, goldBeat, hold, liftFrame } from '../src/cast/blocking.js'
 import { hoofContact, hoofOffset, trot } from '../src/cast/riders.js'
@@ -43,6 +44,28 @@ test('五位角色都具备独立关节、近景细节和动态拾取锚点',()=
   assert.ok(squirrel.tail.length>=4)
   assert.ok(rabbit.ears[0]!==rabbit.ears[1])
   assert.equal(robin.wings.length,2)
+})
+
+test('五双眼睛沿各自眼眶闭合，高光和眼珠同层，老人留一眼回应',()=>{
+  for(const [id,actor] of Object.entries(cast.actors)){
+    const {eyeBounds,blink}=actor.mat.uniforms
+    assert.equal(eyeBounds.value.x,actor.eyes[0].userData.bone)
+    assert.equal(eyeBounds.value.y,actor.eyes[1].userData.bone)
+    assert.ok(eyeBounds.value.z>0&&eyeBounds.value.w>0)
+    for(const [time,closed] of [[.125,1],[.25,0],[.125,1]]){
+      run(null,16/9,{time:1.8,seed:7177,blink:{id,t:time}})
+      assert.deepEqual(blink.value.toArray(),[closed,closed])
+      for(const eye of actor.eyes)near(eye.scale,v(1,1,1))
+    }
+    for(const eye of actor.eyes){
+      const {bone,finish}=actor.blocks[0].geometry.attributes
+      const kinds=new Set()
+      for(let i=0;i<bone.count;i++)if(bone.getX(i)===eye.userData.bone)kinds.add(finish.getX(i))
+      assert.ok(kinds.has(EYE)&&kinds.has(LIGHT))
+    }
+  }
+  run(null,16/9,{action:{id:'santa',variant:2,box:'red',t:4.939}})
+  assert.deepEqual(santa.blink.toArray(),[1,0])
 })
 
 test('80 秒任意定位均得到有限矩阵，逆序重访独立于上次表演',()=>{

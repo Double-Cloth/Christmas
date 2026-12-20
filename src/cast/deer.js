@@ -81,8 +81,7 @@ function headModel(s,neck) {
       [side*.13,.049,-.016,.029,.006],[side*.177,.071,-.036,.001,.001],
     ],{sides:11})
     ears.push(ear)
-    const eye=s.joint(head,side*.121,.031,.137)
-    eye.rotation.y=side*.88
+    const eye=s.eye(head,side,.121,.031,.137,.88,.055,.056,'#935832')
     s.lens(eye,'#3f231b',HIDE,[0,.006,-.012],[.055,.056,.029],{sides:23})
     s.lens(eye,'#4c2a18',EYE,[0,-.001,0],[.041,.042,.023],{sides:20})
     s.lens(eye,'#120f13',EYE,[-side*.004,.002,.009],[.032,.036,.017],{sides:18})

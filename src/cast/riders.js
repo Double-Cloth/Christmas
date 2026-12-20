@@ -490,7 +490,7 @@ export function animateSanta(a,f,b,deer) {
       f=hush
       rx=-2.789
       arm.finger.rotation.x=-.576*hush
-      a.eyes[0].scale.y=1-.95*arc(4.747,5.111,note)
+      a.blink.x=Math.max(a.blink.x,hold(4.747,4.877,4.969,5.111,note))
     }
     if(i===0&&point) {
       restPos.lerp(v(-.489,1.141,.031),point)

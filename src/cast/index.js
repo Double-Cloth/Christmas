@@ -5,7 +5,7 @@ import { makeSanta } from './santa.js'
 import { stage } from './staging.js'
 import { animateRabbit, animateRobin, animateSquirrel } from './animals.js'
 import { animateDeer, animateSanta } from './riders.js'
-import { arc, hold } from './blocking.js'
+import { hold } from './blocking.js'
 import { makeGrounding } from './grounding.js'
 import { makeWorkbench } from './workbench.js'
 import { makeWeather } from './weather.js'
@@ -44,10 +44,13 @@ function quiet(actor,f,n,id) {
   const hoverId=typeof hover==='string'?hover:hover?.id
   f.look=hoverId===id&&story==null?clamp(hover?.strength??1):0
   const speed=(2.163+1.873*offset)
-  const automatic=arc(0,.18,fract(clock/speed+.31*n)*speed)
-  const response=blink?.id===id?arc(0,.25,blink.t):blink===id?1:0
-  const shut=Math.max(automatic,response)
-  for(const eye of actor.eyes)eye.scale.y=1-.946*shut
+  const automatic=hold(0,.066,.094,.189,fract(clock/speed+.31*n)*speed)
+  const response=blink?.id===id?hold(0,.079,.133,.25,blink.t):blink===id?1:0
+  const posing=gift?.id==='camera'&&gift.action==='shutter'?hold(.107,.368,.917,1.179,gift.elapsed):0
+  const wink=id==='santa'&&action?.id==='santa'&&action.variant===2&&action.box?hold(4.428,4.709,5.122,5.308,action.t):0
+  const spontaneous=blink?.id===id?1-hold(0,.045,.25,.29,blink.t):1
+  const shut=Math.max(automatic*(1-wink)*spontaneous,response)*(1-posing)
+  actor.blink.set(shut,shut)
   f.response=response
 }
 
