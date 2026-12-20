@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { common, mesh, shader, smooth, TAU, up, v } from '../shared.js'
 import { worldVertex } from '../materials.js'
+import { path } from './track.js'
 import { along, hold, threadBeat } from './blocking.js'
 
 // 木梢有锥度，灯罩按长轴外接球留出余量。每个短线段只查附近的半米格。
@@ -210,6 +211,17 @@ export function strandFor(plan){
   }
   return {guide,wire,path,steps}
 }
+
+// 从红球脚杈上方滑向相邻的灯座。前半段先转向，后半段靠喙的一端仍沿着原弧走。
+const strandArc=[
+  [36.611,0,0,0],[36.644,-.067,.186,0],[36.667,.012,.24,-.076],
+  [36.696,.266,.168,-.27],[36.717,.17,-.189,-.151],
+  [36.737,.199,-.387,-.083],[36.752,.167,-.371,-.103],
+  [36.77,.077,-.113,-.142],[36.782,.077,-.107,-.265],
+  [36.796,0,.158,-.153],[36.816,0,0,0]]
+const trailingArc=[
+  [36.625,0,0,0],[36.69,0,-.065,-.048],[36.71,.048,-.031,-.041],
+  [36.74,.065,-.018,.028],[36.76,.017,-.041,-.037],[36.78,0,0,0]]
 
 // 一端绕在木轴上，中间托住已安装的灯座，另一端随喙尖移动。
 // 拆成两个小管面，已经挂好的部分继续用整树的静态铜线。
@@ -424,6 +436,9 @@ export function copperLead(g,plan,route) {
       const sway=.273*hold(36.471,36.552,36.607,36.652,t)-.197*hold(36.653,36.688,36.719,36.747,t)
         +.334*pulley+.367*lower+.247*ribbon-.455*hold(38.401,38.505,38.533,38.612,t)
         -.196*hold(38.505,38.575,38.61,38.691,t)-.066*crown
+      const sweeping=t>36.611&&t<36.816
+      const swing=sweeping&&path(t,...strandArc)
+      const twist=sweeping&&path(t,...trailingArc)
       for(let i=2;i<tail.length;i++){
         const p=tail[i],q=(i-1)/(tail.length-2),bow=Math.sin(Math.PI*q)
         p.lerpVectors(start,target,q)
@@ -432,12 +447,16 @@ export function copperLead(g,plan,route) {
         p.z+=sway*bow*Math.cos(angle)
         p.x+=pull*bow*q*Math.sin(angle)
         p.z+=pull*bow*q*Math.cos(angle)
+        if(sweeping)p.addScaledVector(swing,bow).addScaledVector(twist,Math.sin(TAU*q))
       }
       const end=tail.length-1
       const pass=smooth(grasp-.059,grasp,t)*(1-smooth(last,last+.047,t))
       if(pass&&work.gripAxis){
-        const knots=Math.min(end-1,Math.max(3,Math.ceil(.123*(end-1)/length)))
-        const free=tail[end-knots],turn=Math.min(.063,.52*free.distanceTo(target))
+        // 末段从喙尖切线顺接。落在两个截面之间的控制点取线性插值，跨过整节时不跳线。
+        const knots=Math.min(end-1,Math.max(3,.123*(end-1)/length))
+        const anchor=end-knots,lo=Math.floor(anchor)
+        const free=mid.lerpVectors(tail[lo],tail[lo+1],anchor-lo)
+        const turn=Math.min(.063,.52*free.distanceTo(target))
         for(let i=1;i<knots;i++){
           const k=i/knots
           guideDelta.lerpVectors(target,free,k*k).addScaledVector(work.gripAxis,2*k*(1-k)*turn)

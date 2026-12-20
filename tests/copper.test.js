@@ -327,3 +327,73 @@ test('叩盒往返时，毛球、帽檐和帽尖不擦过玻璃罩、垂球或�
     }
   }
 })
+
+test('红球下的活动铜线从同一侧滑过三支承重枝，转弯时不翻到针叶背面',()=>{
+  const {tail}=lights.lead
+  const {beds,sprigs}=cast.bench.roost
+  const box=new Box3(),area=new Box3(),ray=new Ray(),face=new Triangle(),q=v(),p=v(),h=v()
+  const forks=['climb2','red3','red'].map(id=>{
+    const {twig,tip}=sprigs.find(s=>s.id===id)
+    const bed=beds.find(g=>g.nodes.includes(twig)),bones=bed.mat.uniforms.bones.value
+    const points=[],triangles=[]
+    for(const {geometry:g}of bed.blocks){
+      const {bone,position}=g.attributes,cache=[]
+      const vertex=j=>{
+        if(!cache[j]){
+          cache[j]=v()
+          points.push({at:cache[j],src:v().fromBufferAttribute(position,j),
+            a:bones[bone.getX(j)],b:bones[bone.getY(j)],w:bone.getZ(j)})
+        }
+        return cache[j]
+      }
+      for(let i=0;i<g.index.count;i+=3){
+        const a=g.index.getX(i),root=bed.nodes[bone.getX(a)]
+        if(root===twig||root===tip)triangles.push([vertex(a),vertex(g.index.getX(i+1)),vertex(g.index.getX(i+2))])
+      }
+    }
+    assert.ok(triangles.length>1000)
+    return {id,triangles,points}
+  })
+  // 首节跟随上一个固定挂点，第二节沿灯路前移。只检查待铺的整段，端点另验。
+  const segments=tail.slice(2).map((b,j)=>({a:tail[j+1],b,box:new Box3()}))
+  const previous=tail.map(()=>v())
+  const rate=2000
+  for(let i=0;i<=200;i++){
+    const t=36.665+i/rate,{wire}=threadAt(t)
+    assert.ok(tail[0].distanceTo(path.getPointAt(Math.floor(wire*steps)/steps))<1e-8)
+    assert.ok(tail[1].distanceTo(path.getPointAt(wire))<1e-8)
+    assert.ok(tail.at(-1).distanceTo(cast.actors.robin.bill.getWorldPosition(p))<1e-8)
+    for(let j=1;j<tail.length;j++){
+      if(i)assert.ok(tail[j].distanceTo(previous[j])*rate<96,'铜线换边 '+t+' 第 '+j+' 节')
+      previous[j].copy(tail[j])
+    }
+    area.makeEmpty()
+    for(const seg of segments){
+      seg.box.setFromPoints([seg.a,seg.b]).expandByScalar(radius)
+      area.union(seg.box)
+    }
+    for(const {id,points,triangles}of forks){
+      for(const {at,src,a,b,w}of points){
+        at.copy(src).applyMatrix4(a)
+        if(w)at.lerp(p.copy(src).applyMatrix4(b),w)
+      }
+      for(const tri of triangles){
+        if(!box.setFromPoints(tri).intersectsBox(area))continue
+        face.set(...tri)
+        for(const seg of segments){
+          if(!seg.box.intersectsBox(box))continue
+          const {a,b}=seg,length=a.distanceTo(b)
+          ray.origin.copy(a)
+          ray.direction.subVectors(b,a).normalize()
+          if(ray.intersectTriangle(...tri,false,h))assert.ok(h.distanceTo(a)>length,id+' 穿过铜线 '+t)
+          // 除中心线到面的相交外，端点和三条棱到中心线的距离都要覆盖管壁半径。
+          for(const x of [a,b])assert.ok(face.closestPointToPoint(x,q).distanceTo(x)>radius,id+' 挤入管壁 '+t)
+          for(let k=0;k<3;k++){
+            ray.distanceSqToSegment(tri[k],tri[(k+1)%3],p,q)
+            if(p.distanceTo(a)<=length)assert.ok(p.distanceTo(q)>radius,id+' 刮到管侧 '+t)
+          }
+        }
+      }
+    }
+  }
+})
