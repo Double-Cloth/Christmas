@@ -8,6 +8,10 @@ import { growFir, trunkHeight } from '../src/branches.js'
 import { makeMemory } from '../src/memory.js'
 import { random, uniforms, v } from '../src/shared.js'
 import { soundCues } from '../src/soundScore.js'
+import { makeCast } from '../src/cast/index.js'
+import { goldBeat, parcelBeat } from '../src/cast/blocking.js'
+import { rigging } from '../src/cast/hoist.js'
+import { starBeat } from '../src/cast/star.js'
 
 const plan=planTree()
 const score=soundCues({mode:'story'})
@@ -74,4 +78,71 @@ test('展枝由低到高，三次落粉声都有承雪后正在下落的实体�
     }
   }
   assert.ok(!score.some(([t])=>t>=23&&t<23.8))
+})
+
+test('踏板、双爪、攀枝和接礼的拟音对齐实际受力，腾空期间不提前踩雪',()=>{
+  const cast=makeCast(new Group(),{},plan)
+  const at=t=>cast.update({story:t,time:t,aspect:16/9,seed:7177,quality:1})
+  const both=(feet,kind)=>feet.length===2&&feet.every(p=>p.kind===kind&&p.weight===1)
+  const hits=(key,a,b)=>times(score,key,a,b)
+  const {land,hook,snow}=goldBeat
+  assert.deepEqual(hits('snow',26,29),[snow])
+  assert.equal(hits('wood',26.5,26.8)[0],land)
+  assert.ok(both(at(land).rabbitFeet,'deck')&&both(at(snow).rabbitFeet,'snow'))
+  for(const t of [land,snow])assert.ok(at(t-.002).rabbitFeet.every(p=>!p.weight))
+  assert.deepEqual(hits('hook',26,29),[hook])
+  near(at(hook).lift.ring.distanceTo(plan.ornaments[22].anchor),0)
+
+  const palms=t=>{
+    at(t)
+    const [a,b]=cast.actors.rabbit.arms.map(arm=>arm.end.localToWorld(v(0,-.011,0)))
+    return a.distanceTo(b)
+  }
+  const claps=hits('pat',29,29.4)
+  assert.equal(claps.length,2)
+  for(const t of claps){
+    const d=palms(t)
+    assert.ok(d<palms(t-.047)&&d<palms(t+.047))
+  }
+  const steps=score.filter(([t,key])=>['leaf','pat'].includes(key)&&t>29.4&&t<41.28)
+  assert.deepEqual(steps.map(([t])=>{
+    const marks=at(t).squirrelFeet
+    assert.ok(both(marks,'branch')&&marks[0].id===marks[1].id)
+    assert.ok(at(t-.002).squirrelFeet.some(p=>!p.weight))
+    return marks[0].id
+  }),['climb2','climb3','climb4','climb5','bow','climb5','red3','red','ice1','ice2','ice3','ice','down1','down3'])
+  for(const [key,index,voice,start] of [
+    ['bow',3,'ribbon',33],['red',14,'hook',36],['ice',4,'crystal',39],['globe',0,'hook',47],
+  ]){
+    const [time]=hits(voice,start,start+1)
+    assert.ok(Number.isFinite(time))
+    near(at(time)[key].distanceTo(plan.ornaments[index].point),0)
+  }
+  const [touch]=hits('snow',39,42)
+  assert.ok(both(at(touch).squirrelFeet,'snow')&&at(touch-.002).squirrelFeet.every(p=>!p.weight))
+
+  assert.deepEqual(hits('wood',45,47),[rigging.board])
+  assert.ok(both(at(rigging.board).squirrelFeet,'stirrup'))
+  assert.equal(at(hits('lace',45,46)[0]).rig.tension,1)
+  const turns=score.filter(([t,k])=>t>=rigging.rise&&t<rigging.hook&&['ribbon','grain'].includes(k))
+  assert.equal(turns.length,4)
+  for(const [t] of turns)near(at(t).rig.crank,0,.00001)
+  assert.equal(at(turns[3][0]).rig.turn,1)
+  assert.equal(hits('hook',47,48)[0],rigging.hook)
+  assert.ok(both(at(rigging.hook).squirrelFeet,'branch'))
+  const grips=hits('pat',48,51)
+  assert.equal(grips.length,4)
+  for(const t of [...grips,starBeat.axis]){
+    assert.equal(at(t).starGrip,1)
+    assert.ok(at(t-.002).starGrip<1)
+  }
+  assert.deepEqual(hits('latch',48,53),[starBeat.seat])
+  assert.ok(at(starBeat.seat-.002).star.y>at(starBeat.seat).star.y)
+  assert.equal(at(starBeat.seat).starRig.loose,0)
+
+  assert.equal(hits('pat',67,68)[0],parcelBeat.catch)
+  assert.equal(at(parcelBeat.catch).parcel.grip,1)
+  assert.ok(both(at(hits('wood',67,68)[0]).squirrelFeet,'lid'))
+  assert.ok(both(at(hits('snow',70,71)[0]).squirrelFeet,'snow'))
+  assert.ok(both(at(hits('leaf',71,72)[0]).squirrelFeet,'branch'))
 })
