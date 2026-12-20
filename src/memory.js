@@ -1,5 +1,6 @@
 import { clamp, group, mix, polar, random, smooth, TAU, uniforms, up, v } from './shared.js'
 import { terrain } from './clearing.js'
+import { flexPoint, layerDelay } from './branches.js'
 import { makeCone } from './pinecone.js'
 import { starDust } from './sparks.js'
 import { arc, hold } from './cast/blocking.js'
@@ -9,9 +10,9 @@ export function makeMemory(scene,keepsake,house,fir,plan) {
   const gold=starDust(root,511)
   const frost=starDust(root,480,true)
   const windfalls=[],rand=random(829)
-  for(let i=0;i<248;i++) {
+  for(let i=0;i<118;i++) {
     const bank=fir.snow[Math.floor(rand(0,fir.snow.length))]
-    windfalls.push({p:bank.center,start:bank.end+rand(.016,.792),r:rand(.018,.057)})
+    windfalls.push({bank,start:bank.end+rand(.012,.14),r:rand(.017,.044)})
   }
   const p=v(),start=v(),end=v(),offset=v()
   const mote=v(-.125,.415,.184)
@@ -80,24 +81,27 @@ export function makeMemory(scene,keepsake,house,fir,plan) {
       dust(t-10.727,end,1.051,39)
     }
   }
-  function grow(t) {
-    if(t<18.06||t>23.921)return
-    for(const [i,{p:a,start,r}] of windfalls.entries()){
-      const q=t-start
-      if(q<=0||q>1.4)continue
-      p.copy(a)
-      p.x+=q*(.412+.32*Math.sin(i))
+  function grow(t,reduced) {
+    if(t<18.06||t>=23.15)return
+    // 每片落粉从当时枝梢承雪后的高度起落，不从成树位置提前掉下。
+    for(const [i,{bank,start,r}] of windfalls.entries()){
+      if(reduced&&i%4)continue
+      const q=t-start-layerDelay(uniforms.uVariant.value,bank.layer)
+      if(q<=0||q>.84)continue
+      flexPoint(p.copy(bank.center),bank.branch,start,reduced)
+      p.x+=q*(.313+.25*Math.sin(i))
       p.y-=q*q*(1.43+.33*Math.sin(i*.333))
-      p.z+=q*.358*Math.cos(i*2.39)
-      frost.add(p,r,.847*(1-smooth(.204,1.22,q)),.78)
+      p.z+=q*.253*Math.cos(i*2.39)
+      frost.add(p,r,.843*hold(0,.081,.18,.84,q)*(1-smooth(22.83,23.15,t)),.78)
     }
-    const y=8.654*smooth(21.792,23.379,t)
-    for(let i=0;i<93;i++) {
-      const u=clamp(y*.83-.032*i,0,8.6)
+    if(t<21.36||t>=23.06)return
+    const y=8.654*smooth(21.36,22.91,t)
+    for(let i=0;i<62;i+=reduced?3:1) {
+      const u=clamp(y*.83-.036*i,0,8.6)
       const r=(.41+(1-u/8.6)*2.293)*(.793+.251*Math.cos(.67*i))
-      p.copy(polar(r,u*2.16+.12*i,u))
+      p.copy(polar(r,u*1.16+.104*i,u))
       p.y+=y*.17
-      const strength=hold(21.792,22.273,23.07,23.879,t)*(1-i/93)
+      const strength=hold(21.36,21.996,22.64,23.06,t)*(1-i/62)*(reduced?.27:.62)
       if(!i)glow(p,strength*.819,.198)
       else gold.add(p,.087,strength,.16,.439)
     }
@@ -109,7 +113,7 @@ export function makeMemory(scene,keepsake,house,fir,plan) {
     if(!memory)return
     cone.update(t)
     if(t>3.86&&t<11.61)seed(t)
-    grow(t)
+    grow(t,frame.reduced)
     if(t>27.919&&t<29.61)dust(t-28.05,plan.ornaments[22].anchor,1.492,71)
     if(t>32.302&&t<34.25)dust(t-32.89,plan.ornaments[3].anchor,1.04,41)
     if(t>41.69&&t<43.68)intoBall(t)

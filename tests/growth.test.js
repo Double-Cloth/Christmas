@@ -1,12 +1,15 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
+import { Group } from 'three'
 import { shadowRig } from '../src/shadows.js'
-import { growFir, trunkHeight, trunkPoint, trunkTime, youngShoots } from '../src/branches.js'
+import { branchFlex, flexPoint, growFir, layerDelay, trunkHeight, trunkPoint, trunkTime, youngShoots } from '../src/branches.js'
+import { makeFir } from '../src/fir.js'
+import { mix, uniforms, v } from '../src/shared.js'
 import { planTree, stringLights } from '../src/layout.js'
 
 const plan=planTree()
-const {wood,twigs,snow,branches}=growFir(plan)
+const {wood,twigs,snow,branches,supports}=growFir(plan)
 
 test('顶芽连续拔节并沿原轴收尖，39 个木段共用同一高度与速度',()=>{
   const stems=wood.filter(p=>p.layer===0)
@@ -50,6 +53,82 @@ test('子叶等同向的成年针簇遮住后分批收回，中段芽尖仍有�
   }
   assert.ok(young.filter(p=>p.a.y<1.8&&p.settle>16).length>40)
   assert.ok(young.some(p=>p.a.y>3&&p.begin<16&&p.settle>17))
+})
+
+test('雪底嵌在已成形的木枝或细梢里，最晚的覆雪也在收尖前铺完',()=>{
+  const counts=[0,0,0,0,0]
+  for(const bank of snow){
+    const {pin,at,parent,branch,begin,end}=bank
+    const center=parent.a.clone().lerp(parent.b,at)
+    const radius=parent.free?parent.scale*mix(.009,.003,at):mix(parent.r,parent.tip,at)
+    assert.ok(parent.loaded&&at>0&&at<1&&pin.y>center.y&&center.distanceTo(pin)<radius*.63)
+    assert.equal(branch,parent.branch)
+    assert.ok(begin>=bank.mature+.05&&begin>parent.end)
+    assert.ok(begin-.033>=18.2&&end+.033<22.8)
+    assert.ok(end-begin>=.6&&end-begin<=1.2)
+    counts[Math.floor(begin)-18]++
+  }
+  assert.ok(counts[0]+counts[1]<4000&&Math.max(...counts)<3300)
+})
+
+test('每根枝只随自身积雪的增长量下沉，沉稳后轻弹一次，树根固定',()=>{
+  assert.equal(supports.filter(b=>b.mass).length,122)
+  for(const b of supports){
+    if(!b.mass){
+      assert.equal(branchFlex(b,20),0)
+      continue
+    }
+    const first=Math.min(...b.loads.map(part=>part.start))
+    assert.equal(b.load,first)
+    const initial=branchFlex(b,first)
+    assert.equal(branchFlex(b,first-1),initial)
+    assert.ok(initial>0&&branchFlex(b,first+.045)<initial)
+    let last=initial
+    for(let t=first;t<b.settled;t+=1/60){
+      const now=branchFlex(b,t)
+      assert.ok(now>=-1e-10&&now<=last+1e-10)
+      last=now
+    }
+    const span=Math.min(.465,23.15-b.settled)
+    assert.ok(branchFlex(b,b.settled+.25*span)<0)
+    assert.ok(branchFlex(b,b.settled+.75*span)>0)
+    assert.ok(Math.abs(branchFlex(b,b.settled+.25*span,true))<1e-10)
+    assert.equal(branchFlex(b,23.15),0)
+    assert.equal(flexPoint(v(.047,1,.021),b,first).y,1)
+  }
+})
+
+test('换种和倒拖后枝、雪和演员支点共用同一组负重值，支点成熟后回到落脚坐标',()=>{
+  const scene=new Group(),tree=planTree(),fir=makeFir(scene,tree)
+  const binding=tree.roost(v(-.782,3.989,2.11))
+  const {origin,parent,end}=binding,target=v()
+  const bends=scene.children[0].material.uniforms.uBend.value
+  const t=20.94
+  let original
+  for(const seed of [7177,31692,7177]){
+    fir.vary(seed)
+    uniforms.uGrowth.value=t
+    fir.update(v(1,2,5),1)
+    for(const b of fir.supports){
+      const local=t-layerDelay(uniforms.uVariant.value,b.layer)
+      assert.equal(bends[b.id+1],Math.fround(branchFlex(b,local)))
+    }
+    for(const {parent:p,pin,at} of fir.snow){
+      const point=p.a.clone().lerp(p.b,at)
+      assert.ok(Math.hypot(point.x-pin.x,point.z-pin.z)<1e-10)
+    }
+    const local=t-layerDelay(uniforms.uVariant.value,parent.layer)
+    const grown=binding.update(t,target,seed)
+    assert.ok(grown>0&&grown<1&&t<end)
+    assert.ok(target.distanceTo(flexPoint(origin.clone(),parent.branch,local))<1e-10)
+    if(!original)original=bends.slice()
+    else if(seed===7177)assert.deepEqual(bends,original)
+    else assert.notDeepEqual(bends,original)
+    uniforms.uGrowth.value=24
+    fir.update(v(1,2,5),1)
+    assert.equal(binding.update(24,target,seed),1)
+    assert.ok(target.equals(origin))
+  }
 })
 
 test('成熟轮廓、挂点和三百盏灯与原版逐点一致',()=>{
