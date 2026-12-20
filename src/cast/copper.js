@@ -106,8 +106,8 @@ export function strandFor(plan){
     wire[280*seats+i].z+=.031*f
     wire[289*seats+i].z-=.059*f
   }
-  // 让开下垂的镜面枝和第一支脚杈，整跨沿弧度抬线，保持两端套筒不动。
-  for(const [id,x,y,z]of [[5,0,.094,.024],[85,.091,0,0]]){
+  // 避开下垂的镜面枝、红球细绳和第一级脚杈，只让中段起弧，保留两端套筒。
+  for(const [id,x,y,z]of [[5,0,.094,.024],[69,-.062,.015,0],[85,.091,0,0]]){
     const side=v(x,y,z)
     for(let i=1;i<seats;i++)wire[id*seats+i].addScaledVector(side,Math.sin(Math.PI*i/seats))
   }

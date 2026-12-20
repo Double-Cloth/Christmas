@@ -133,3 +133,22 @@ test('镜面枝上的雪、短针与第一根脚杈，在承重前后都与灯�
     assert.ok(faces>1000)
   }
 })
+
+test('第六十九跨的铜管从红球吊绳外侧经过，给球绳的残余摆动留出余量',()=>{
+  const {point,anchor,drop,radius:r,type}=plan.ornaments[24]
+  assert.equal(type,'red')
+  const lower=point.clone()
+  lower.y+=1.39*r-.0095
+  const top=anchor.clone()
+  top.y+=.0095
+  assert.ok(drop>1.39*r)
+  const p=v(),q=v(),ray=new Ray(),line=new Line3(lower,top)
+  for(let j=69*7;j<70*7;j++){
+    const a=path.getPointAt(j/steps),b=path.getPointAt((j+1)/steps)
+    ray.origin.copy(a)
+    ray.direction.subVectors(b,a).normalize()
+    ray.distanceSqToSegment(lower,top,p,q)
+    if(p.distanceTo(a)>b.distanceTo(a))line.closestPointToPoint(p.copy(b),true,q)
+    assert.ok(p.distanceTo(q)>radius+.009*r+.002+.022,'绕线过于贴近红球吊绳')
+  }
+})
