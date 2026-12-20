@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { attribute, common, instances, random, shader, TAU, uniforms, up, v } from './shared.js'
-import { growFir, makeOcclusion, trunkTime } from './branches.js'
+import { growFir, makeOcclusion, trunkHeight, youngShoots } from './branches.js'
 import { span, stringLights } from './layout.js'
 import { pressureGLSL, pressureUniforms } from './cast/pressure.js'
 
@@ -9,22 +9,35 @@ const basis = common + pressureGLSL + /* glsl */ `
   attribute vec3 origin, axis;
   attribute vec4 traits, lantern, growth;
   attribute vec2 daylight;
+  uniform float uTip;
   centroid varying vec3 c;
-  float advance() {
-    if(uGrowth>=24.)return 1.;
+  float localTime() {
     float offset=growth.w>0.?.033*sin(uVariant+growth.w*2.33):0.;
-    return sat((uGrowth-offset-growth.x)/(growth.y-growth.x));
+    return uGrowth-offset;
+  }
+  float advance() {
+    if(growth.w==0.)return sat((uTip-origin.y)/axis.y);
+    return sat((localTime()-growth.x)/(growth.y-growth.x));
+  }
+  float exposure() {
+    float cover=smoothstep(growth.x+.26,min(23.04,growth.x+1.93),uGrowth);
+    return mix(.88,daylight.x,cover);
   }
   // 同一主枝上的所有子枝使用同一相位。木枝与针簇在连接处共享位移场。
   vec3 yieldBranch(vec3 p) {
     float r=length(p.xz);
-    if(uGrowth<24.) {
+    if(uGrowth<14.6) {
+      // 芽尖先偏向松果一侧，再回正。低于雪面的根颈保持原位。
+      float h=max(0.,p.y-.33);
+      p.x-=.035*smoothstep(0.,.103,h)*(1.-smoothstep(10.95,11.78,uGrowth));
+      p.x+=.037*smoothstep(.04,.65,h)*sin(h*1.68+uGrowth*2.03)
+        *(1.-smoothstep(12.2,14.6,uGrowth))*(1.-uStill);
+    }
+    if(uGrowth<24.&&growth.w>0.) {
       float q=uGrowth-growth.z;
       p.y+=r*r*.015*(1.-smoothstep(-.5,.31,q)+.28*sin(q*12.)*exp(-4.*abs(q)))*(1.-smoothstep(22.8,23.7,uGrowth));
-      p.x+=min(1.,p.y)*.14*sin(p.y*1.42+uGrowth*2.24)*(1.-smoothstep(11.4,15.6,uGrowth));
-      float ripple=exp(-sq((uGrowth-22.06-p.y*.131)*4.3));
-      p.x+=.051*ripple*sat(r+.18)*sin(p.z+uGrowth*6.4)*(1.-uStill);
     }
+    p+=breeze(p,.39*smoothstep(.18,1.81,r));
     return giveWay(p);
   }
   mat3 localFrame(vec3 z,float tilt) {
@@ -54,16 +67,29 @@ const needleVertex = basis + /* glsl */ `
   void main(){
     float f=advance();
     if(f<=0.){gl_Position=vec4(2.,2.,2.,1.);return;}
-    vec3 z=normalize(axis);
+    bool baby=growth.w<0.;
+    float sprout=baby?1.-smoothstep(growth.z,traits.w,uGrowth):1.;
+    if(sprout<=0.){gl_Position=vec4(2.,2.,2.,1.);return;}
+    vec3 shoot=axis;
+    if(baby) {
+      float unfold=smoothstep(.09,.91,f);
+      shoot=mix(vec3(axis.x*.069,length(axis)*.84,axis.z*.069),axis,unfold);
+      // 主轴加粗后向外伸展，避免低处幼针过早被树皮吞没。
+      shoot.xz*=1.+.871*smoothstep(11.97,15.92,uGrowth)*(1.-smoothstep(1.54,2.85,origin.y));
+    }
+    vec3 z=normalize(shoot);
     mat3 frame=localFrame(z,traits.y);
     vec3 n=frame*normal;
-    float spread=smoothstep(-.02,.24,f-position.z*.76);
-    float sprout=growth.w<0.?1.-smoothstep(14.1,16.7,uGrowth):1.;
-    vec3 p=origin+sprout*(axis*min(position.z,f)+frame*vec3(position.xy*spread,detail.x)*traits.x*sqrt(spread));
+    float spread=smoothstep(0.,.2,f-position.z*.8);
+    vec3 p=origin+sprout*(shoot*min(position.z,f/.8)+frame*vec3(position.xy*spread,detail.x)*traits.x*sqrt(spread));
+    if(baby){
+      float d=min(position.z,f/.8);
+      p.y-=length(shoot)*.154*sprout*smoothstep(.18,.91,f)*sin(d*PI);
+    }
     p=yieldBranch(p);
-    p+=breeze(p,daylight.y*(.26+.34*position.z+.4*detail.y));
+    p+=breeze(p,daylight.y*.41*detail.y*spread*sprout);
     vec3 eye=normalize(cameraPosition-p);
-    float shade=daylight.x, edge=daylight.y;
+    float shade=exposure(), edge=daylight.y;
     float t=detail.y, tip=.3+.7*t;
     vein=vec2(detail.w,t);
     float facing=sat(.45+dot(n,moon)*.55);
@@ -71,19 +97,19 @@ const needleVertex = basis + /* glsl */ `
     float refl=pow(sat(dot(normalize(eye+moon),n)),19.);
     float base=traits.z*detail.z*(.39+.61*edge)*(.46+.54*sat(n.y));
     vec3 pigment=mix(uFir*vec3(.82,1.,.75),uFir*vec3(4.39,1.23,.71),t*t);
-    if(uGrowth<24.)pigment+=vec3(.047,.116,.032)*(1.-smoothstep(0.,1.29,uGrowth-growth.x))*(1.-smoothstep(22.7,23.87,uGrowth));
+    float age=localTime()-mix(growth.x,growth.y,position.z*.8);
+    float young=(1.-smoothstep(.12,1.53,age))*(1.-smoothstep(22.19,23.075,uGrowth));
+    pigment+=vec3(.046,.112,.025)*young;
     c=pigment*base*(.27+tip*.75)*(.26+edge*.371)*uSky;
     c+=ice*uMoon*shade*(.25+.75*edge)*(
       pigment*base*1.65*facing+tip*(.151*rim+1.04*refl+.046*facing*facing));
     float transmit=sat(-dot(n,moon))*.065+pow(sat(n.y),6.)*.092;
     c+=vec3(.58,.83,1.)*shade*edge*transmit*t*t*uMoon;
     c+=(.59+1.12*tip)*vec3(.68,.34,.052)*localLight(p,n)*detail.z;
-    if(uGrowth<23.9) {
-      float young=growth.w<0.?1.:1.-smoothstep(.04,1.71,uGrowth-growth.x);
-      c+=vec3(.051,.144,.054)*young*(.41+.59*tip)*(.32+.72*sat(n.y)+.5*facing)*detail.z
-        *mix(.24,1.,daylight.y)*(1.-smoothstep(22.32,23.9,uGrowth));
-      c+=vec3(.016,.029,.022)*(1.-smoothstep(15.,20.,uGrowth));
-    }
+    c+=vec3(.052,.139,.047)*young*(.37+.63*tip)*(.32+.72*sat(n.y)+.5*facing)*detail.z
+      *mix(.31,1.,daylight.y);
+    c+=vec3(.012,.024,.018)*(1.-smoothstep(14.85,19.13,uGrowth));
+    if(baby)c+=vec3(.022,.054,.027)*(1.-smoothstep(15.13,18.28,uGrowth))*(.41+.59*t);
     gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
   }
 `
@@ -98,21 +124,28 @@ const barkVertex = basis + /* glsl */ `
     vec3 n=frame*vec3(normal.x,normal.z,normal.y);
     float t=(position.y+.5)*f;
     float radius=mix(traits.x,traits.y,t);
-    if(uGrowth<24.) {
-      float at=mix(growth.x,growth.y,t),age=uGrowth-at;
-      radius*=growth.w==0.?mix(.058,1.,smoothstep(0.,min(7.7,23.94-at),age)):
-        mix(.14,1.,smoothstep(0.,.78,age));
+    float at=mix(growth.x,growth.y,t),age=localTime()-at;
+    if(uGrowth<23.15) {
+      if(growth.w==0.) {
+        float base=smoothstep(.17,min(8.42,23.074-at),age);
+        float collar=.38*smoothstep(13.66,15.42,uGrowth)*smoothstep(.01,.99,age);
+        radius*=mix(.044,1.,mix(collar,1.,base));
+        float taper=smoothstep(0.,.074,uTip-origin.y-axis.y*t);
+        radius*=mix(.117,1.,max(taper,smoothstep(22.41,22.97,uGrowth)));
+      } else radius*=mix(.024,.091,smoothstep(0.,.093,age))+.909*smoothstep(0.,1.02,age);
     }
     vec2 ring=position.xz*radius;
     vec3 p=yieldBranch(origin+axis*t+frame*vec3(ring,0.));
-    p+=breeze(p,daylight.y*t*.15*step(radius,.028));
     float litFace=sat(dot(n,moon));
     float sky=.35+.65*daylight.y;
     float lamp=localLight(p,n);
     c=vec3(.023,.014,.009)*sky*uSky+
-      vec3(.066,.058,.049)*uMoon*daylight.x*litFace + vec3(.62,.184,.044)*lamp;
+      vec3(.066,.058,.049)*uMoon*exposure()*litFace + vec3(.62,.184,.044)*lamp;
     c+=vec3(.083,.031,.008)*exp(-sq((p.y-.35)*1.76))*sat(.42+n.z*.63)*bulbPower(.01,.7);
-    if(uGrowth<18.) c+=vec3(.108,.263,.056)*(1.-smoothstep(12.6,17.2,uGrowth))*(.42+litFace);
+    float fresh=(1.-smoothstep(.162,2.26,age))*(1.-smoothstep(21.95,23.05,uGrowth));
+    c+=vec3(.103,.237,.051)*fresh*(.42+litFace);
+    c+=vec3(.036,.058,.024)*(1.-smoothstep(.74,4.25,age))*(1.-smoothstep(17.8,21.42,uGrowth));
+    c+=vec3(.016,.011,.008)*(1.-smoothstep(16.,19.52,uGrowth));
     barkPos=p;
     gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
   }
@@ -143,13 +176,13 @@ const snowVertex = basis + /* glsl */ `
     xyz.y+=traits.y*(.46*shore+.31*crust);
     xyz.z*=.94;
     vec3 p=yieldBranch(origin+frame*xyz*clump*smoothstep(0.,1.,f));
-    p+=breeze(p,daylight.y*.47);
     vec3 n=normalize(frame*vec3(normal.x+shore*.5,normal.y*1.37,normal.z*.69+crust*.44));
     float edge=daylight.y;
     float diff=sat(dot(n,moon)*.68+.31);
     float upper=.23+.77*sat(.45+.55*n.y);
-    c=uSnow*ice*(upper*(.087+.244*edge+.09*daylight.x)*uSky
-      + 1.27*daylight.x*diff*diff*uMoon);
+    float light=exposure();
+    c=uSnow*ice*(upper*(.087+.244*edge+.09*light)*uSky
+      + 1.27*light*diff*diff*uMoon);
     c+=fire*localLight(p,n)*1.64;
     world=p;
     facing=n;
@@ -180,7 +213,7 @@ const plainFragment = /* glsl */ `
 `
 
 // 横向反卷的针叶，在针尖逐渐收窄。近处增加拱起的中脊和根部转折。
-function needles(count,level) {
+function needles(count,level,segments=1) {
   const rand=random(734)
   const geo=new T.BufferGeometry()
   const points=[],normals=[],details=[],indices=[]
@@ -219,11 +252,11 @@ function needles(count,level) {
     indices.push(end-2,end-1,end)
   }
   // 中间细枝也用几何体，拉近后能看到每根松针的着生位置。
-  for(let j=0;j<2;j++)for(let k=0;k<4;k++){
+  for(let j=0;j<=segments;j++)for(let k=0;k<4;k++){
     const a=k*TAU/4
     const n=v(Math.cos(a),Math.sin(a),0)
-    const b=push(n.clone().multiplyScalar(.009-.006*j),n,j,0,.49)
-    if(j===0){
+    const b=push(n.clone().multiplyScalar(.009-.006*j/segments),n,j/segments,0,.49)
+    if(j<segments){
       const next=b-k+(k+1)%4
       indices.push(b,next,b+4,next,next+4,b+4)
     }
@@ -245,7 +278,7 @@ function batch(parent,model,material,items,occlusion,plan,type) {
     starts.push(...origin)
     axes.push(...axis)
     growth.push(obj.begin,obj.end,obj.settle,obj.layer)
-    if(type==='twig') traits.push(obj.scale,obj.twist,obj.hue,0)
+    if(type==='twig') traits.push(obj.scale,obj.twist,obj.hue,obj.retire??0)
     else if(type==='snow')traits.push(obj.width,obj.height,obj.seed,0)
     else traits.push(obj.r,obj.tip,0,0)
     const bulb=plan.nearest(p)
@@ -308,31 +341,23 @@ export function makeFir(scene,plan) {
   const {twigs,wood,snow}=growFir(plan)
   Object.assign(plan,stringLights(plan,twigs))
   const shade=makeOcclusion(twigs)
-  const bark=shader(barkVertex,barkFragment,pressureUniforms,{side:T.DoubleSide})
-  const needlesMat=shader(needleVertex,plainFragment,pressureUniforms,{side:T.DoubleSide})
-  const frost=shader(snowVertex,snowFragment,pressureUniforms)
-  batch(scene,new T.CylinderGeometry(1,1,1,16,1,false),bark,wood.filter(o=>o.r>.029),shade,plan,'wood')
-  batch(scene,new T.CylinderGeometry(1,1,1,5,1,true),bark,wood.filter(o=>o.r<=.029),shade,plan,'wood')
+  const uTip={value:9.165},motion={...pressureUniforms,uTip}
+  const bark=shader(barkVertex,barkFragment,motion,{side:T.DoubleSide})
+  const needlesMat=shader(needleVertex,plainFragment,motion,{side:T.DoubleSide})
+  const frost=shader(snowVertex,snowFragment,motion)
+  batch(scene,new T.CylinderGeometry(1,1,1,21,8,false),bark,wood.filter(o=>o.layer===0),shade,plan,'wood')
+  batch(scene,new T.CylinderGeometry(1,1,1,16,2,false),bark,wood.filter(o=>o.layer&&o.r>.029),shade,plan,'wood')
+  batch(scene,new T.CylinderGeometry(1,1,1,5,2,true),bark,wood.filter(o=>o.r<=.029),shade,plan,'wood')
   const flakes=levels(scene,[new T.SphereGeometry(1,5,4),new T.SphereGeometry(1,9,6),
     new T.SphereGeometry(1,16,11),new T.SphereGeometry(1,7,5)],frost,snow,shade,plan,'snow')
   const leaves=levels(scene,[needles(25,0),needles(43,1),needles(67,2),needles(32,1)],needlesMat,twigs,shade,plan,'twig')
   // 幼株的子叶比成年树的最低一层枝更靠近雪面，主冠接替后退到树心。
-  const juvenile=[],bud=random(7331)
-  for(const [i,y] of [.345,.49,.71,.88,1.04,1.287,1.59,1.89,2.2].entries()){
-    const a=v(.037*Math.sin(y*1.66),y,.022*Math.sin(y*1.37))
-    const count=i<2?6:8
-    for(let j=0;j<count;j++){
-      const angle=TAU*(j+bud(-.25,.25))/count+i*2.4
-      const size=bud(.86,1.09)*Math.min(.36,y*.36)
-      const b=a.clone().add(v(Math.sin(angle)*size,bud(.26,.87)*size,Math.cos(angle)*size))
-      const begin=trunkTime(y)+.034+bud(.01,.105)
-      juvenile.push({a,b,scale:Math.min(.71,.31+y*.32),twist:bud(-.4,.4),hue:1.1,
-        center:a.clone().lerp(b,.5),begin,end:begin+.53,settle:begin+.5,layer:-1})
-    }
-  }
-  const sprouts=batch(scene,needles(45,2),needlesMat,juvenile,()=>[.93,.92],plan,'twig')
+  const juvenile=youngShoots(twigs)
+  const lastSprout=Math.max(...juvenile.map(p=>p.retire))
+  const sprouts=batch(scene,needles(45,2,6),needlesMat,juvenile,()=>[.93,.92],plan,'twig')
   function update(eye,quality) {
-    sprouts.visible=uniforms.uGrowth.value<16.7
+    uTip.value=trunkHeight(uniforms.uGrowth.value)
+    sprouts.visible=uniforms.uGrowth.value<lastSprout
     leaves.update(eye,quality)
     flakes.update(eye,quality)
   }
