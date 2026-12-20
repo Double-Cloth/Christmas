@@ -1,6 +1,13 @@
 import * as T from 'three'
 import { clamp, mix, polar, random, smooth, TAU, v } from './shared.js'
 
+// 雪面起伏、接触阴影与礼盒造型共享同一组位置与尺寸。
+export const gifts = [
+  {x:-1.88,z:1.22,yaw:-.265,w:1.5,h:.699,d:.99,dye:'#0e4137',band:.148},
+  {x:1.38,z:1.10,yaw:.24,w:1.19,h:.876,d:1.035,dye:'#e1ceb0',band:.216,velvet:true},
+  {x:2.30,z:1.80,yaw:.31,w:.938,h:.591,d:.776,dye:'#70152a',band:.127,tag:true},
+]
+
 // 以星尖为 10，正面沿 +Z 方向看向树心。此曲线只决定枝长，不参与绘制。
 export function span(y) {
   return 3.12 * Math.pow(clamp((8.86 - y) / 7.43), .735) + .04
