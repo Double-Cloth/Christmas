@@ -374,9 +374,23 @@ export function giftView(g,pack,item,entry,aspect,reduced=false,exit=entry) {
   const local=item.view?.(requested)??{aim:v(0,.217,0),radius:2.81,yaw:.18,pitch:.53,fov:32}
   const wide=id==='train'||id==='whale'?1.73:id==='cleats'?1.59:1.47
   const stage=miniature(pack,local,aspect,local.wide??wide)
-  const view=reduced?dissolve(stage,from,1-blend):blendViews(from,stage,blend)
+  let view=reduced?dissolve(stage,from,1-blend):blendViews(from,stage,blend)
   if(g.orbit&&age>=untying)inspectGift(view,requested,pack.body.rotation.y,pack.scale)
+  if(local.insert){
+    const side=miniature(pack,local.insert,aspect,local.insert.wide)
+    if(g.orbit)inspectGift(side,requested,pack.body.rotation.y,pack.scale)
+    view=dissolve(view,side,local.insert.weight)
+  }
   if(!closing)return view
+  // 在侧拍叠化中途按返回，保留第一帧的两个权重。先淡出较弱的机位，再接回盒口。
+  if(view.dissolve){
+    const {view:other,weight}=view.dissolve
+    const main={...view,dissolve:null}
+    const strong=weight>.5?other:main,weak=weight>.5?main:other
+    const fraction=Math.min(weight,1-weight),end=.46*fraction
+    if(g.close<end)return dissolve(strong,weak,fraction*(1-smooth(0,end,g.close)))
+    return dissolve(strong,from,smooth(end,.925,g.close))
+  }
   // 收纳从主动返回时的特写起步，镜头先停在盒沿，再开始反向合盖。
   // 大角度手动观察或极近的细节跨过盒壁时切换机位，避免在几帧内绕回正面。
   const turn=Math.abs(Math.atan2(Math.sin(from.yaw-view.yaw),Math.cos(from.yaw-view.yaw)))

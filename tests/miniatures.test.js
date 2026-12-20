@@ -13,7 +13,7 @@ import { ballMotion } from '../src/treasures/cleats.js'
 import { turfY } from '../src/treasures/atelierPitch.js'
 import { whalePose } from '../src/treasures/atelierCetacean.js'
 import { trainDistance, trainHead, railLength } from '../src/treasures/train.js'
-import { v } from '../src/shared.js'
+import { shown, v } from '../src/shared.js'
 
 globalThis.matchMedia=()=>({matches:false})
 after(()=>{delete globalThis.matchMedia})
@@ -21,10 +21,10 @@ after(()=>{delete globalThis.matchMedia})
 const sizes=[[1366,768],[390,844],[320,960],[768,1024],[568,320]]
 const span=shot=>shot.radius*Math.tan(shot.fov*Math.PI/360)
 
-function studio(){
+function studio(renderer){
   const scene=new Scene(),mats=materials(),clearing={contact(){},value:1}
   const gifts=makeGifts(scene,mats,clearing)
-  const contents=makeContents(gifts,{scene,mats,clearing})
+  const contents=makeContents(gifts,{scene,mats,clearing,renderer})
   return {gifts,contents,rig:makeCamera()}
 }
 
@@ -113,4 +113,94 @@ test('减少动态时列车不压缩到最后一小段急驶，停拍与加速�
     }
     assert.ok(Math.abs((previous-distance(0,true))/railLength-2)<1e-8)
   }
+})
+
+test('三盒相机从初展到重拍、翻片与复开逐帧检查两路机位，提前收纳不叠第三路',()=>{
+  let reads=0
+  const {gifts,contents,rig}=studio({
+    getRenderTarget:()=>null,setRenderTarget(){},render(){},readRenderTargetPixels(){reads++},
+  })
+  const story=makeStory({pool:['camera'],seed:777},7177),{s}=story
+  contents.prepare(s.round)
+  const hz=120
+  for(const slot of slots){
+    const pack=gifts.boxes[slot],item=contents.models[slot]
+    const screens=sizes.map(([w,h])=>{
+      rig.resize(w,h)
+      rig.frame(-2.988)
+      return {aspect:w/h,base:rig.freeView(),last:{}}
+    })
+    for(const reopen of [false,true]){
+      story.free()
+      story.open(slot)
+      const g=s.gift
+      for(const screen of screens)screen.last={}
+      for(const action of reopen?[null]:[null,'shutter','flip','shutter','previous','flip']){
+        if(action)assert.ok(story.operate(action))
+        const duration=action?g.locked:performances.camera.show
+        const count=Math.round(playSeconds('gift',duration)*hz)
+        for(let i=0;i<=count;i++){
+          const t=i===count?duration:duration*i/count
+          g.elapsed=action?t:0
+          g.show=action?performances.camera.show+t:t
+          g.age=untying+g.show
+          const frame={story:null,time:playSeconds('gift',g.age),round:s.round,gift:g,reduced:false}
+          gifts.update(frame)
+          contents.update(frame)
+          contents.expose(g)
+          const insert=item.view(g).insert
+          for(const screen of screens){
+            const {aspect,base,last}=screen
+            const shot=giftView(g,pack,item,base,aspect)
+            const views={}
+            if(!insert||insert.weight<1)views.main=shot
+            if(insert){
+              views.side=insert.weight===1?shot:shot.dissolve.view
+              if(insert.weight<1)assert.equal(shot.dissolve.weight,insert.weight)
+              if(i%7===0)for(const close of [.00001,.117,.548,.926]){
+                const out=giftView({...g,before:g.age,close},pack,item,base,aspect)
+                assert.ok(!out.dissolve?.view.dissolve)
+                if(close===.00001){
+                  const local=out.dissolve?.weight??0
+                  assert.ok(Math.abs(local-Math.min(insert.weight,1-insert.weight))<.0001)
+                }
+              }
+            }
+            for(const [id,view] of Object.entries(views)){
+              if(last[id])compare(last[id],view,hz,'相机'+slot+id+(action??'展示'),t)
+            }
+            screen.last=views
+            if(i%10&&i!==count)continue
+            const stable=giftView(g,pack,item,base,aspect,true)
+            if(screen.still)assert.deepEqual(stable,screen.still)
+            screen.still=stable
+            rig.camera.aspect=aspect
+            rig.camera.updateProjectionMatrix()
+            const points=[]
+            if(views.side&&!views.main){
+              points.push(g.photoEye,...Object.values(g.portrait.heads))
+            }else if(g.show>=5.6){
+              for(const {node,surface} of item.targets){
+                if(!shown(node))continue
+                points.push(node.getWorldPosition(v()))
+                if(!surface)continue
+                const attr=surface.geometry.attributes.position
+                for(const k of [0,2,attr.count-3,attr.count-1])
+                  points.push(surface.localToWorld(v().fromBufferAttribute(attr,k)))
+              }
+            }
+            for(const view of g.show>=5.6?[shot,stable]:[shot]){
+              rig.direct(view)
+              for(const point of points){
+                const p=point.clone().project(rig.camera)
+                if(!(Math.max(Math.abs(p.x),Math.abs(p.y))<.97&&Math.abs(p.z)<1))
+                  assert.fail(`${slot} ${action} ${aspect} 第 ${t} 秒光心、人物或相纸出画 ${p.toArray()}`)
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+  assert.equal(reads,6)
 })
