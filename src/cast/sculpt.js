@@ -1,8 +1,9 @@
 import * as T from 'three'
-import { clamp, color, common, group, mesh, mix, shader, TAU, v } from '../shared.js'
+import { clamp, color, common, group, mesh, mix, shader, smooth, TAU, v } from '../shared.js'
 
 // 演员的关节矩阵共用一套着色器。每个角色至多两次绘制，近景绒毛、针脚和小件单独分级。
 export const FUR=1, WOOL=2, KNIT=3, HIDE=4, METAL=5, EYE=6, WOOD=7, POWDER=8, LIGHT=9
+export const EAR=1.26, SCARF=3.25
 const vertex=/* glsl */`
   uniform mat4 bones[48];
   uniform vec4 eyeBounds;
@@ -119,12 +120,23 @@ const fragment=common+/* glsl */`
       if(kind>2.5) {
         vec2 weft=cloth*vec2(112.,37.);
         fluff+=.079*cos(weft.x*6.283+abs(fract(weft.y)-.5)*4.2);
+        if(kind>3.1){
+          vec2 loop=cloth*vec2(73.,12.);
+          float thread=cos(6.283*(loop.x+.22*abs(fract(loop.y)-.5)));
+          fluff+=.114*thread+.033*cos(loop.y*6.283);
+        }
       }
       C*=1.+near*fluff;
       vec3 fur=sqrt(max(dye,0.));
       float shine=pow(rim,2.09)*pile*(.16+.44*night+.15*front+.16*courtesy);
       C+=fur*(.02*front+shine*(.72+.48*grain))+sky*shine*.22;
       C+=dye*sun*highlight*.046;
+      if(kind>1.17&&kind<1.5) {
+        // 薄耳背光时暖色沿耳尖和折缘透出，耳根仍保留绒毛自遮挡。
+        float edge=smoothstep(.41,.948,cloth.y)+.34*rim;
+        float through=sat(-dot(N,key))*.28+sat(-dot(N,moon))*uMoon*.54;
+        C+=vec3(.63,.213,.136)*through*edge;
+      }
     }else if(kind<4.5) {
       C*=.91+.18*rough;
       C+=mix(dye,sun,.19)*(.58*highlight+.41*angle+.16*rim*rim);
@@ -213,11 +225,13 @@ function skin(nx,ny,fn,wrap=true) {
 
 function profile(rows,opt) {
   return skin(opt.sides??28,opt.rings??(rows.length-1)*3,(s,t)=>{
-    const a=s*TAU+(opt.twist??0)*t
+    const a=s*TAU+(opt.twist??0)*t-(opt.focus??0)*Math.sin(s*TAU)
     const ripple=1+(opt.plume??0)*Math.sin(a*(opt.folds??9)+t*4.1)*Math.sin(t*Math.PI)
     const x=Math.sin(a)*Math.max(.00008,spline(rows,t,1))*ripple+spline(rows,t,4)
     const z=Math.cos(a)*Math.max(.00008,spline(rows,t,2))*ripple+spline(rows,t,3)
-    return v(x,spline(rows,t,0),z)
+    const p=v(x,spline(rows,t,0),z)
+    // 凹面、眉骨等局部起伏先进入曲面本身，法向统一由最后的截面计算。
+    return opt.relief?opt.relief(p,s,t):p
   })
 }
 
@@ -243,7 +257,8 @@ function sweep(rows,opt) {
     const r=Math.max(.00005,spline(rows,t,3))
     const h=rows[0].length>4?Math.max(.00005,spline(rows,t,4)):r
     const ripple=1+(opt.plume??0)*Math.sin(a*(opt.folds??7)+t*3)*Math.sin(t*Math.PI)
-    return point.clone().addScaledVector(x,r*Math.sin(a)*ripple).addScaledVector(z,h*Math.cos(a)*ripple)
+    const p=point.clone().addScaledVector(x,r*Math.sin(a)*ripple).addScaledVector(z,h*Math.cos(a)*ripple)
+    return opt.relief?opt.relief(p,s,t):p
   })
 }
 
@@ -418,6 +433,25 @@ export function hinge(studio,parent,origin,length,distal) {
   const upper=studio.joint(parent,...origin)
   const lower=studio.joint(upper,0,-length,0)
   const end=studio.joint(lower,0,-distal,0)
+  let seam,stem,root,offset
+  // 共同的肘心或膝心，保留上段纵轴，折痕用两段的角平分面过渡。
+  function fold(width,inset,knee=false) {
+    // 小腿上段直接混合到髋部，避免深蹲时在大腿后侧卷出一段尖角。
+    if(!knee)stem=studio.joint(upper,0,-length,0)
+    seam=studio.joint(upper,0,-length,0)
+    seam.userData.bind=new T.Matrix4()
+    // 肩、髋的末圈沿躯干向内收，前臂抬起时不把肩头的帽形截面带到身体外面。
+    root=studio.joint(parent)
+    offset=inset
+    root.userData.bind=new T.Matrix4().makeTranslation(0,-length,0)
+    const base=Math.min(width,length*.834)
+    return (_,u,p)=>{
+      if(p.y<0)return [lower,seam,smooth(-width,0,p.y)]
+      if(knee)return [seam,root,smooth(0,length*1.133,p.y)]
+      if(p.y<base)return [seam,stem,smooth(0,base,p.y)]
+      return [stem,root,smooth(base,length*1.223,p.y)]
+    }
+  }
   function reach(destination,hint,world=false,stretch=1.035) {
     if(world)parent.worldToLocal(point.copy(destination))
     else point.copy(destination)
@@ -436,11 +470,32 @@ export function hinge(studio,parent,origin,length,distal) {
     upper.quaternion.copy(q)
     lower.position.y=-a
     lower.quaternion.copy(q.invert()).multiply(r)
+    if(seam){
+      seam.position.y=-a
+      seam.userData.stretch=factor
+      dir.copy(down).applyQuaternion(lower.quaternion)
+      const twist=q.setFromUnitVectors(down,dir).invert().multiply(lower.quaternion)
+      if(stem){
+        stem.position.y=-a
+        stem.userData.stretch=factor
+        stem.quaternion.copy(twist)
+      }
+      root.position.copy(upper.position).add(offset)
+      root.quaternion.copy(upper.quaternion).multiply(twist)
+      root.userData.stretch=factor
+      seam.quaternion.slerpQuaternions(twist,lower.quaternion,.5)
+      // 内弯压扁一层软绒，沿肘轴仍保留原宽。无论从哪个方向抬手，褶皱都朝着弯曲平面。
+      const pressure=.49*smooth(.12,.82,dir.y)
+      dir.y=0
+      const {x,z}=dir.normalize().applyQuaternion(twist.invert())
+      const cross=-pressure*x*z
+      seam.userData.bind.set(1-pressure*x*x,0,cross,0, 0,1,0,0, cross,0,1-pressure*z*z,0, 0,0,0,1)
+    }
     end.position.y=-b
     end.quaternion.copy(r.invert())
     return end
   }
-  return {upper,lower,end,reach,parent}
+  return {upper,lower,end,reach,parent,fold}
 }
 
 export function chain(studio,parent,points) {

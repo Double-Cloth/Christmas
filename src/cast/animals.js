@@ -125,7 +125,8 @@ export function animateRabbit(a,f,b) {
   a.nose.position.z+=.0044*Math.sin(clock*28.233)*(.19+.75*idle+.76*prod)
   a.nose.position.y+=.0053*Math.cos(clock*27.377)*(.15+.8*idle+.61*turn)
   const delayed=arc(26.267,26.71,t)+arc(28.599,29.021,t)
-  a.tie.rotation.set(.088*Math.sin(clock*2.83)-(jump-first-leap)*.65-.489*delayed,0,.16*Math.sin(gait-.29)*stride+clean*.189)
+  a.tie.rotation.x=.047*Math.sin(clock*2.83)-.082-.136*stride-.314*jump-.211*(first+leap)-.384*delayed
+  a.tie.rotation.z=.134*Math.sin(gait-.29)*stride+clean*.134
   const perk=hold(53.48,53.689,54.563,55.067,t)
   for(let i=0;i<2;i++){
     const ear=a.ears[i],side=i*2-1
