@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { Group } from 'three'
 import { makeCamera } from '../src/camera.js'
 import { actorView, eyeOf, giftView, storyView, veilAt, wishView } from '../src/cinematography.js'
-import { growFir, trunkTime } from '../src/branches.js'
+import { growFir, trunkHeight, trunkPoint, trunkTime } from '../src/branches.js'
 import { planTree, stringLights } from '../src/layout.js'
 import { blocking } from '../src/cast/blocking.js'
 import { stage } from '../src/cast/staging.js'
@@ -67,6 +67,74 @@ test('横竖四档、两侧和背面入镜。九幕定位可逆，遮挡剪接�
       }
       assert(soft>30)
     }
+  }
+})
+
+test('主片按实际秒检查角速度和机位连续性，剪接两端停稳，星签落定后再退',()=>{
+  const rig=makeCamera()
+  for(const [w,h] of [[1366,768],[390,844],[320,960],[568,320]]){
+    rig.resize(w,h)
+    for(const [rate,angle] of [[30,Math.PI],[60,0],[120,1.38]]){
+      rig.frame(angle)
+      const base=rig.freeView(),front=rig.front()
+      const sample=t=>storyView(t,base,front,w/h,false,h)
+      let previous=sample(0)
+      let fades=0
+      for(let i=1;i<=100*rate;i++){
+        const t=.8*i/rate,view=sample(t)
+        const cut=!!view.dissolve
+        if(cut&&!previous.dissolve)fades++
+        if(cut){
+          assert.ok(!view.dissolve.view.dissolve)
+          if(previous.dissolve)assert.ok(previous.dissolve.weight>view.dissolve.weight)
+        }else if(!previous.dissolve&&Math.abs(veilAt(t,angle))<.999) {
+          const turn=Math.hypot(view.yaw-previous.yaw,view.pitch-previous.pitch)*rate
+          assert.ok(turn<.355,`${w}×${h} 第 ${t} 秒角速度 ${turn}`)
+          assert.ok(view.aim.distanceTo(previous.aim)*rate<3.85,`目标点突变 ${t}`)
+          assert.ok(Math.abs(view.radius-previous.radius)*rate<9.8,`镜头突变 ${t}`)
+          assert.ok(Math.abs(view.fov-previous.fov)*rate<28,`视场突变 ${t}`)
+        }
+        previous=view
+      }
+      assert.equal(fades,7)
+      for(const [a,b]of [[22.75,24.05],[51.381,51.979],[72.302,72.792]]) {
+        assert.deepEqual(sample(a),sample(b))
+        assert.deepEqual(sample(a),sample((a+b)/2))
+      }
+      assert.deepEqual(previous,front)
+    }
+  }
+})
+
+test('冷杉长高时横移二十到三十五度，远窗保持同侧，树梢和兔脚留有空间',()=>{
+  const plan=planTree(),rig=makeCamera()
+  for(const [w,h]of [[1920,1080],[1366,768],[568,320],[390,844],[320,960]]){
+    rig.resize(w,h)
+    rig.frame(0)
+    const front=rig.front(),sample=t=>storyView(t,front,front,w/h,false,h)
+    const arc=(sample(10.95).yaw-sample(24).yaw)*180/Math.PI
+    assert.ok(arc>=20&&arc<=35)
+    let last=sample(10.95)
+    for(let i=0;i<=260;i++){
+      const t=11+i/20
+      const shot=sample(t)
+      rig.direct(shot)
+      assert.ok(shot.yaw<=last.yaw)
+      const cabin=v(14.1,.887,-26.45).project(rig.camera)
+      assert.ok(cabin.x>0)
+      if(t>=14){
+        const tip=trunkPoint(trunkHeight(t)).project(rig.camera)
+        const foot=blocking(plan,t,w/h).rabbit.clone().project(rig.camera)
+        const gap=.5-tip.y*.5
+        assert.ok(gap>.08&&gap<.12,`${w}×${h} 第 ${t} 秒树梢留白 ${gap}`)
+        assert.ok((.5+foot.y*.5)*h>(h<460?60:80),`${w}×${h} 第 ${t} 秒脚底被遮`)
+        assert.ok(Math.abs(foot.x)<.966,`兔子越界 ${w}×${h} 第 ${t} 秒 ${foot.x}`)
+      }
+      last=shot
+    }
+    rig.frame(0)
+    assert.ok(!rig.camera.view?.enabled)
+    assert.deepEqual(rig.freeView(),front)
   }
 })
 
