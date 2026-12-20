@@ -69,6 +69,72 @@ function expose(ctx,glass,plan) {
   return film
 }
 
+// 手动分行时优先保留各句的完整性。单行从原字号起排，再按纸框和星纹的净空调字号。
+export function photoLayout(text,measure) {
+  if(!text.trim())return null
+  const segmenter=Intl.Segmenter&&new Intl.Segmenter('zh',{granularity:'grapheme'})
+  const parts=text.split('\n').map(line=>segmenter?
+    Array.from(segmenter.segment(line),part=>part.segment):Array.from(line))
+  function arrange(size){
+    const rows=[],gap=size*.072,step=size*1.4
+    const metrics=new Map()
+    let widest=0
+    for(const chars of parts){
+      let row=[],width=0
+      function finish(){
+        let left=Infinity,right=-Infinity,x=0
+        for(const mark of row){
+          mark.x=x
+          const m=mark.metric
+          if(mark.char.trim()){
+            left=Math.min(left,x-m.actualBoundingBoxLeft)
+            right=Math.max(right,x+m.actualBoundingBoxRight)
+          }
+          x+=m.width+gap
+        }
+        // 中文句号等占满一个字格，墨迹只在左下角。按可见部分居中。
+        const middle=left===Infinity?0:(left+right)*.5
+        for(const mark of row)mark.x-=middle
+        widest=Math.max(widest,right-left)
+        rows.push(row)
+        row=[]
+        width=0
+      }
+      for(const char of chars){
+        if(!metrics.has(char))metrics.set(char,measure(char,size))
+        const metric=metrics.get(char)
+        if(row.length&&width+metric.width>808){
+          // 后半行有停顿时，先从停顿处分开。行首不单放句号，行尾不单放开引号。
+          let cut=row.length
+          if(cut>1&&(/[，、。！？；：）》」”]/u.test(char)||/[（《「“]/u.test(row.at(-1).char)))cut--
+          for(let i=cut;i>=row.length*.44;i--){
+            if(/[\s，、。！？；：]/u.test(row[i-1].char)){cut=i;break}
+          }
+          const carry=row.splice(cut)
+          finish()
+          row=carry
+          for(const mark of row)width+=mark.metric.width+gap
+        }
+        row.push({char,metric})
+        width+=metric.width+gap
+      }
+      finish()
+    }
+    return {rows,size,step,width:widest,height:(rows.length-1)*step+size}
+  }
+  const natural=arrange(parts.length>1?56:72).rows.length
+  let lo=1,hi=97
+  while(hi-lo>1){
+    const mid=Math.floor((lo+hi)*.5)
+    const sample=arrange(mid)
+    if(sample.rows.length<=natural&&sample.width<=810&&sample.height<=514)lo=mid
+    else hi=mid
+  }
+  const fit=arrange(lo)
+  fit.scale=Math.min(1,810/fit.width,514/fit.height)
+  return fit
+}
+
 function handwriting() {
   if(typeof document==='undefined')return null
   const canvas=document.createElement('canvas')
@@ -80,23 +146,39 @@ function handwriting() {
   ctx.strokeStyle='#aa8047'
   ctx.lineWidth=2
   ctx.strokeRect(44,46,936,1084)
-  ctx.save()
-  ctx.translate(510,586)
-  ctx.rotate(-.055)
-  ctx.transform(1,0,-.087,1,0,0)
-  ctx.fillStyle='#583828'
-  ctx.font='72px KaiTi, STKaiti, SnowSerif, SimSun, serif'
-  ctx.textAlign='center'
   ctx.textBaseline='middle'
-  const words=settings.captions.photo
-  for(const [i,char] of Array.from(words).entries()){
-    ctx.fillText(char,(i-4)*84+12*Math.sin(i*.7),7*Math.sin(i*1.7))
+  const font=size=>size+'px KaiTi, STKaiti, SnowSerif, "Noto Serif SC", SimSun, "Microsoft YaHei", "SimSun-ExtB", serif'
+  const layout=photoLayout(settings.captions.photo,(char,size)=>{
+    ctx.font=font(size)
+    return ctx.measureText(char)
+  })
+  if(layout){
+    const {rows,size,width,height,step,scale}=layout
+    ctx.save()
+    ctx.translate(512,Math.min(558,668-height*scale*.5))
+    ctx.rotate(-.046)
+    ctx.transform(scale,0,-.064*scale,scale,0,0)
+    ctx.fillStyle=ctx.strokeStyle='#502f22'
+    ctx.lineWidth=size*.015
+    ctx.lineJoin='round'
+    ctx.font=font(size)
+    for(const [j,row] of rows.entries()){
+      const base=(j-(rows.length-1)*.5)*step
+      for(const [i,{char,x}] of row.entries()){
+        const y=base+size*.037*Math.sin(i*1.7+j)
+        ctx.strokeText(char,x,y)
+        ctx.fillText(char,x,y)
+      }
+    }
+    const half=Math.max(100,width*.409),y=height*.5+size*.34+15
+    ctx.strokeStyle='#a67942'
+    ctx.lineWidth=3
+    ctx.beginPath()
+    ctx.moveTo(-half,y)
+    ctx.quadraticCurveTo(half*.24,y+24,half,y-9)
+    ctx.stroke()
+    ctx.restore()
   }
-  ctx.beginPath()
-  ctx.moveTo(-236,100)
-  ctx.quadraticCurveTo(101,134,312,83)
-  ctx.stroke()
-  ctx.restore()
   ctx.translate(512,814)
   ctx.fillStyle='#b78f4e'
   ctx.beginPath()
