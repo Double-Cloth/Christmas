@@ -156,7 +156,7 @@ export function controls(canvas,rig,tree,plan,ornaments,cast,gifts,contents,hous
     if(key===null)return clear()
     if(key==='star'){
       forget()
-      enterView=rig.depart()
+      enterView=rig.depart()??rig.freeView()
       story.enter('wish')
       return
     }

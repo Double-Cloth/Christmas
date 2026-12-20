@@ -14,6 +14,13 @@ export const smooth = (a, b, x) => {
 export const polar = (r, angle, y = 0) => v(Math.sin(angle) * r, y, Math.cos(angle) * r)
 export const color = value => new T.Color(value)
 
+// 灯线从树前起步。侧面和背面许愿时，把另一束星光投向这一侧没有礼物的雪地。
+export function wishLanding(yaw) {
+  const angle=Math.atan2(Math.sin(yaw),Math.cos(yaw))
+  if(Math.abs(angle)<.96)return v(0,0,2.08)
+  return polar(3.63,Math.sign(angle)*Math.max(1.94,Math.abs(angle)))
+}
+
 // 各系统独立取种，改动林木数量不会改变树上挂件的位置。
 export function random(offset = 0) {
   return sequence(settings.seed + offset)
@@ -104,6 +111,7 @@ export const uniforms = {
   uParcel: { value: new T.Vector4(0,-50,0,0) },
   uHome: { value: 0 },
   uSpark: { value: v(0, -20, 0) },
+  uLanding: { value: wishLanding(0) },
   uHeight: { value: 1080 },
   uFir: { value: color(settings.palette.fir) },
   uSnow: { value: color(settings.palette.snow) },
@@ -117,7 +125,7 @@ export const common = /* glsl */ `
   uniform float uTime, uStill, uWind, uForest, uMoon, uSky, uLight, uWindow, uStar, uWish, uHome, uHeight;
   uniform float uStory, uGrowth, uVariant, uRadiance, uHearth, uBreath, uChase;
   uniform vec4 uGlint, uParcel;
-  uniform vec3 uSpark, uFir, uSnow, uGold, uRed, uNight;
+  uniform vec3 uSpark, uLanding, uFir, uSnow, uGold, uRed, uNight;
   const vec3 moon = vec3(-.701,.584,-.409);
   const vec3 ice = vec3(.37,.62,1.);
   const vec3 fire = vec3(1.,.483,.147);
@@ -157,7 +165,7 @@ export const common = /* glsl */ `
   float landing(vec3 p) {
     float t=uWish-${wishBeat.land};
     if(uStill>.5 || t<-.12 || t>1.3)return 0.;
-    float r=length(p.xz-vec2(0.,2.08));
+    float r=length(p.xz-uLanding.xz);
     return exp(-sq((r-t*3.89)/.34))*exp(-1.83*max(0.,t))*smoothstep(-.12,0.,t);
   }
   float bulbPower(float s, float outer) {
