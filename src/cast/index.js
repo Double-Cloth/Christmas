@@ -79,10 +79,6 @@ export function makeCast(scene,mats,plan) {
       a.reset()
       a.root.position.copy(b[id])
       a.root.rotation.set(0,b[id+'Yaw'],0,'YXZ')
-      if(id==='robin'&&b.perch) {
-        const twig=actors.deer.head.localToWorld(v(.319,.445,-.162))
-        a.root.position.lerp(twig,smooth(.446,.982,b.perch))
-      }
       if(id==='squirrel'&&b.swap) {
         const shoulder=actors.santa.body.localToWorld(v(.354,.626,.098))
         a.root.position.lerp(shoulder,smooth(.747,.981,b.swap))

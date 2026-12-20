@@ -6,6 +6,7 @@ import { along, hold, liftFrame } from './blocking.js'
 import { forks, handhold, loaded, perchRadius, perchWidth } from './climb.js'
 import { rigging } from './hoist.js'
 import { starBeat } from './star.js'
+import { boughs, talon } from './perch.js'
 import { HIDE, METAL, POWDER, WOOD, WOOL, workshop } from './sculpt.js'
 
 const sides=[-1,1],gilt='#d3a968',mahogany='#69381e',wheat='#ae7341'
@@ -175,7 +176,7 @@ function roosts(root,plan) {
         (k?end:base).clone().addScaledVector(normal,(u*2-1)*span*(k?.053:1)),{bind,tint:shade})
     }
   }
-  function branch(a,b,rise=.046,cushion=false,id=null) {
+  function branch(a,b,rise=.046,cushion=false,id=null,bird=null) {
     if(count+2>48){
       beds.push(s.finish())
       s=workshop(root,'roosts')
@@ -189,14 +190,14 @@ function roosts(root,plan) {
     twig.userData.bind=tip.userData.bind=new T.Matrix4().makeTranslation(-origin.x,-origin.y,-origin.z)
     const start=Math.max(17.875+.102*origin.x,trunkTime(origin.y)+1.195)
     const bind=t=>[twig,tip,smooth(0,1,t)]
-    sprigs.push({twig,tip,binding,start,id,origin})
-    const end=id?z:z.clone().lerp(origin,-.108)
+    sprigs.push({twig,tip,binding,start,id,bird,origin})
+    const end=id||bird?z:z.clone().lerp(origin,-.108)
     const mid=origin.clone().lerp(end,.56)
     mid.y-=rise
     const curve=new T.CatmullRomCurve3([origin,mid,end])
     const bearingWeight=id||b===rigging.guide||b===rigging.anchor||b===rigging.pin
     const wood=Array.from({length:11},(_,i)=>[...curve.getPoint(i/10),
-      bearingWeight?mix(.044,.026,i/10):mix(.031,.006,i/10)])
+      bearingWeight?mix(.044,.026,i/10):mix(.031,bird?.021:.006,i/10)])
     s.string(twig,'#3e3026',WOOD,wood,{sides:10,rings:15,plume:.073,folds:5,bind,tint:grain})
     const k=Math.max(14,Math.floor(origin.distanceTo(end)*53))
     for(let i=0;i<k;i++) {
@@ -246,6 +247,16 @@ function roosts(root,plan) {
       })
       s.string(twig,'#a9bbc8',POWDER,snow,{sides:8,plume:.068,bind:t=>bind(.28+.55*t)})
     }
+    if(bird){
+      const {at,yaw}=boughs[bird],r=talon.radius
+      const axis=x=>along(at,yaw,x,talon.sag-r,talon.offset)
+      const rows=[[-.131,.002],[-.111,.018],[-.084,r],[-.064,r],[-.041,r],[0,r],
+        [.041,r],[.064,r],[.084,r],[.121,.017],[.173,.001]]
+      s.string(tip,'#553a25',WOOD,rows.map(([x,r])=>[...axis(x),r]),{sides:16,rings:30,side:up,tint:grain})
+      const shoot=along(axis(.134),yaw,.063,-.025,.059)
+      s.string(tip,'#533922',WOOD,[[...axis(.104),.013],[...shoot,.002]],{sides:7,rings:3})
+      spray(tip,null,axis(.104),shoot,.562,shoot.y+.029)
+    }
     if(!id)return
     const {yaw}=forks[id]
     const bed=loaded(id,0)
@@ -286,7 +297,11 @@ function roosts(root,plan) {
     a.y-=id==='bow'?.392:.124
     branch(a.toArray(),q.toArray(),random(.025,.067),random()>.52,id)
   }
-  branch([1.342,5.327,.904],[1.792,5.471,1.561],.062,true)
+  for(const [bird,{at,yaw}] of Object.entries(boughs)) {
+    const q=along(at,yaw,-.098,talon.sag-talon.radius,talon.offset)
+    const a=v(q.x*.69,q.y-.147,q.z*.71)
+    branch(a.toArray(),q.toArray(),.046,true,null,bird)
+  }
   branch([.015,8.354,-.005],[.253,8.676,.123],.024)
   branch([-1.478,3.926,1.957],rigging.guide,.026,true)
   branch([-1.375,4.211,1.861],rigging.anchor,.027)
@@ -297,10 +312,11 @@ function roosts(root,plan) {
     const loads=b.perchStep?.loads??(b.rig?{landing:b.rig.across*(1-smooth(47.763,48.023,t))}:null)
     for(const rig of beds)rig.root.visible=t>=16
     if(t<16)return
-    for(const {twig,tip,binding,start,id} of sprigs) {
+    for(const {twig,tip,binding,start,id,bird} of sprigs) {
       const growth=binding?binding.update(t,twig.position,f.seed,f.reduced):smooth(start,start+.597,t)
       twig.scale.setScalar(Math.max(.0001,growth))
-      tip.position.y=id?-forks[id].sag*(loads?.[id]??0):0
+      const occupied=bird&&b.robinRest?.id===bird
+      tip.position.y=id?-forks[id].sag*(loads?.[id]??0):occupied?-talon.sag*b.robinRest.load:0
     }
     for(const rig of beds)rig.update(f.eye,f.quality)
   }

@@ -15,6 +15,7 @@ import { hoofContact, hoofOffset, trot } from '../src/cast/riders.js'
 import { forks, handhold, loaded, perchRadius, perchWidth } from '../src/cast/climb.js'
 import { rigging } from '../src/cast/hoist.js'
 import { starBeat } from '../src/cast/star.js'
+import { boughs, hornRest, talon } from '../src/cast/perch.js'
 
 const plan=planTree()
 growFir(plan)
@@ -154,6 +155,60 @@ test('承重叉枝的木芯、侧梢和覆雪在静景与换脚时不碰挂球',
         }
       }
     }
+  }
+})
+
+test('知更鸟正反 60 Hz 在低枝、高枝和归巢时脚趾先伸后扣，起跳前先松趾',()=>{
+  const props={}
+  const {sprigs,beds}=cast.bench.roost
+  for(const {bird,tip,origin,binding} of sprigs)if(bird){
+    assert.ok(binding.parent)
+    const {at,yaw}=boughs[bird]
+    const wood=vertices(beds.find(a=>a.nodes.includes(tip)),tip)
+    const pads=[-1,1].map(side=>{
+      const p=along(at,yaw,side*talon.width,talon.sag,talon.offset)
+      const surface=wood.reduce((a,b)=>a.distanceToSquared(p)<b.distanceToSquared(p)?a:b)
+      near(surface,p,.001)
+      return surface.clone().sub(origin)
+    })
+    props[bird]={tip,pads}
+  }
+  for(const dir of [1,-1]){
+    const counts={watch:0,spire:0,nest:0}
+    let hops=0
+    for(const [lo,hi,free] of [[41.45,45.94],[52.7,55.4],[57.97,58.94],[0,4.6,true]]){
+      const total=Math.round((hi-lo)*60)
+      const last=[null,null]
+      for(let i=0;i<=total;i++){
+        const t=lo+(dir===1?i:total-i)/60
+        const b=free?run(null,16/9,{time:t,action:{id:'robin',t}}):run(t)
+        if(!b.robinRest){
+          assert.ok(b.robinFeet.every(q=>q.kind==='air'&&!q.weight))
+          hops++
+          continue
+        }
+        const {id,grasp}=b.robinRest
+        const {tip,pads}=props[id]
+        for(const [j,leg] of robin.legs.entries()){
+          const pad=leg.end.localToWorld(v(0,-talon.pad,0))
+          near(pad,tip.localToWorld(pads[j].clone()),.001)
+          const local=tip.worldToLocal(pad.clone())
+          if(last[j])near(last[j],local,.001)
+          last[j]=local
+          assert.equal(leg.upper.userData.stretch,1)
+          if(grasp===1){
+            counts[id]++
+            for(const node of [leg.fingers,leg.hallux]){
+              const end=node.localToWorld(v(0,-.035,node===leg.fingers?-.0028:.0028))
+              assert.ok(end.y<pad.y-.034)
+              const p=leg.end.worldToLocal(end)
+              assert.ok(Math.abs(Math.hypot(p.y+talon.pad+talon.radius,p.z)-talon.radius)<.001)
+            }
+          }
+        }
+      }
+    }
+    assert.ok(hops>270&&counts.watch>390&&counts.spire>165&&counts.nest>112)
   }
 })
 
@@ -575,7 +630,13 @@ test('三种包装的演员合影避开翻盖，爪尖碰罩，六礼收起后�
       return state
     }
     for(const serial of [1,2]){
-      present('camera',5.6,'shutter',.6,serial)
+      const photo=present('camera',5.6,'shutter',.6,serial)
+      assert.equal(photo.robinRest.id,'horn')
+      for(const [i,leg] of robin.legs.entries()){
+        const p=hornRest.clone()
+        p.x+=(i*2-1)*talon.width
+        near(leg.end.localToWorld(v(0,-talon.pad,0)),deer.head.localToWorld(p),.001)
+      }
       for(const node of [santa.head,santa.sack,rabbit.head,squirrel.head,deer.head,deer.nose,robin.head]){
         const p=lid.worldToLocal(world(node)).multiplyScalar(scale)
         assert.ok(Math.max(Math.abs(p.x)-spec.w*.5,Math.abs(p.y)-spec.d*.5,Math.abs(p.z)-.081)>.219)
@@ -594,6 +655,11 @@ test('三种包装的演员合影避开翻盖，爪尖碰罩，六礼收起后�
     present('whale',7,'moon',5.33)
     const perch=lid.worldToLocal(world(robin.root)).multiplyScalar(scale)
     assert.ok(Math.abs(perch.x)<spec.w*.5&&Math.abs(perch.y-spec.d*.5)<.04)
+    for(const leg of robin.legs){
+      const foot=lid.parent.worldToLocal(leg.end.localToWorld(v(0,-talon.pad,0)))
+      assert.ok(Math.abs(foot.z-spec.d*.5-.01)<.001&&Math.abs(foot.x)<spec.w*.5-.019)
+      assert.ok(foot.y>.008&&foot.y<.102)
+    }
     present('train',6.4,'engine',2.317)
     near(root.worldToLocal(world(rabbit.root)),v(
       slot==='red'?-.68:slot==='ivory'?-.609:-spec.w*.5/scale+.008,

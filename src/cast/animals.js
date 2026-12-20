@@ -6,6 +6,7 @@ import { gifts } from '../layout.js'
 import { along, arc, goldBeat, hold, pose } from './blocking.js'
 import { basketSteps, braceFeet, forkSteps, stirrupSteps } from './footing.js'
 import { rigging } from './hoist.js'
+import { perchRobin, robinFeet } from './perch.js'
 import { forks, handhold, perchWidth } from './climb.js'
 
 function paws(a,index,target,rest,contact=0,palm=0,limit=1.175) {
@@ -387,26 +388,23 @@ export function animateSquirrel(a,f,b) {
   }
 }
 
-export function animateRobin(a,f,b) {
+export function animateRobin(a,f,b,deer) {
   const t=f.story??80, e=f.action?.id==='robin'?f.action.t:-1
   const {clock,idle,look}=f
-  const lift=hold(.061,.38,3.804,4.256,e)
   const wire=hold(32.979,33.183,41.442,41.901,t)
-  const star=hold(45.89,46.264,52.781,53.15,t)
-  const settle=hold(54.981,55.335,57.896,58.439,t)
-  const flying=clamp(lift+wire+star+settle)
+  const {flight:flying,brake}=perchRobin(a,b,f,deer)
   const flutter=hold(4.107,4.162,4.298,4.491,e)
   const glide=hold(.994,1.39,1.833,2.331,e)+hold(2.683,2.956,3.139,3.327,e)
     +hold(33.836,34.028,34.35,34.542,t)+hold(38.756,39.071,39.359,39.597,t)
   const bank=.283*Math.sin(clock*2.624)+.21*wire
-  const fall=arc(3.786,4.369,e)
+  const fall=brake
   const sky=hold(41.427,41.991,45.792,46.072,t)
   const hear=hold(53.47,53.968,54.889,55.413,t)
   const whale=f.gift?.action==='moon'?hold(4.956,5.337,5.709,6.124,f.gift.elapsed)
     *(1-smooth(0,.965,f.gift.close??0)):0
   const trill=arc(4.036,4.172,e)+arc(4.244,4.472,e)
   a.body.rotation.set(.052*Math.sin(clock*6.049)*idle+.331*flying-.426*fall,.123*idle,bank*flying+.078*flutter)
-  a.body.position.y+=.005*Math.sin(clock*4.109)+.017*flutter
+  a.body.position.y+=.005*Math.sin(clock*4.109)+.009*flutter-.023*(b.robinRest?.crouch??0)
   a.head.rotation.set(-.143*flying+.179*idle-.269*sky-.189*trill,
     -.778*idle+.397*look+.836*sky+.83*hear-.24*whale,-.124*idle-.037*trill+.429*whale+.274*look)
   a.tail.rotation.set(-.15+.244*idle+.177*Math.sin(clock*8.88)*flying-.211*fall,-bank*flying,.156*idle)
@@ -415,17 +413,18 @@ export function animateRobin(a,f,b) {
     const side=i*2-1
     const angle=clock*TAU*6.36+.447*Math.sin(clock*2.82)
     const reach=clamp(flying+.148*idle+.23*flutter)
-    const flap=(1-glide)*Math.sin(angle)*flying+.139*Math.sin(angle)*flutter
-    const delay=(1-glide)*Math.sin(angle-.8)*flying
+    const speed=(1-glide)*(1-.87*brake)*flying
+    const flap=speed*Math.sin(angle)+.276*brake+.139*Math.sin(angle)*flutter
+    const delay=speed*Math.sin(angle-.8)
     wing.rotation.set(mix(-Math.PI*.55,-.183,reach),
       side*mix(1.41,.069,reach),side*(.113+flap*.91+.053*glide),'YXZ')
     tip.rotation.set(-.081*reach,side*mix(-1,.137,reach),
       side*(-.129+.32*delay-.091*glide),'YXZ')
-    a.legs[i].rotation.set(1.386*flying-.678*fall,0,-.131*side)
   }
-  if(t>33.15&&t<41.9||t>45.89&&t<52.8) {
-    const q=hold(33.15,33.397,41.493,41.9,t)+hold(45.89,46.237,52.45,52.8,t)
+  if(t>33.15&&t<41.67||t>45.89&&t<52.8) {
+    const q=hold(33.15,33.397,41.493,41.67,t)+hold(45.89,46.237,52.45,52.8,t)
     a.root.position.addScaledVector(b.bird.clone().sub(a.bill.getWorldPosition(v())),q)
   }
+  robinFeet(a,b,flying,brake)
 }
 
