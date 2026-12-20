@@ -7,6 +7,44 @@ export function minimumPitch(range,target) {
   return Math.asin(clamp((floor-target.y)/range,-1,.5))
 }
 
+// 小偏角缓缓回正。大幅转动过的特写要保留两台机位，不能在上弦、触球时绕回正面。
+export function centerGift(g,reduced=false) {
+  const {x,y,zoom}=g.orbit
+  const offset=Math.hypot(x,y,Math.log(zoom))
+  g.startOrbit=null
+  if(offset<1e-6)return
+  const span=Math.min(g.locked*.92,reduced?.193:g.action==='wind'?.346:.492)
+  const near=!reduced&&offset<.066&&span>.38
+  g.startOrbit={from:g.orbit,at:0,span,initial:1,weight:1,near}
+  g.orbit=near?{...g.orbit}:{x:0,y:0,zoom:1}
+}
+
+export function updateGiftOrbit(g) {
+  const move=g.startOrbit
+  if(!move)return
+  const {at,span,initial,from}=move
+  const w=initial*(1-smooth(at,Math.min(at+span,g.locked),g.elapsed))
+  move.weight=w
+  if(move.near){
+    g.orbit.x=from.x*w
+    g.orbit.y=from.y*w
+    g.orbit.zoom=1+(from.zoom-1)*w
+  }
+  if(!w)g.startOrbit=null
+}
+
+// 拖动、滚轮或双指缩放立即接手占比高的那一幅，余下的一幅只淡出一次。
+export function takeGiftOrbit(g) {
+  const move=g.startOrbit
+  if(!move||move.held)return
+  if(move.near){g.startOrbit=null;return}
+  const {from,weight}=move
+  const other=weight>.5?g.orbit:from
+  if(weight>.5)g.orbit=from
+  const keep=Math.min(weight,1-weight)
+  g.startOrbit=keep?{from:other,at:g.elapsed,span:.135,initial:keep,weight:keep,held:true}:null
+}
+
 export function makeCamera() {
   const camera = new T.PerspectiveCamera(38, 1, .055, 178)
   const center = v(0,4.87,0)

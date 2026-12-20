@@ -1,4 +1,5 @@
 import { clamp, smooth } from './shared.js'
+import { centerGift, takeGiftOrbit, updateGiftOrbit } from './camera.js'
 import { projector } from './picking.js'
 import { musicBox } from './music.js'
 import { actors, storyDuration } from './story.js'
@@ -152,7 +153,7 @@ export function controls(canvas,rig,tree,plan,ornaments,cast,gifts,contents,hous
     const g=s.gift
     if(!g||!contents.enabled(g,key))return
     if(story.operate(key)) {
-      g.startOrbit={...g.orbit}
+      centerGift(g,s.reduced)
       hover=null
     }
   }
@@ -299,6 +300,7 @@ export function controls(canvas,rig,tree,plan,ornaments,cast,gifts,contents,hous
       rig.take()
       manual=true
     }
+    if(s.gift)takeGiftOrbit(s.gift)
     return true
   }
   function drag(dx,dy){
@@ -580,14 +582,7 @@ export function controls(canvas,rig,tree,plan,ornaments,cast,gifts,contents,hous
     homeLight=selected===0?smooth(.32,1.96,s.t):Math.max(0,homeLight-dt*1.46)
     if(blink&&wall-blink.at>.29)blink=null
     if(feedback&&s.time-feedback.at>3.38)feedback=null
-    if(s.gift?.startOrbit){
-      const g=s.gift
-      const f=smooth(.018,.734,g.elapsed)
-      g.orbit.x=g.startOrbit.x*(1-f)
-      g.orbit.y=g.startOrbit.y*(1-f)
-      g.orbit.zoom=1+(g.startOrbit.zoom-1)*(1-f)
-      if(f>=1)g.startOrbit=null
-    }
+    if(s.gift?.startOrbit)updateGiftOrbit(s.gift)
     audio.update(s,feedback)
     return {entry:enterView??rig.freeView(),manual,previousSeed,hover,homeLight,
       blink:blink?{id:blink.id,t:wall-blink.at}:null,feedback}
