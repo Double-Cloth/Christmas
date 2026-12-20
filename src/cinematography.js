@@ -183,23 +183,14 @@ function dissolve(current,previous,weight) {
   return {...current,dissolve:{view:previous,weight}}
 }
 const crossBranch=yaw=>Math.cos(yaw+.246)<.54
-export function storyView(t,entry,front,aspect,reduced=false,height=Infinity) {
-  const shot=storyShot(t,entry,front,aspect,reduced)
-  // 矮横屏向下多取一条雪地容纳播放栏。保留眼点和空球透过远窗的光轴。
-  const inset=aspect>1?clamp((64/height-.09)*1.46,0,.185)*hold(4.524,5.526,75.973,78.273,t):0
-  if(!inset)return shot
-  const fit=view=>({...view,shift:inset/2,fov:2*Math.atan(Math.tan(view.fov*rad/2)/(1-inset))/rad})
-  const view=fit(shot)
-  if(shot.dissolve)view.dissolve={...shot.dissolve,view:fit(shot.dissolve.view)}
-  return view
-}
-function storyShot(t,entry,front,aspect,reduced) {
+export function storyView(t,entry,front,aspect,reduced=false,height=Infinity,room=height<=460?64:78) {
   if(reduced) {
+    // 两路都从原时刻定格，含矮屏为播放栏预留的视场与移轴。叠化只改变权重。
     function still(i) {
       if(i===0)return entry
       if(i>=cuts.length-2)return front
       const at=mix(cuts[i],cuts[i+1],.6)
-      const shot=storyShot(at,front,front,aspect)
+      const shot=storyView(at,front,front,aspect,false,height,room)
       const view=shot.dissolve?.weight>.5?shot.dissolve.view:shot
       return {...view,dissolve:null,fov:Math.min(123,view.fov*(at<5?1.07:1.21))}
     }
@@ -208,6 +199,16 @@ function storyShot(t,entry,front,aspect,reduced) {
     if(!i||t-cuts[i]>.381)return view
     return dissolve(view,still(i-1),1-smooth(0,.38,t-cuts[i]))
   }
+  const shot=storyShot(t,entry,front,aspect)
+  // 矮横屏向下多取一条雪地容纳播放栏。保留眼点和空球透过远窗的光轴。
+  const inset=aspect>1?clamp((room/height-.09)*1.46,0,.215)*hold(4.524,5.526,75.973,78.273,t):0
+  if(!inset)return shot
+  const fit=view=>({...view,shift:inset/2,fov:2*Math.atan(Math.tan(view.fov*rad/2)/(1-inset))/rad})
+  const view=fit(shot)
+  if(shot.dissolve)view.dissolve={...shot.dissolve,view:fit(shot.dissolve.view)}
+  return view
+}
+function storyShot(t,entry,front,aspect) {
   if(t<5){
     const close=frame(aspect,v(-1.5,3,2.39),2.181,-.246,.074,34,1.385,.984)
     const rear=crossBranch(entry.yaw)
