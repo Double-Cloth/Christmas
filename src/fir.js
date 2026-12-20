@@ -122,10 +122,16 @@ const barkVertex = basis + /* glsl */ `
     float f=advance();
     if(f<=0.){gl_Position=vec4(2.,2.,2.,1.);return;}
     vec3 z=normalize(axis);
-    mat3 frame=localFrame(z,0.);
+    // 主轴各段共用水平截面，两段的端环会完全重合，近看没有亮缝。
+    mat3 frame=growth.w==0.?mat3(1.,0.,0.,0.,0.,-1.,0.,1.,0.):localFrame(z,0.);
     vec3 n=frame*vec3(normal.x,normal.z,normal.y);
     float t=(position.y+.5)*f;
     float radius=mix(traits.x,traits.y,t);
+    if(traits.z>0.){
+      float cap=smoothstep(traits.w,1.,t);
+      radius=mix(mix(traits.x,traits.z,t),traits.y,cap);
+      n=normalize(n+vec3(0.,.56*sin(PI*cap),0.));
+    }
     float at=mix(growth.x,growth.y,t),age=localTime()-at;
     if(uGrowth<23.15) {
       if(growth.w==0.) {
@@ -157,7 +163,14 @@ const barkFragment = common + /* glsl */ `
   void main(){
     vec2 uv=(barkPos.xz*1.45+vec2(1.,-.75)*barkPos.y*.19)*43.;
     float fiber=fbm(uv+noise2(barkPos.yx*17.)*.81);
-    gl_FragColor=vec4(c*(.31+1.76*fiber*fiber),1.);
+    vec3 ink=c*(.31+1.76*fiber*fiber);
+    if(barkPos.y>8.93){
+      float bud=smoothstep(8.93,9.145,barkPos.y);
+      float turn=atan(barkPos.z,barkPos.x-.003+.00001);
+      float seam=cos(5.*turn+143.*barkPos.y+1.05*fiber);
+      ink+=bud*vec3(.057,.079,.021)*(.54+.49*fiber+.24*seam);
+    }
+    gl_FragColor=vec4(ink,1.);
   }
 `
 
@@ -287,7 +300,7 @@ function batch(parent,model,material,items,occlusion,plan,type) {
       traits.push(obj.width,obj.height,obj.seed,0)
       mount.push(...center.clone().sub(origin))
     }
-    else traits.push(obj.r,obj.tip,0,0)
+    else traits.push(obj.r,obj.tip,obj.shoulder??0,obj.taper??0)
     const bulb=plan.nearest(p)
     if(bulb) lamps.push(...bulb.pos,bulb.t)
     else lamps.push(0,-1,0,0)
@@ -362,7 +375,7 @@ export function makeFir(scene,plan) {
   const bark=shader(barkVertex,barkFragment,motion,{side:T.DoubleSide})
   const needlesMat=shader(needleVertex,plainFragment,motion,{side:T.DoubleSide})
   const frost=shader(snowVertex,snowFragment,motion)
-  batch(scene,new T.CylinderGeometry(1,1,1,21,8,false),bark,wood.filter(o=>o.layer===0),shade,plan,'wood')
+  batch(scene,new T.CylinderGeometry(1,1,1,21,16,false),bark,wood.filter(o=>o.layer===0),shade,plan,'wood')
   batch(scene,new T.CylinderGeometry(1,1,1,16,2,false),bark,wood.filter(o=>o.layer&&o.r>.029),shade,plan,'wood')
   batch(scene,new T.CylinderGeometry(1,1,1,5,2,true),bark,wood.filter(o=>o.r<=.029),shade,plan,'wood')
   const flakes=levels(scene,[new T.SphereGeometry(1,5,4),new T.SphereGeometry(1,9,6),
