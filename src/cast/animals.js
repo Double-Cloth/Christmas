@@ -8,6 +8,7 @@ import { gifts } from '../layout.js'
 import { along, arc, goldBeat, hold, parcelBeat, path, pose } from './blocking.js'
 import { basketSteps, braceFeet, footTarget, forkSteps, leapFeet, plant, stirrupSteps } from './footing.js'
 import { rigging } from './hoist.js'
+import { braceGreen, palmGreen } from './receive.js'
 import { starBeat } from './star.js'
 import { perchRobin, robinFeet } from './perch.js'
 import { descentSeat, forks, handhold, perchWidth } from './climb.js'
@@ -83,8 +84,8 @@ export function animateRabbit(a,f,b) {
   const lift=hold(45.644,45.781,47.708,47.965,t)
   const heave=lift*(b.rig?.crank??0)
   const brace=t>=39.84&&t<=47.811
-  const support=hold(64.84,65.122,66.036,66.331,t)
-  const pat=hold(66.087,66.312,66.76,67.251,t)
+  const support=hold(64.943,65.117,66.096,66.296,t)
+  const pat=hold(66.096,66.372,66.713,66.878,t)
   const watch=hold(45.429,46.621,53.664,54.489,t)
   const turnRight=hold(53.542,53.918,57.191,60.573,t)
   const clean=idle*smooth(-.1,.29,Math.sin(clock*.68))
@@ -103,7 +104,7 @@ export function animateRabbit(a,f,b) {
   const gait=clock*17.392
   const photo=b.photo??0, snap=b.snap??0
   a.body.position.y+=jump*.028-compress*.058+.012*Math.sin(clock*2.361)*.331+photo*.047-.029*settle
-    +.023*Math.abs(Math.sin(gait)) *stride-.048*arc(65.05,65.528,t)+.096*(tap+pat)
+    +.023*Math.abs(Math.sin(gait)) *stride+.096*tap+.033*pat
   a.body.position.y-=.041*heave
   a.body.position.y+=.047*raise-.024*facing
   a.body.position.y-=(.033*jump+.012*Math.abs(Math.sin(gait))*stride)*pull
@@ -127,6 +128,12 @@ export function animateRabbit(a,f,b) {
   a.head.position.y+=.026*loose
   const recoil=hold(25.424,25.527,25.653,25.798,t)
   a.body.rotation.x-=.102*recoil
+  const helping=hold(63.422,63.703,67.918,68.406,t)
+  if(helping){
+    a.body.rotation.x+=.136*support-.157*jump
+    a.body.rotation.z+=.181*support
+    a.head.position.z-=.046*support+.018*pat+.045*hold(66.689,66.959,67.407,67.71,t)
+  }
   a.head.position.z-=.047*loose+.029*pull+.021*recoil
   a.head.position.x+=.031*lift
   a.head.rotation.y+=.263*lift
@@ -171,6 +178,7 @@ export function animateRabbit(a,f,b) {
     let support=1-smooth(0,.069,rise+.112*(jump+stride+compress+settle))
     if(b.tow)support=smooth(23.327,23.581,t)
     if(t>=29.421&&t<29.712)support=1-smooth(29.421,29.712,t)
+    if(t>63.234&&t<69.237)support=hold(63.234,63.46,69,69.237,t)
     if(support<1)animalFeet(a,true,gait,stride,jump+.711*settle,compress+prod,jump>0||photo>.29)
     if(support)b.rabbitFeet=a.legs.map((leg,i)=>{
       const side=i*2-1
@@ -199,7 +207,8 @@ export function animateRabbit(a,f,b) {
     rest.z+=.049*snap-.019*(b.cheer??0)
     rest.x+=side*.057*(b.cheer??0)
     rest.y+=.069*loose
-    rest.x+=.087*loose*side
+    rest.x+=(.087*loose+(.046+.029*jump)*helping)*side
+    rest.y-=.047*jump*helping
     rest.z+=.014*loose
     if(b.rail){
       rest.z-=.064*b.rail
@@ -239,17 +248,17 @@ export function animateRabbit(a,f,b) {
       else target=grip
       contact=Math.max(contact,lift)
     }
-    if(support) {
-      target=along(b.boxes[0],gifts[0].yaw,-.765,.18,.061+side*.128)
-      contact=support
+    const steady=hold(64.943,65.117,i===0?66.691:66.123,i===0?66.872:66.331,t)
+    if(steady) {
+      target=braceGreen(a,b,i,t,steady)
+      contact=steady
     }
-    if(pat||tap) {
-      const band=tap&&f.aspect<.77?along(b.boxes[0],gifts[0].yaw,-.242+.071*side,.714,.511)
+    if(tap) {
+      const band=f.aspect<.77?along(b.boxes[0],gifts[0].yaw,-.242+.071*side,.714,.511)
         :along(b.boxes[0],gifts[0].yaw,-.768,.714,.058+.071*side)
-      band.y+=tap?.067-.081*arc(2.561,2.901,e):.037
-      if(target)target.lerp(band,pat)
-      else target=band
-      contact=mix(contact,i===0?1:.49,Math.max(tap,pat))
+      band.y+=.067-.081*arc(2.561,2.901,e)
+      target=band
+      contact=tap*(i===0?1:.49)
     }
     if(dig) {
       rest.y=mix(rest.y,-.018+.226*arc(2.231,3.029,e)+.028*Math.sin(e*20+3*i),dig)
@@ -261,7 +270,7 @@ export function animateRabbit(a,f,b) {
       contact=settle
     }
     const pushing=hold(23.431,23.789,25.581,25.806,t)
-    const bend=pushing?v((.557+.84*pushing)*side,-1+.43*catchGold,-.35+.416*pushing):null
+    const bend=pushing||helping?v((.557+.84*pushing+.625*helping)*side,-1+.43*catchGold,-.35+.416*pushing+.384*helping):null
     paws(a,i,target,rest,contact,0,onLift||brace||b.rabbitHop||cheer?1:1.175,bend)
     const grip=hold(23.607,23.937,25.335,25.446,t)
     if(grip){
@@ -270,6 +279,7 @@ export function animateRabbit(a,f,b) {
       q.multiply(new T.Quaternion().setFromAxisAngle(v(0,1,0),Math.PI*.5))
       wrist.quaternion.slerp(q,grip)
     }
+    if(steady)palmGreen(a.arms[i],steady)
     if(cheer)clap(a.arms[i],side,cheer,clapBeat)
     if(catchGold)cradle(a.arms[i],b.gold,b.rabbitYaw,catchGold)
     if(globe)cradle(a.arms[i],b.globe,b.rabbitYaw,globe*(1-lift))
