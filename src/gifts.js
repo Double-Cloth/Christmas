@@ -155,6 +155,11 @@ function parcel(parent,spec,index,m,clearing) {
   const rim=group(body,v(0,h-.096,0))
   const root=group(rim)
   const inside=group(lid,v(0,.055,0))
+  // 盖沿由同一块带圆角的盖板决定。让知更鸟的落点跟随铰轴和上移行程。
+  root.lidRail=()=>({
+    at:lid.localToWorld(v(-w*(slot==='green'?.407:.309),.054,d*.5+.01)),
+    rotation:lid.getWorldQuaternion(new T.Quaternion()).multiply(new T.Quaternion().setFromAxisAngle(v(1,0,0),Math.PI/2)),
+  })
   inside.rotation.x=Math.PI*.5
   root.scale.setScalar(dims.scale)
   inside.scale.setScalar(dims.scale)

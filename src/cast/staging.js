@@ -3,6 +3,7 @@ import { gifts, span } from '../layout.js'
 import { terrain } from '../clearing.js'
 import { homeBeat } from '../beats.js'
 import { along, arc, blocking, ground, hold, path, pose } from './blocking.js'
+import { hornRest } from './perch.js'
 
 const cup=angle=>Math.atan2(Math.sin(angle),Math.cos(angle))
 function place(b,id,to,yaw,a=1,lift=0) {
@@ -47,7 +48,8 @@ function freeScene(b,frame,plan) {
     const radius=span(y)+1.147+.57*Math.sin(2.52*w)
     const p=polar(radius,yaw,y)
     place(b,id,p,yaw+Math.PI*.5,fade*entry)
-    b.robinYaw=pose(t,[0,-.451],[.72,2.43],[3.589,8.281],[4.191,5.832],[4.6,5.832])
+    b.robin.y+=fade*(.237*arc(.19,.847,t)+.36*arc(3.467,4.091,t))
+    b.robinYaw=pose(t,[.19,-.451],[.72,2.43],[3.589,8.281],[4.091,TAU-.451])
   }else if(id==='deer'&&variant) {
     const touch=hold(.743,2.099,2.941,3.98,t)
     const left=frame.aspect<.77
@@ -122,8 +124,8 @@ export function portrait(gift,root=gift.root) {
     deer:along(deer.point,deer.face,.002-.039*snap,1.376,.685),
   }
   // 半按快门时鹿抬起头，角上的鸟随角尖向中间移。
-  heads.robin=along(heads.deer,deer.face,.3-.129*snap,.688+.07*snap,.066+.057*snap)
-  marks.robin={point:along(heads.deer,deer.face,.319,.445,-.162),face:deer.face-.07}
+  heads.robin=along(heads.deer,deer.face,hornRest.x-.129*snap,.731+.07*snap,.081+.057*snap)
+  marks.robin={point:along(heads.deer,deer.face,...hornRest),face:deer.face-.07}
   const center=Object.values(heads).reduce((p,h)=>p.add(h),v()).divideScalar(5)
   return {origin,marks,heads,center,snap,swap,waiting}
 }
@@ -202,7 +204,10 @@ function present(b,frame) {
   }else if(id==='whale') {
     const data=gifts[['green','ivory','red'].indexOf(slot)]??gifts[0]
     const sx=g.root.scale.x
-    fromBox(b,g,'robin',v(-data.w*.309/sx,(data.d*.921+.056)/sx,-.871*data.d/sx),.903,smooth(3.147,5.031,show),.536)
+    const arrive=smooth(3.147,5.031,show)
+    fromBox(b,g,'robin',v(-data.w*.309/sx,(data.d*.921+.056)/sx,-.871*data.d/sx),.903,arrive,.536)
+    const progress=arrive*(1-smooth(0,.97,g.close??0))
+    if(progress&&g.root.lidRail)b.lidPerch={...g.root.lidRail(),progress}
   }
 }
 

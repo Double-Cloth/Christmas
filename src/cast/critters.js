@@ -1,5 +1,6 @@
 import { color, smooth, TAU, v } from '../shared.js'
 import { chain, EYE, FUR, HIDE, hinge, KNIT, LIGHT, METAL, WOOD, WOOL, workshop } from './sculpt.js'
+import { talon } from './perch.js'
 
 const sides=[-1,1], cream='#f0e1c6', fur='#f8edda', rose='#d98c7a', cinnamon='#ac4822'
 const blush=color('#f5ac92'), russet=color('#722516'), toffee=color('#d2703a')
@@ -278,6 +279,40 @@ export function makeCritter(parent,rabbit) {
   return {...s.finish(),body,head,eyes,ears,nose,arms,legs,tail,tie,cone,chest}
 }
 
+function makeTalon(s,body,side) {
+  const foot=hinge(s,body,[side*talon.width,-.052,.018],.039,.049)
+  const amber='#b17442',umber='#6d4029'
+  s.loft(foot.upper,'#866347',FUR,[
+    [.013,.012,.014],[-.012,.015,.015],[-.032,.009,.01],[-.044,.006,.006],
+  ],{sides:11})
+  s.loft(foot.lower,amber,HIDE,[
+    [.006,.006,.006],[-.003,.0066,.007],[-.021,.0044,.005],[-.042,.0047,.0051],[-.051,.006,.006],
+  ],{sides:9})
+  s.lens(foot.end,amber,HIDE,[0,0,0],[.011,.006,.008],{sides:12})
+  for(const side of sides){
+    const root=s.joint(foot.end)
+    const tip=s.joint(root,0,-.009,.0201*side)
+    if(side===1){foot.front=root;foot.fingers=tip}
+    else {foot.rear=root;foot.hallux=tip}
+    for(const i of side===1?[-1,0,1]:[0]){
+      const x=i*.0134
+      s.string(root,amber,HIDE,[
+        [0,0,0,.0057],[x*.411,-.0014,.009*side,.0047],[x*.827,-.0051,.0156*side,.0043],
+        [x,-.0097,.0201*side,.0041],
+      ],{sides:8,rings:8})
+      s.string(tip,'#995531',HIDE,[
+        [x,.001,0,.0042],[x*1.148,-.0064,.0047*side,.004],[x*1.29,-.015,.0072*side,.0035],
+        [x*1.33,-.0217,.0066*side,.0029],
+      ],{sides:8,rings:8})
+      s.string(tip,umber,HIDE,[
+        [x*1.33,-.0191,.0068*side,.0035],[x*1.354,-.026,.005*side,.0028],
+        [x*1.391,-.031,.0018*side,.0016],[x*1.361,-.035,-.0028*side,.0001],
+      ],{sides:7,rings:7})
+    }
+  }
+  return foot
+}
+
 export function makeRobin(parent) {
   const s=workshop(parent,'robin')
   const body=s.joint(s.base,0,.125,.002)
@@ -332,12 +367,7 @@ export function makeRobin(parent) {
         [side*(.123-j*.003),-.019+j*.0008,z-.018,.001,.001],
       ],{side:v(0,0,1),sides:7,rings:7,detail:j%2===1})
     }
-    const leg=s.joint(body,side*.041,-.056,.023)
-    legs.push(leg)
-    s.stitch(leg,'#a4693a',HIDE,.0062,[[0,.003,0],[.002,-.024,-.02],[.001,-.064,0]])
-    for(let i=-1;i<=1;i++)s.string(leg,'#805037',HIDE,[
-      [0,-.064,0,.0055],[i*.011,-.062,.018,.0045],[i*.018,-.07,.033,.0023],[i*.018,-.077,.035,.0002],
-    ],{sides:6})
+    legs.push(makeTalon(s,body,side))
   }
   s.volume(body,.105,0,0,0)
   s.volume(head,.082,0,.002,.004)
