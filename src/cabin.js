@@ -35,13 +35,14 @@ const cabinFragment=common+/* glsl */`
     if(shade==3.) C=vec3(.14,.126,.109)*ambient*(.57+knots);
     if(shade==4.) {
       float lit=smoothstep(.26+.138*windowId,.47+.138*windowId,uHome);
-      float on=mix(.351+.24*uHome,.78+lit*.73,miniature);
+      float on=mix(.468+.26*uHome,.78+lit*.73,miniature);
       float pane=1.-.32*length(st-.5);
       C=light*on*pane*(.84+.36*st.y);
       C+=vec3(1.,.78,.31)*sat((st.y-.58)*2.)*on*.48*uWindow;
     }
     if(miniature<.5) {
-      C=shade==4.?mix(mist(C,p),C,.72):mist(C*.63,p);
+      vec3 wood=C*.46, haze=mist(wood,p);
+      C=shade==4.?mix(mist(C,p),C,.81):mix(haze,wood,.41);
     }
     gl_FragColor=vec4(min(C,vec3(1.64)),1.);
   }
@@ -137,8 +138,8 @@ export function cabin(parent,miniature) {
 
 export function distantHouse(scene){
   const house=cabin(scene,false)
-  house.position.set(14.10,.69,-26.45)
-  house.rotation.y=-.766
+  house.position.set(14.10,.887,-26.45)
+  house.rotation.y=-.918
   house.scale.setScalar(1.58)
   return house
 }
