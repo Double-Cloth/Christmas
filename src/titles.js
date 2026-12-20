@@ -5,13 +5,50 @@ import { actors } from './story.js'
 import { performances } from './selection.js'
 import { homeBeat } from './beats.js'
 
-const copy=settings.captions
-const actorLine=act=>act.id==='santa'?copy.santa[act.variant]:copy[act.id]
 const byId=id=>document.getElementById(id)
+
+// 只由场合和动作编号决定版式。同一句话可以同时出现在片尾、角色和礼物里。
+export function captionFor(scene,{selected,homeAge,review=false}={},copy=settings.captions) {
+  if(review)return null
+  const {mode,t,tip,tipAge,gift:g,action,reduced}=scene
+  function line(key,kind='lower',item=null,index=null) {
+    const value=index===null?copy[key]:Number.isInteger(index)&&index>=0?copy[key]?.[index]:null
+    return typeof value==='string'&&value?{text:value,kind,item,note:key==='explore'}:null
+  }
+  function actor(act){
+    if(!act||!Object.hasOwn(actors,act.id))return null
+    return line(act.id,'actor',null,act.id==='santa'?act.variant:null)
+  }
+  if(mode==='story'){
+    if(t>=46.316&&t<48.399)return line('home','story')
+    return t>=76.692?line('finale','finale'):null
+  }
+  if(mode==='ending')return t>=homeBeat.welcome?line('welcome','welcome'):null
+  if(mode==='gift'&&g){
+    const spec=performances[g.id]
+    if(!spec)return null
+    if(!g.action&&g.show>=spec.show-.161&&spec.hint)return {text:spec.hint,kind:'gift',note:true}
+    if(g.id!=='letter'&&spec.core.includes(g.action)&&g.elapsed>=spec.finish)return line(g.id,'gift')
+  }
+  if(mode==='character'&&action&&action.t>=actors[action.id]*.56)return actor(action)
+  if(mode==='home'&&(homeAge>.855||reduced))return line('home','lower',0)
+  if(mode==='wish'&&t>=12.789)return line('wish')
+  if(mode==='free'){
+    if(Number.isInteger(selected)&&selected>0)return line('ornaments','lower',selected,selected-1)
+    if(tip==='wish'&&tipAge<3.49)return line('wish')
+    if(tip==='welcome'&&tipAge<.51)return line('welcome','welcome')
+    if(tip==='finale'&&tipAge<1.983)return line('finale','finale')
+    if(tip==='explore'&&tipAge<5.15||tip==='finale'&&tipAge>=2.59&&tipAge<7.63)return line('explore')
+    if(tip?.id&&tipAge<1.936)return actor(tip)
+  }
+  return null
+}
 
 export function titles(rig,picker,contents) {
   const caption=byId('caption'),sheet=byId('letter'),expand=byId('read'),tools=byId('controls')
-  const lines=copy.letter.map(text=>{
+  caption.setAttribute('aria-atomic','true')
+  caption.setAttribute('aria-hidden','true')
+  const lines=settings.captions.letter.map(text=>{
     const p=document.createElement('div')
     p.className='line'
     p.textContent=text
@@ -29,7 +66,7 @@ export function titles(rig,picker,contents) {
   }
   function letter(g) {
     const writing=g?.id==='letter'&&(g.action==='door'&&g.elapsed>2.047||g.action==='cups')
-    if(!writing||g.close>.101){
+    if(!lines.length||!writing||g.close>.101){
       sheet.hidden=expand.hidden=true
       if(expanded)read(false)
       return
@@ -60,18 +97,21 @@ export function titles(rig,picker,contents) {
   function place(text,kind='lower',item=null,note=false) {
     if(!text){
       caption.classList.remove('show')
+      if(previous!==null)caption.setAttribute('aria-hidden','true')
       previous=null
       return
     }
-    if(caption.textContent!==text){
+    if(previous===null)caption.removeAttribute('aria-hidden')
+    if(previous===null||caption.textContent!==text){
       // 让短句在标点处换行。组合后仍是原来的文本，屏幕阅读器可以一次读完。
-      caption.replaceChildren(...text.split(/(?<=[，、。！？])/u).filter(Boolean).map(part=>{
+      const parts=text.includes('\n')?[text]:text.split(/(?<=[，、。！？])/u)
+      caption.replaceChildren(...parts.filter(Boolean).map(part=>{
         const phrase=document.createElement('span')
         phrase.textContent=part
         return phrase
       }))
     }
-    const final=text===copy.finale
+    const final=kind==='finale'
     caption.classList.toggle('final-line',final)
     caption.classList.toggle('welcome',kind==='welcome')
     caption.classList.toggle('note',note)
@@ -124,36 +164,10 @@ export function titles(rig,picker,contents) {
     caption.style.left=Math.round(clamp(x,pad,innerWidth-w-pad))+'px'
     caption.style.top=Math.round(clamp(y,pad,floor))+'px'
   }
-  function update(scene,{selected,homeAge,review=false}={}) {
-    const {mode,t,tip,tipAge,gift:g,action,reduced}=scene
-    letter(g)
-    if(review)return place(null)
-    if(mode==='story'){
-      const home=t>=46.316&&t<48.399
-      return place(home?copy.home:t>=76.692?copy.finale:null,'story')
-    }
-    if(mode==='ending')return place(t>=homeBeat.welcome?copy.welcome:null,'welcome')
-    if(mode==='gift'){
-      const spec=performances[g.id]
-      if(!g.action&&g.show>=spec.show-.161)return place(spec.hint,'gift',null,true)
-      if(g.id!=='letter'&&spec.core.includes(g.action)&&g.elapsed>=spec.finish){
-        return place(copy[g.id],'gift')
-      }
-      return place(null)
-    }
-    if(mode==='character'&&action.t>=actors[action.id]*.56)return place(actorLine(action),'actor')
-    if(mode==='home'&&(homeAge>.855||reduced))return place(copy.home,'lower',0)
-    if(mode==='wish'&&t>=12.789)return place(copy.wish,'lower')
-    if(mode==='free'){
-      if(selected>0)return place(copy.ornaments[selected-1],'lower',selected)
-      if(tip==='wish'&&tipAge<3.49)return place(copy.wish)
-      if(tip==='welcome'&&tipAge<.51)return place(copy.welcome,'welcome')
-      if(tip==='finale'&&tipAge<1.983)return place(copy.finale,'story')
-      if(tip==='explore'&&tipAge<5.15||tip==='finale'&&tipAge>=2.59&&tipAge<7.63)
-        return place(copy.explore,'lower',null,true)
-      if(tip?.id&&tipAge<1.936)return place(actorLine(tip),'actor')
-    }
-    place(null)
+  function update(scene,display) {
+    letter(scene.gift)
+    const entry=captionFor(scene,display)
+    place(entry?.text,entry?.kind,entry?.item,entry?.note)
   }
   return {read,update,get expanded(){return expanded},get visible(){return caption.classList.contains('show')}}
 }

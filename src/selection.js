@@ -6,12 +6,12 @@ export const slotNames = { green:'松绿长盒', ivory:'象牙白礼盒', red:'�
 
 // 展示时间从盒盖停稳后算。记录完成的时刻可以早于机构复位。
 export const performances = {
-  camera:   { show:5.6, core:['shutter'], finish:4.8,  duration:4.8, hint:'按下快门，给大家拍张合影' },
-  cleats:   { show:7.6, core:['kick','left','right'], finish:2.65, duration:3.6, hint:'点足球射门，也可以点一只鞋选择射门脚' },
-  train:    { show:6.4, core:['engine'],  finish:7.6,  duration:7.6, hint:'点车头，发车啦' },
-  musicBox: { show:6.8, core:['wind'],    finish:8,    duration:8,   hint:'转一转金色发条' },
-  letter:   { show:7.2, core:['door'],    finish:6.6,  duration:6.6, hint:'敲敲门，里面有人等你' },
-  whale:    { show:7,   core:['moon'],    finish:5.8,  duration:5.8, hint:'转动月亮，让鲸跃出海面' },
+  camera:   { show:5.6, core:['shutter'], finish:4.8,  duration:4.8, hint:settings.hints.camera },
+  cleats:   { show:7.6, core:['kick','left','right'], finish:2.65, duration:3.6, hint:settings.hints.cleats },
+  train:    { show:6.4, core:['engine'],  finish:7.6,  duration:7.6, hint:settings.hints.train },
+  musicBox: { show:6.8, core:['wind'],    finish:8,    duration:8,   hint:settings.hints.musicBox },
+  letter:   { show:7.2, core:['door'],    finish:6.6,  duration:6.6, hint:settings.hints.letter },
+  whale:    { show:7,   core:['moon'],    finish:5.8,  duration:5.8, hint:settings.hints.whale },
 }
 export const giftIds = Object.keys(performances)
 
