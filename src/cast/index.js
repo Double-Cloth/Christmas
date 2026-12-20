@@ -6,7 +6,6 @@ import { stage } from './staging.js'
 import { animateRabbit, animateRobin, animateSquirrel } from './animals.js'
 import { animateDeer, animateSanta } from './riders.js'
 import { arc, hold } from './blocking.js'
-import { forks, station } from './climb.js'
 import { makeGrounding } from './grounding.js'
 import { makeWorkbench } from './workbench.js'
 import { makeWeather } from './weather.js'
@@ -68,7 +67,6 @@ export function makeCast(scene,mats,plan) {
     const f={...frame,clock:frame.story??frame.time??0,look:0,idle:0}
     const b=stage(plan,f)
     if(b.perchStep&&b.squirrel.distanceToSquared(b.perchStep.position)>.000001)b.perchStep=null
-    if(f.action?.id==='squirrel'&&b.squirrel.distanceToSquared(forks.mirror.at)<.000001)b.perchStep=station('mirror')
     const {story}=f
     const mature=story==null||story<5
     let n=0

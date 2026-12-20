@@ -441,6 +441,43 @@ test('松鼠正反 60 Hz 先扣住真木横杈再换脚，系结和入挂点时�
   }
 })
 
+test('照金球正反 60 Hz 只在两次短跳时离枝，探头和收爪都不穿过倒影表面',()=>{
+  const wood=branchContact()
+  const {point,radius}=plan.ornaments[20]
+  const hands=squirrel.arms.map(a=>vertices(squirrel,a.end))
+  const nose=vertices(squirrel,squirrel.nose)
+  const p=v()
+  function clearance(list,node) {
+    let gap=Infinity
+    for(const u of list)gap=Math.min(gap,p.copy(u).applyMatrix4(node.matrixWorld).distanceTo(point)-radius)
+    return gap
+  }
+  for(const dir of [1,-1]){
+    for(let frame=0;frame<=240;frame++){
+      const t=(dir===1?frame:240-frame)/60
+      const b=run(null,390/844,{time:t,action:{id:'squirrel',t},reduced:dir<0})
+      const air=t>.617&&t<1.175||t>3.052&&t<3.585
+      assert.ok(clearance(nose,squirrel.nose)>.004)
+      for(const [i,leg] of squirrel.legs.entries()){
+        const arm=squirrel.arms[i]
+        const gap=clearance(hands[i],arm.end)
+        assert.ok(gap>=-.002)
+        if(t>=1.542&&t<=2.644)assert.ok(gap<.004)
+        assert.equal(leg.upper.userData.stretch,1)
+        assert.equal(arm.upper.userData.stretch,1)
+        const mark=b.squirrelFeet[i]
+        if(air)assert.equal(mark.kind,'air')
+        else{
+          const id=t>=1.175&&t<=3.052?'mirror':'home'
+          assert.ok(mark.weight&&mark.id===id)
+          const {feet,tip}=wood.get(id)
+          near(leg.end.localToWorld(leg.pad.clone()),tip.localToWorld(feet[i].clone()),.003)
+        }
+      }
+    }
+  }
+})
+
 test('拖篮时椭圆压雪区域跟随真实篮底，踏板承重后加深，离开段落后清空',()=>{
   const bin=cast.bench.bin
   for(const dir of [1,-1]){
