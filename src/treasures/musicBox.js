@@ -798,8 +798,12 @@ export function makeMusicBox(ctx) {
     const small=ctx.slot==='red'
     const side=small?.261:.186,level=small?.385:.293
     const radius=small?3.036:2.526,wide=small?2.384:1.984
-    if(reduced)return {aim:v(.384,small?.51:.323,.056),radius:small?3.76:3.456,wide:small?3.032:2.932,
-      yaw:-.141,pitch:.361,fov:31}
+    if(reduced){
+      // 绿盒前面的雪兔比台面低一层。长焦拉平两侧的距离，横屏留住脚底，窄屏让开尾梢。
+      if(ctx.slot==='green')return {aim:v(-.068,-.044,.056),radius:4.85,wide:2.719,yaw:-.521,pitch:.256,fov:24.6}
+      return {aim:v(.121,small?.542:.338,.056),radius:small?3.531:2.82,wide:small?2.58:2.266,
+        yaw:small?-.514:-.46,pitch:.346,fov:31}
+    }
     const gear=smooth(0,1.319,show)*(1-smooth(1.472,2.782,show))
     const rise=smooth(1.212,2.784,show)*(1-smooth(3.14,4.216,show))
     const enter=smooth(2.791,4.118,show)
@@ -814,6 +818,16 @@ export function makeMusicBox(ctx) {
       wide:1.47-.178*gear+(wide-1.47)*enter+.942*jump,
       yaw:.164+.118*gear-.337*smooth(2.47,4.627,show)-.05*hear+.157*play,
       pitch:.401-.104*gear-.174*rise-.041*enter-.046*play,fov:31,
+    }
+    if(ctx.slot==='green'){
+      // 镜头先看琴齿，雪兔落脚后转到侧前方，为两位听众腾出空间。
+      const seat=smooth(1.916,4.223,show)
+      o.aim.lerp(v(-.101+.185*jump,-.044,.056),seat)
+      o.radius=mix(o.radius,4.703+.147*jump,seat)
+      o.wide=mix(o.wide,2.572+.43*jump,seat)
+      o.yaw=.164+.118*gear-.685*smooth(1.916,5.167,show)+.055*play
+      o.pitch=mix(o.pitch,.256-.023*play,seat)
+      o.fov=mix(o.fov,24.6,seat)
     }
     if(action==='wind'){
       // 正面操作在第一段扭动时看清双环；刚从侧面回正时等交接结束才进微距。

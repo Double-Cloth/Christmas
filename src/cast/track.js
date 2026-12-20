@@ -1,5 +1,6 @@
 import { clamp, mix, smooth, v } from '../shared.js'
 import { terrain } from '../clearing.js'
+import { closingBeat, untying } from '../beats.js'
 
 // 所有动作可从任意秒数直接采样。穿过中间控制点时，使用相邻割线的调和斜率保持速度连续。
 function velocity(a,b,c,k) {
@@ -31,6 +32,15 @@ export const hold=(a,b,c,d,t)=>smooth(a,b,t)*(1-smooth(c,d,t))
 export const along=(p,angle,x,y,z)=>v(p.x+x*Math.cos(angle)+z*Math.sin(angle),p.y+y,p.z+z*Math.cos(angle)-x*Math.sin(angle))
 export const ground=(x,z,offset=0)=>v(x,terrain(x,z)+offset,z)
 export const listenTime=(show,close=0)=>mix(Math.min(6.764,show),2.901,clamp(close/.958))
+
+// 绿盒的雪兔沿左侧缓坡听琴。收盒时先走回远侧，再让盒身滑回原处。
+export const listeningSteps=[[.765,1.34],[1.494,2.016],[2.18,2.681]]
+export const listeningBackRate=1.253
+export const listeningEnd=2.816
+export function listeningTime({show,close=0,age=untying}){
+  const fold=close>0?Math.min(.45,close*.48)+.55*clamp(1-age/untying):0
+  return Math.min(show,listeningEnd)-fold*closingBeat(untying)*listeningBackRate
+}
 
 // 每跳由上一处支点起飞，到达下一处后停稳再蹬地。转向只发生在腾空期间。
 export function hopRoute(t,origin,heading,steps,kind='snow') {

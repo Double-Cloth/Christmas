@@ -47,6 +47,8 @@ function watch(a,f,b) {
     glance(a,b.match.ball,b.match.look,.879*b.match.turn,1.068)
   }else if(b.listen&&a.name==='squirrel'){
     glance(a,b.listen.center,b.listen.lean,.254*b.listen.lean,.489)
+  }else if(b.listener&&a.name==='rabbit'){
+    glance(a,b.listener.aim,b.listener.weight,.587*b.listener.weight,.782)
   }else if(b.engine&&a.name==='rabbit'){
     glance(a,b.engine.aim,b.engine.weight,.482*b.engine.weight,.711)
   }else if(f.ending!=null&&f.spark){

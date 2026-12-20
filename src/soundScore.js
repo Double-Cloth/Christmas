@@ -4,6 +4,7 @@ import { goldBeat, parcelBeat } from './cast/blocking.js'
 import { rigging } from './cast/hoist.js'
 import { hoofOffset, trot } from './cast/riders.js'
 import { starBeat } from './cast/star.js'
+import { listeningSteps, listeningEnd, listeningBackRate } from './cast/track.js'
 import { melody } from './treasures/musicBox.js'
 import { railLength, railPoint, trainDistance } from './treasures/train.js'
 
@@ -240,7 +241,7 @@ function shooting(side,speed) {
     .map(([at,...cue])=>[at*speed,...cue])
 }
 
-function fold({before,id}) {
+function fold({before,id,slot}) {
   const full=before>=untying
   const end=closingBeat(before)
   const shut=full?1.779:Math.max(.121,end*.319)
@@ -250,7 +251,14 @@ function fold({before,id}) {
   if(before>1.54)rows.push([shut,'latch',.57])
   if(before>.66)rows.push([end*.81,'ribbon',.47])
   rows.push([end*.94,'snow',.42])
-  return rows
+  if(id==='musicBox'&&slot==='green'){
+    const shown=Math.min(before-untying,listeningEnd)
+    for(const [leave] of listeningSteps){
+      const at=(shown-leave)/listeningBackRate
+      if(at>.071)rows.push([at,'pat',.22,-.27])
+    }
+  }
+  return ordered(rows)
 }
 function ending({order,map}) {
   const b=homeBeat
@@ -292,6 +300,7 @@ function opening({id,slot='green'},reduced){
     const [leave,...land]=listenSteps[slot]
     cues.push([leave+untying,'leaf',.28,.18])
     for(const time of land)cues.push([time+untying,'snow',.34,.2])
+    if(slot==='green')for(const [,at] of listeningSteps)cues.push([at+untying,'pat',.29,-.28])
   }
   return ordered(cues)
 }

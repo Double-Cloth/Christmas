@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { DynamicDrawUsage, Group } from 'three'
 import { planTree } from '../src/layout.js'
 import { seedBed, seedRoot, snowAt, snowRise, terrain } from '../src/clearing.js'
-import { sampleSeconds, untying } from '../src/beats.js'
+import { closingBeat, sampleSeconds, untying } from '../src/beats.js'
 import { makeCone } from '../src/pinecone.js'
 import { growFir, trunkHeight } from '../src/branches.js'
 import { makeMemory } from '../src/memory.js'
@@ -188,6 +188,34 @@ test('听琴时三条路线的踩雪、上板、碰窗和短跳都与姿态时�
       assert.ok(action(glass-.003).listen.touch<1)
       assert.equal(action(glass).listen.touch,1)
       assert.deepEqual(times(rows,'tine'),[5.731+untying])
+    }
+  }
+})
+
+test('绿盒听众来回只响实际走过的雪步，提前返回不补发，减动保留安静的琴声',()=>{
+  const root=new Group()
+  const run=(show,t=0)=>{
+    const before=untying+show
+    const f=t/closingBeat(before),age=f<=.45?before:untying*(1-f)/.55
+    const gift={id:'musicBox',slot:'green',root,show,before,age,close:Math.min(1,f/.48)}
+    return stage(plan,{story:null,aspect:16/9,gift}).rabbitHop
+  }
+  for(const slot of ['green','ivory','red'])for(const reduced of [false,true]){
+    const walking=slot==='green'&&!reduced
+    const out=times(giftScore('musicBox',slot,null,reduced),'pat')
+    assert.equal(out.length,walking?3:0)
+    for(const t of out){
+      assert.ok(run(t-untying-.002).air>0)
+      assert.equal(run(t-untying+.002).air,0)
+    }
+    for(const [show,count] of [[.6,0],[1.231,1],[1.486,1],[1.794,2],[2.55,3],[6.8,3]]){
+      const gift={id:'musicBox',slot,before:untying+show}
+      const back=times(soundCues({mode:'closing',gift,reduced}),'pat')
+      assert.equal(back.length,walking?count:0)
+      for(const t of back){
+        assert.ok(run(show,t-.002).air>0)
+        assert.equal(run(show,t+.002).air,0)
+      }
     }
   }
 })

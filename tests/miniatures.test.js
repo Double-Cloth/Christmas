@@ -1,8 +1,9 @@
 import { after, test } from 'node:test'
 import assert from 'node:assert/strict'
-import { Scene } from 'three'
+import { Matrix4, Scene } from 'three'
 import { centerGift, makeCamera, takeGiftOrbit, updateGiftOrbit } from '../src/camera.js'
 import { makeCast } from '../src/cast/index.js'
+import { terrain } from '../src/clearing.js'
 import { planTree } from '../src/layout.js'
 import { eyeOf, giftView } from '../src/cinematography.js'
 import { makeContents } from '../src/contents.js'
@@ -119,20 +120,26 @@ test('减少动态时列车不压缩到最后一小段急驶，停拍与加速�
 })
 
 // 按角色着色器的两根关节权重逐点还原轮廓，耳尖、尾梢与脚底均须留在画内。
-function extent(actor,camera){
+function characterPoints(actor,visit){
   const bones=actor.mat.uniforms.bones.value
   const p=v(),a=v(),b=v()
-  let limit=0
   for(const part of actor.blocks){
     const {bone,position}=part.geometry.attributes
     for(let i=0;i<position.count;i++){
       p.fromBufferAttribute(position,i)
       a.copy(p).applyMatrix4(bones[bone.getX(i)])
       if(bone.getZ(i)>0)a.lerp(b.copy(p).applyMatrix4(bones[bone.getY(i)]),bone.getZ(i))
-      a.project(camera)
-      limit=Math.max(limit,Math.abs(a.x),Math.abs(a.y))
+      visit(a)
     }
   }
+}
+
+function extent(actor,camera){
+  let limit=0
+  characterPoints(actor,p=>{
+    p.project(camera)
+    limit=Math.max(limit,Math.abs(p.x),Math.abs(p.y))
+  })
   return limit
 }
 
@@ -470,6 +477,47 @@ test('弧窗两侧的提灯按真实灯面响应，固定机位和演奏后按�
   }
 })
 
+test('雪兔从坡上走到琴台左侧，脚趾贴雪，身上最外层绒毛也让开盒壁与缎带',()=>{
+  const {scene,mats,gifts,contents}=studio()
+  const cast=makeCast(scene,mats,planTree()),actor=cast.actors.rabbit
+  const story=makeStory({pool:['musicBox'],seed:777},7177),{s}=story
+  contents.prepare(s.round)
+  const pack=gifts.boxes.green,local=new Matrix4()
+  const {w,d,h}=pack.spec
+  for(const aspect of [16/9,390/844])for(const reduced of [false,true]){
+    story.free()
+    story.open('green')
+    const g=s.gift
+    let last
+    for(let i=0;i<=372;i++){
+      g.show=i/120
+      g.age=untying+g.show
+      const frame={gift:g,story:null,time:playSeconds('gift',g.age),round:s.round,reduced,quality:1,aspect}
+      gifts.update(frame)
+      contents.update(frame)
+      const b=cast.update(frame)
+      const feet=actor.legs.map(leg=>leg.end.localToWorld(leg.pad.clone()))
+      for(const [j,p] of feet.entries()){
+        const gap=p.y-terrain(p.x,p.z)
+        const mark=b.rabbitFeet[j]
+        assert.ok(p.distanceTo(mark.point)<1e-6)
+        assert.ok(mark.kind==='snow'?Math.abs(gap)<1e-6:gap>=-1e-6)
+        if(last)assert.ok(last[j].distanceTo(p)<.024,'脚尖突然换位 '+g.show)
+      }
+      last=feet
+      if(i%6)continue
+      pack.body.updateWorldMatrix(true,false)
+      local.copy(pack.body.matrixWorld).invert()
+      let clearance=Infinity
+      characterPoints(actor,p=>{
+        p.applyMatrix4(local)
+        clearance=Math.min(clearance,Math.max(Math.abs(p.x)-w/2,Math.abs(p.z)-d/2,p.y-h,-p.y))
+      })
+      assert.ok(clearance>.14,'脚步侵入盒壁或左侧缎带 '+g.show)
+    }
+  }
+})
+
 test('听琴时先看清落脚与触窗，再看上弦全行程，三盒的双环均不出画',()=>{
   const {scene,mats,gifts,contents,rig}=studio()
   const cast=makeCast(scene,mats,planTree())
@@ -481,7 +529,7 @@ test('听琴时先看清落脚与触窗，再看上弦全行程，三盒的双�
     story.open(slot)
     const g=s.gift,item=contents.models[slot],pack=gifts.boxes[slot]
     const grip=item.targets.find(target=>target.action==='wind').node
-    const screens=sizes.map(([w,h])=>{
+    const screens=[...sizes,[675,632],[1080,1000]].map(([w,h])=>{
       rig.resize(w,h)
       return {aspect:w/h,base:rig.freeView(),last:{}}
     })
@@ -494,7 +542,7 @@ test('听琴时先看清落脚与触窗，再看上弦全行程，三盒的双�
         g.elapsed=action?t:0
         g.show=action?spec.show+t:t
         g.age=untying+g.show
-        const landing=!action&&t>=4.248&&i%18===0
+        const landing=!action&&t>=4.224&&(t<4.248||i%18===0||i===count)
         const check=landing||action&&i%(t<.65?2:17)===0
         if(i===0||check){
           const frame={gift:g,story:null,time:playSeconds('gift',g.age),round:s.round,reduced:false,quality:1}
@@ -526,19 +574,29 @@ test('听琴时先看清落脚与触窗，再看上弦全行程，三盒的双�
             if(landing){
               const bound=extent(cast.actors.squirrel,rig.camera)
               assert.ok(bound<.97,`${slot} ${aspect} 第 ${t} 秒落脚轮廓 ${bound}`)
+              if(slot==='green'){
+                const rabbit=extent(cast.actors.rabbit,rig.camera)
+                assert.ok(rabbit<.97,`${aspect} 第 ${t} 秒兔耳或脚尖出画 ${rabbit}`)
+              }
             }
             if(g.show<5.13)continue
             const p=v()
-            let edge=0
+            let edge=0,left=1,right=-1
             grip.traverseVisible(node=>{
               if(!node.isMesh)return
               const attr=node.geometry.attributes.position
               for(let j=0;j<attr.count;j++){
                 p.fromBufferAttribute(attr,j).applyMatrix4(node.matrixWorld).project(rig.camera)
                 edge=Math.max(edge,Math.abs(p.x),Math.abs(p.y))
+                left=Math.min(left,p.x)
+                right=Math.max(right,p.x)
               }
             })
             assert.ok(edge>0&&edge<.97,`${slot} ${aspect} 第 ${t} 秒双环轮廓 ${edge}`)
+            if(!action&&i===count&&view===stable&&aspect<.7){
+              assert.ok((right-left)/2>.045,'双环在小屏上过窄')
+              assert.ok(Math.abs((right+left)/2)<.34,'小屏发条过于靠边')
+            }
           }
         }
       }
