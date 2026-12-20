@@ -5,9 +5,8 @@ import { talon } from './perch.js'
 const sides=[-1,1], cream='#f0e1c6', fur='#f8edda', rose='#d98c7a', cinnamon='#ac4822'
 const blush=color('#f5ac92'), russet=color('#722516'), toffee=color('#d2703a')
 
-function eye(s,parent,x,y,z,r,yaw,side) {
-  const lid=s.joint(parent,x*side,y,z)
-  lid.rotation.y=yaw*side
+function eye(s,parent,x,y,z,r,yaw,side,tone) {
+  const lid=s.eye(parent,side,x,y,z,yaw,r*1.091,r*1.137,tone)
   const bead=(tint,finish,dx,dy,dz,rx,ry,rz,detail=false)=>{
     s.lens(lid,tint,finish,[dx*r,dy*r,dz*r],[rx*r,ry*r,rz*r],{sides:detail?10:19,detail})
   }
@@ -249,7 +248,7 @@ export function makeCritter(parent,rabbit) {
   const ears=[],eyes=[],arms=[],legs=[]
   for(const side of sides){
     ears.push(ear(s,head,side,rabbit))
-    eyes.push(rabbit?eye(s,head,.095,.008,.118,.0275,.653,side):eye(s,head,.079,.017,.085,.0271,.812,side))
+    eyes.push(rabbit?eye(s,head,.095,.008,.118,.0275,.653,side,fur):eye(s,head,.079,.017,.085,.0271,.812,side,cinnamon))
     const x=side*(rabbit?.106:.087), y=rabbit?.05:.064
     s.string(head,rabbit?'#af8361':'#6c2816',FUR,[
       [x*.777,y,rabbit?.109:.067,.0005],[x*.954,y+.005,rabbit?.097:.053,.0047],[x*1.096,y-.004,rabbit?.081:.041,.0004],
@@ -349,7 +348,7 @@ export function makeRobin(parent) {
     ],{sides:8,rings:9})
   }
   for(const side of sides) {
-    eyes.push(eye(s,head,.054,.013,.059,.015,.814,side))
+    eyes.push(eye(s,head,.054,.013,.059,.015,.814,side,'#8b5437'))
     const wing=s.joint(body,side*.078,.045,.041)
     const tip=s.joint(wing,side*.088,.004,-.015)
     wings.push({wing,tip})

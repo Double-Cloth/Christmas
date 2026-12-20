@@ -188,8 +188,7 @@ function face(s,body) {
   const old=beard(s,head)
   for(const side of sides){
     s.lens(head,'#e99574',FUR,[side*.222,-.025,.019],[.052,.067,.034],{rot:[.16,side*.375,.077],sides:14})
-    const eye=s.joint(head,side*.092,.013,.202)
-    eye.rotation.y=side*.377
+    const eye=s.eye(head,side,.092,.013,.202,.377,.027,.034,'#efae88')
     eyes.push(eye)
     s.lens(eye,'#4d2721',EYE,[0,0,0],[.027,.034,.017],{sides:20})
     s.lens(eye,'#241920',EYE,[-side*.003,.001,.007],[.022,.029,.014],{sides:15})

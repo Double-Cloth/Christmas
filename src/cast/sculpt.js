@@ -5,6 +5,8 @@ import { clamp, color, common, group, mesh, mix, shader, TAU, v } from '../share
 export const FUR=1, WOOL=2, KNIT=3, HIDE=4, METAL=5, EYE=6, WOOD=7, POWDER=8, LIGHT=9
 const vertex=/* glsl */`
   uniform mat4 bones[48];
+  uniform vec4 eyeBounds;
+  uniform vec2 blink;
   #ifdef CURVED
     uniform vec3 center;
     uniform float radius;
@@ -14,6 +16,7 @@ const vertex=/* glsl */`
   attribute float finish;
   // 针梢和短绒可能只覆盖一个采样点。在三角形覆盖区内插值，防止边缘外推出负色值。
   centroid varying vec3 p, n, dye;
+  centroid varying vec3 eyelid;
   centroid varying vec2 cloth;
   flat varying float kind;
   void main(){
@@ -25,6 +28,15 @@ const vertex=/* glsl */`
     n=normalize(r*(normal/size));
     p=world.xyz;
     cloth=uv; dye=pigment; kind=finish;
+    // 眼窝、琥珀虹膜、瞳仁和高光共用同一只眼的局部坐标。
+    float shut=bone.x==eyeBounds.x?blink.x:bone.x==eyeBounds.y?blink.y:0.;
+    eyelid=vec3(position.xy*eyeBounds.zw,shut);
+    if(shut>0.) {
+      float edge=.28*eyelid.x*eyelid.x-.208;
+      float seam=eyelid.y-edge;
+      float lid=max(seam-1.49*(1.-shut),-seam-1.113*sqrt(clamp(1.-shut,0.,1.)));
+      n=normalize(mix(n,normalize(r[2]),.78*smoothstep(-.153,.004,lid)));
+    }
     #ifdef CURVED
       // 凸球上法线平分入射光与视线。迭代求出每个顶点的反射点，保留原始骨骼和表面法向。
       vec3 at=world.xyz-center;
@@ -47,6 +59,8 @@ const vertex=/* glsl */`
 
 const fragment=common+/* glsl */`
   centroid varying vec3 p, n, dye;
+  centroid varying vec3 eyelid;
+  uniform vec3 lidColor;
   centroid varying vec2 cloth;
   flat varying float kind;
   uniform float courtesy, pearlLight;
@@ -135,6 +149,20 @@ const fragment=common+/* glsl */`
     }else C=dye*pearlLight;
     C+=sky*pow(rim,4.)*(.039+.182*courtesy);
     C*=kind>8.5?1.:visible;
+    if(eyelid.z>.001) {
+      // 上眼睑先盖住珠光，下眼睑缓缓抬起。闭合的一刻只剩一条顺着眼眶弯曲的深色缝。
+      vec2 q=eyelid.xy;
+      float curve=.28*q.x*q.x-.208;
+      float opening=sat(1.-eyelid.z);
+      float upper=curve+1.49*opening;
+      float lower=curve-1.113*sqrt(opening);
+      float cover=smoothstep(-.054,.038,max(q.y-upper,lower-q.y));
+      float lash=1.-smoothstep(.059,.135,abs(q.y-upper));
+      float shade=.987+.135*(rough-.5)+.157*(grain-.5)+.032*q.y;
+      vec3 skin=lidColor*(light*mask+.025)*visible*shade;
+      C=mix(C,skin,cover);
+      C=mix(C,vec3(.037,.012,.009)*(.35+light),lash*smoothstep(.027,.31,eyelid.z));
+    }
     #ifdef CURVED
       vec3 goldTint=C*vec3(1.07,.824,.595)+vec3(.055,.029,.013);
       gl_FragColor=vec4(goldTint,.817*silver*smoothstep(.001,.063,inFront));
@@ -233,7 +261,11 @@ export function workshop(parent,name) {
   const occluder=Array.from({length:5},()=>new T.Vector4(0,-100,0,0))
   const volume=(node,radius,x=0,y=0,z=0)=>volumes.push({node,offset:v(x,y,z),radius})
   const bones=Array.from({length:48},()=>new T.Matrix4())
-  const mat=shader(vertex,fragment,{bones:{value:bones},courtesy:{value:0},pearlLight:{value:1.55},occluder:{value:occluder},foot:{value:-99}},{side:T.DoubleSide})
+  const eyeBounds=new T.Vector4(-1,-1,0,0),blink=new T.Vector2(),lidColor=new T.Color()
+  const mat=shader(vertex,fragment,{
+    bones:{value:bones},courtesy:{value:0},pearlLight:{value:1.55},occluder:{value:occluder},foot:{value:-99},
+    eyeBounds:{value:eyeBounds},blink:{value:blink},lidColor:{value:lidColor},
+  },{side:T.DoubleSide})
   function joint(parent,x=0,y=0,z=0) {
     if(nodes.length>=48)throw new Error(name+' 的关节数量超出预算')
     const node=group(parent,v(x,y,z))
@@ -242,6 +274,15 @@ export function workshop(parent,name) {
     return node
   }
   const base=joint(root)
+  function eye(parent,side,x,y,z,yaw,rx,ry,tone) {
+    const socket=joint(parent,x*side,y,z)
+    socket.rotation.set(0,yaw*side,0,'YXZ')
+    eyeBounds[side<0?'x':'y']=socket.userData.bone
+    eyeBounds.z=1/rx
+    eyeBounds.w=1/ry
+    lidColor.copy(shade(tone))
+    return socket
+  }
   function target(parent,radius,x=0,y=0,z=0) {
     const node=group(parent,v(x,y,z))
     targets.push({node,radius})
@@ -309,6 +350,7 @@ export function workshop(parent,name) {
     batches.length=0
     const saved=nodes.map(n=>({pos:n.position.clone(),rot:n.quaternion.clone(),scale:n.scale.clone()}))
     function reset() {
+      blink.set(0,0)
       for(let i=0;i<nodes.length;i++) {
         const n=nodes[i],rest=saved[i]
         n.position.copy(rest.pos)
@@ -342,9 +384,9 @@ export function workshop(parent,name) {
         occluder[i].set(point.x,point.y,point.z,radius*root.scale.x)
       }
     }
-    return {name,root,base,nodes,reset,update,targets,mat,blocks}
+    return {name,root,base,nodes,reset,update,targets,mat,blocks,blink}
   }
-  return {root,base,joint,target,volume,part,loft,string,stitch,band,lens,plane,finish}
+  return {root,base,joint,eye,target,volume,part,loft,string,stitch,band,lens,plane,finish}
 }
 
 // 原挂球材质保留。只有松鼠停下观察倒影时，附加一次局部反射绘制。
