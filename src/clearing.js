@@ -88,8 +88,8 @@ const snowFragment = common + /* glsl */ `
   float starShape(vec2 t) {
     float a=atan(t.x,t.y);
     float k=mod(a+.6283185,1.256637)-.6283185;
-    float f=cos(k)+1.376*abs(sin(k));
-    return 1.-smoothstep(.46,1.07,length(t)*f);
+    float f=cos(k)+2.57*abs(sin(k));
+    return 1.-smoothstep(.57,1.17,length(t)*f);
   }
   void main(){
     float d=length(p.xz);
@@ -125,8 +125,10 @@ const snowFragment = common + /* glsl */ `
     warm*=.26+.71*ripple+.72*snow;
     warm*=bulbPower(.032,.78);
     warm+=.97*landing(p);
-    vec2 st=(p.xz-vec2(0.,2.08))*vec2(.91,-.88);
-    warm+=starShape(st)*smoothstep(4.5,4.91,uWish)*(1.-smoothstep(5.05,5.96,uWish))*.9;
+    vec2 st=(p.xz-vec2(0.,1.98))*vec2(.889,-.529);
+    float finale=smoothstep(4.5,4.91,uWish)*(1.-smoothstep(5.05,5.96,uWish));
+    warm*=1.-.22*finale;
+    warm+=starShape(st)*finale*1.89*(1.-uStill*.81);
     c+=fire*warm*(.536+grain*.81+step(.943,crystal)*.73);
     c+=vec3(.59,.76,.94)*step(.991,crystal)*(.062+warm*.88)*(.44+.76*spec);
     c*=ao*uSnow;

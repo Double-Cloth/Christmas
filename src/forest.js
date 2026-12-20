@@ -183,7 +183,7 @@ export function makeForest(scene) {
     for (const [i,{entries,object}] of sets.entries()) {
       let count=0
       for(const {mat,sphere,level} of entries) {
-        const use=quality<.85?Math.min(3,level+1):level
+        const use=quality<.95?Math.min(3,level+1):level
         if(use!==Math.floor(i/3)||!frustum.intersectsSphere(sphere))continue
         const p=sphere.center
         if(p.x*eye.x+p.z*eye.z>0&&Math.abs(p.x*eye.z-p.z*eye.x)<9*radius)continue

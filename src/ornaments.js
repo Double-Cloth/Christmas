@@ -87,13 +87,16 @@ function crystalGeometry(){
 function snowflake(ball,item) {
   const mat=shader(worldVertex,reflection+/* glsl */`
     uniform float hover;
+    uniform vec3 origin;
     void main(){
-      float trace=1.-smoothstep(.0,.044,abs(local.x+local.y*.62-.12*sin(uTime*3.1)));
+      vec3 q=local-origin;
+      float trace=1.-smoothstep(.001,.026,abs(q.x+q.y*.62-.071*sin(uTime*3.1)));
+      trace=mix(trace,.45,uStill);
       float glint=hover*trace;
       vec3 C=vec3(.68,.42,.163)*(.71+.12*sin(local.y*67.))+vec3(1.,.87,.63)*glint;
       gl_FragColor=vec4(C,1.);
     }
-  `,{hover:{value:0}})
+  `,{hover:{value:0},origin:{value:v()}})
   const g=group(ball)
   const a=item.type==='glass'?-.74:.02
   const b=item.type==='glass'?.27:.062
@@ -103,6 +106,7 @@ function snowflake(ball,item) {
     const phi=y*(item.type==='glass'?.147:.306)
     return v(Math.sin(q+a)*Math.cos(phi+b),Math.sin(phi+b),Math.cos(q+a)*Math.cos(phi+b)).multiplyScalar(R)
   }
+  mat.uniforms.origin.value.copy(trace(0,0))
   const stroke=(x1,y1,x2,y2)=>{
     const path=Array.from({length:4},(_,i)=>trace(x1+(x2-x1)*i/3,y1+(y2-y1)*i/3))
     mesh(g,tube(path,item.radius*.0105,5,4),mat)

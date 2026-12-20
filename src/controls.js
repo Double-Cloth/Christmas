@@ -10,7 +10,6 @@ export function controls(canvas,rig,tree,plan,ornaments) {
   const audio=musicBox()
   const hint=byId('hint'), caption=byId('caption')
   const music=byId('music'),fullscreen=byId('fullscreen'),icons=byId('controls')
-  const motion=matchMedia('(prefers-reduced-motion: reduce)')
   let time=0, lastAction=0, nextOrbit=5, wishAt=-100, homeAt=-100
   let selected=null, hover=null, chimed=false, macroLight=0
   const tracks=new Map()
@@ -105,6 +104,7 @@ export function controls(canvas,rig,tree,plan,ornaments) {
     interact()
     const value=!audio.enabled
     await audio.set(value)
+    if(audio.enabled!==value)return
     label(music,value?'关闭音乐':'开启音乐')
     music.setAttribute('aria-pressed',String(value))
   }
@@ -114,6 +114,8 @@ export function controls(canvas,rig,tree,plan,ornaments) {
       window.desktop.toggle()
     } else if(document.fullscreenElement) {
       await document.exitFullscreen()
+    } else if(document.webkitFullscreenElement) {
+      await document.webkitExitFullscreen()
     } else if (document.documentElement.requestFullscreen) {
       await document.documentElement.requestFullscreen()
     } else {
@@ -133,9 +135,10 @@ export function controls(canvas,rig,tree,plan,ornaments) {
   byId('reset').addEventListener('click',reset)
   fullscreen.addEventListener('click',toggleFullscreen)
   if(settings.music.enabled) {
-    document.addEventListener('pointerdown',()=>{if(!audio.enabled)toggleMusic()},{once:true})
+    document.addEventListener('pointerdown',event=>{
+      if(!audio.enabled&&!music.contains(event.target))toggleMusic()
+    },{once:true})
   }
-  motion.addEventListener('change',()=>{rig.reducedMotion=motion.matches})
 
   const separation=()=>{
     const [a,b]=tracks.values()
@@ -239,7 +242,7 @@ export function controls(canvas,rig,tree,plan,ornaments) {
     time=now
     const elapsed=time-wishAt
     const wish=elapsed>=0&&elapsed<6?elapsed:-1
-    const reduced=motion.matches
+    const reduced=rig.reducedMotion
     if(time>=4) hint.classList.remove('show')
     icons.classList.toggle('idle',time-lastAction>4)
     audio.update()

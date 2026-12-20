@@ -23,7 +23,8 @@ const beat=.452
 const hz=key=>440*2**((key-69)/12)
 
 export function musicBox() {
-  let ctx, master, tune, bell, next=0, index=0, enabled=false
+  let ctx, master, tune, bell, reflection, echoGain
+  let next=0, index=0, enabled=false, paused=false, revision=0
   const sounding=new Map()
 
   function init() {
@@ -35,12 +36,22 @@ export function musicBox() {
     tune.connect(master)
     bell=ctx.createGain()
     bell.connect(master)
-    // 短而极轻的回声，让音尾在音符之间自然衰减。
-    const reflection=ctx.createDelay(.4)
-    reflection.delayTime.value=.218
-    const gain=ctx.createGain()
-    gain.gain.value=.119
-    tune.connect(reflection).connect(gain).connect(master)
+    echoGain=ctx.createGain()
+    echoGain.gain.value=.119
+    echoGain.connect(master)
+  }
+  // 关闭时断开延迟线，重新开启后不再播放上一次留下的余音。
+  function echo(on) {
+    if(reflection){
+      tune.disconnect(reflection)
+      reflection.disconnect()
+      reflection=null
+    }
+    if(on) {
+      reflection=ctx.createDelay(.4)
+      reflection.delayTime.value=.218
+      tune.connect(reflection).connect(echoGain)
+    }
   }
   function oscillator(bus,frequency,time,level,attack,hold,release,detune=0) {
     const voice=ctx.createOscillator()
@@ -55,7 +66,7 @@ export function musicBox() {
     voice.connect(env).connect(bus)
     voice.start(time)
     voice.stop(end+.024)
-    sounding.set(voice,bus)
+    sounding.set(voice,{bus,env})
     voice.onended=()=>{
       voice.disconnect()
       env.disconnect()
@@ -83,7 +94,7 @@ export function musicBox() {
     index=(index+1)%score.length
   }
   function update() {
-    if(!enabled||ctx.state!=='running')return
+    if(!enabled||paused||ctx.state!=='running')return
     if(next<ctx.currentTime) next=ctx.currentTime+.045
     if(next<ctx.currentTime+.52) {
       measure(next)
@@ -91,40 +102,48 @@ export function musicBox() {
     }
   }
   function silence(bus) {
-    for(const [voice,target] of sounding) {
-      if(!bus||bus===target){
+    for(const [voice,item] of sounding) {
+      if(!bus||bus===item.bus){
+        voice.onended=null
         voice.stop()
         voice.disconnect()
+        item.env.disconnect()
         sounding.delete(voice)
       }
     }
   }
   async function set(value) {
     if(!ctx) init()
+    if(enabled===value)return
+    const attempt=++revision
     enabled=value
+    echo(value)
     if(value) {
-      await ctx.resume()
       next=ctx.currentTime+.051
-      update()
+      master.gain.value=settings.music.volume
+      if(!paused)await ctx.resume()
+      if(attempt===revision)update()
     } else {
+      master.gain.value=0
       silence()
       await ctx.suspend()
     }
   }
   function chime() {
-    if(!enabled||ctx.state!=='running')return
+    if(!enabled||paused||ctx.state!=='running')return
     silence(bell)
     const t=ctx.currentTime
     struck(bell,hz(90),t,.096,2.65)
     struck(bell,hz(97),t+.085,.042,2.12)
   }
-  document.addEventListener('visibilitychange',()=>{
+  function pause(hidden) {
+    paused=hidden
     if(!ctx||!enabled)return
-    if(document.hidden)ctx.suspend()
+    if(hidden)ctx.suspend()
     else ctx.resume()
-  })
+  }
   return {
-    set,update,chime,stopChime:()=>silence(bell),
+    set,update,pause,chime,stopChime:()=>silence(bell),
     get enabled(){return enabled},
     get state(){return ctx?.state??'off'},
     get voices(){return sounding.size},

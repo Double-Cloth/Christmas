@@ -53,7 +53,7 @@ const haloVertex=common + /* glsl */ `
     star=step(9.3,bulb.y);
     float width=.305*(.73+.24*flicker.w);
     if(star>.5) {
-      float burst=smoothstep(4.48,4.73,uWish)*(1.-smoothstep(5.11,5.97,uWish));
+      float burst=smoothstep(4.48,4.73,uWish)*(1.-smoothstep(5.11,5.97,uWish))*(1.-.8*uStill);
       float gather=smoothstep(.0,.59,uWish)*(1.-smoothstep(4.31,4.54,uWish));
       width=1.39+.77*burst-.75*gather;
       brightness=uStar*(1.1+.89*burst-.45*gather);
@@ -132,9 +132,8 @@ export function makeLights(scene,plan) {
   // 时间只决定路径弧长，不按帧数累计位移；星火及尾迹始终经过同一根铜线。
   const fall=new T.CatmullRomCurve3([
     v(0,9.2,.062), v(.27,8.45,.99),v(-.66,6.76,2.29),v(-.81,4.24,3.14),
-    v(.61,1.64,3.51),v(.0,.09,2.08),
+    v(.61,1.64,3.51),plan.ascent.getPoint(0),
   ])
-  const arrive=new T.CatmullRomCurve3([plan.cord.getPointAt(1),v(.21,8.93,.32),v(0,9.442,.249)])
   const geom=new T.BufferGeometry()
   const count=72
   const pos=new T.BufferAttribute(new Float32Array(count*3),3)
@@ -155,9 +154,7 @@ export function makeLights(scene,plan) {
   })
   function path(t,out) {
     if(t<1.4) return fall.getPointAt(smooth(.6,1.4,t),out)
-    if(t<1.46) return out.copy(fall.points.at(-1)).lerp(plan.cord.points[0],smooth(1.4,1.46,t))
-    if(t<4.42) return plan.cord.getPointAt((t-1.46)/2.96,out)
-    return arrive.getPointAt(smooth(4.42,4.54,t),out)
+    return plan.ascent.getPoint(Math.min(1,(t-1.4)/3.1),out)
   }
   const temp=v()
   function update(t,effects=true,reduced=false) {
@@ -168,16 +165,17 @@ export function makeLights(scene,plan) {
       return
     }
     let n=0
-    if(t<4.69){
+    uniforms.uSpark.value.set(0,-20,0)
+    if(t<4.641){
       path(t,uniforms.uSpark.value)
       for(let i=0;i<41;i++){
         const s=i/40
-        const at=t-s*.113
+        const at=t-s*(.052+.063*(1-smooth(1.4,1.54,t)))
         if(at<.6||at>4.55) continue
         path(at,temp)
         pos.setXYZ(n,temp.x,temp.y,temp.z)
         size.setX(n,i===0?.95:.37-.23*s)
-        strength.setX(n,(i===0?1.42:.16)*(1-s))
+        strength.setX(n,(i===0?1.54:.171)*(1-s)*(1.-smooth(4.5,4.64,t)))
         n++
       }
     }
