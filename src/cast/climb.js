@@ -134,16 +134,46 @@ function hangByHand(item,center,grip,offset) {
   return grip.clone().add(polar(offset,item.angle,item.drop-hookDrop))
 }
 
+// 绒带从肩卷抽出，先由左掌交给右掌，再从铜环后折回。两端错半拍张开。
+export const pinRoll=.626
+export const lacePin=v(-.011,.081,.153).applyAxisAngle(v(1,0,0),pinRoll)
+export const bowBeat={feed:31.16,catch:31.628,lock:32.288,pull:32.844,release:33.409}
+
+// 同一结芯供绒面和穿过芯孔的两股带耳定位。扣住铜环后随木梢一起受风。
+export function silk(item,point,t) {
+  const width=.294*smooth(bowBeat.feed,31.693,t)+.706*smooth(31.738,32.846,t)
+  const tilt=.22*(1-smooth(31.77,33.13,t))*Math.sin(t*10)
+  const tight=.62+.38*smooth(32.16,32.89,t)
+  const center=point.clone().addScaledVector(hookWind(item),smooth(31.759,31.961,t))
+  return {width,tilt,tight,center}
+}
+
+export function lace(t,i) {
+  const side=i*2-1
+  const tie=hold(31.112+.064*i,31.339+.102*i,bowBeat.release+.048*i,33.782+.042*i,t)
+  const pick=1-smooth(31.316,31.621,t)
+  const fold=hold(31.602,31.931,32.259,32.571,t-.053*i)
+  const pull=hold(bowBeat.lock,bowBeat.pull,32.909,33.354,t-.029*i)
+  const press=hold(33.013,33.351,33.436,33.648,t-.022*i)
+  const turn=hold(31.52,31.774,32.353,32.625,t)
+  const twist=arc(31.761,32.393,t-.054*i)
+  const face=i?0:(.841+.214*press)*hold(31.798,32.389,33.578,33.776,t)
+  const x=side*(.073+.067*pull-.014*fold)+pick*(i?.014:-.078)-.019*press+.011*twist
+  const y=.268-.017*side+.045*fold*side-.026*pull+(i?.008:-.017)*press-.021*pick
+  const z=.203+.02*fold-.047*pull+(i?.016:-.017)*press-pick*(i?.033:.074)-.012*twist
+  return {tie,x,y,z,tilt:.134*side+.19*fold-.071*pull+.209*twist,turn:side*(.214+.29*turn)-.214*press+face}
+}
+
 export function climb(t,work,plan) {
   const stage=transfer(t,'low',route)
   const {position,yaw}=stage
-  // 绒带由盘绕、绕头、拉平逐步固定到枝杈，重心保持在同一个叉枝上。
-  if(t>=31.16&&t<33.409){
-    const pull=arc(31.24,32.43,t)
-    const open=smooth(31.16,31.61,t)
-    work.bow.copy(along(position,yaw,.029*Math.sin(7.9*t),.281+.047*pull,.234+.064*open))
-    work.bow.z-=.122*open
-    work.bow.lerp(plan.ornaments[3].point,smooth(32.336,33.409,t))
+  if(t>=bowBeat.feed&&t<bowBeat.release){
+    const feed=smooth(bowBeat.feed,31.321,t)
+    const throwOut=smooth(31.314,31.49,t)
+    const cast=smooth(31.428,31.961,t)
+    const p=along(position,yaw,-.249+.087*feed+.06*throwOut-.016*arc(31.223,31.331,t),
+      .283-.034*feed+.055*throwOut-.113*arc(31.423,31.932,t),-.052+.249*feed+.12*throwOut)
+    work.bow.lerp(p,1-cast)
   }
   if(t>=35.45&&t<36.95){
     const item=plan.ornaments[14]

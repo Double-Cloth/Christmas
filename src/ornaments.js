@@ -3,7 +3,7 @@ import { bow, etching, joinParts, ring, sphere, starPoint, tube, polygon } from 
 import { attribute, common, group, mesh, surface, TAU, v, shader, clamp, smooth, up, random, uniforms } from './shared.js'
 import { GOLD, RED, ICE, threadBeat, goldBeat, goldLoad, hold } from './cast/blocking.js'
 import { globeLoad, hanger, rigging } from './cast/hoist.js'
-import { crystalTop, hookScale, hookDrop, hookWind } from './cast/climb.js'
+import { bowBeat, crystalTop, hookDrop, hookScale, hookWind, lacePin, pinRoll, silk } from './cast/climb.js'
 import { cradle, guideStar, starBeat, unfold } from './cast/star.js'
 import { reflection, worldVertex } from './materials.js'
 
@@ -183,32 +183,58 @@ function hardware(root) {
   return {fit,prepare,update,all}
 }
 
+// 承重环套在木杈外端，环的法向与外挑木梢同向。下耳固定绕回的第一道绒带。
+function tieClip(root,item,m,wood) {
+  const {anchor,angle}=item
+  const g=group(root,anchor)
+  const axis=v(.195*Math.sin(angle),.095,.195*Math.cos(angle)).normalize()
+  const drop=axis.clone().multiplyScalar(axis.y).sub(up).normalize()
+  const ringAt=axis.clone().multiplyScalar(.021).addScaledVector(drop,.00754)
+  mesh(g,ring(.025,.0042),m.bronze,ringAt).quaternion.setFromUnitVectors(v(0,0,1),axis)
+  const p=ringAt.clone().addScaledVector(drop,.025)
+  mesh(g,tube([p,v(0,-.033,.009),v(0,-.04,.023)],.0038,15,8),m.bronze)
+  mesh(g,ring(.012,.003),m.bronze,v(0,-.04,.035)).rotation.y=Math.PI*.5
+  joinParts(g)
+  g.userData.mature=wood?.find(w=>w.b===anchor)?.end??22.344
+  return g
+}
+
 function tieBow(entry,t,hit,story,work) {
   const {ribbon,point,radius}=entry.item
   const {loops,ends,knot}=ribbon.userData
   const main=entry.index===3
-  const opening=main&&story>=31.16&&story<33.87
-  if(main&&work)ribbon.position.copy(work.bow)
+  const opening=main&&story>=bowBeat.feed&&story<33.87
+  const band=main?silk(entry.item,work?.bow??point,t):null
+  ribbon.position.copy(band?.center??point)
   const squeeze=Math.max(0,Math.sin(hit*9))*Math.exp(-hit*3.4)
-  ribbon.rotation.z=.055*squeeze+(opening?.22*(1-smooth(31.77,33.13,story))*Math.sin(story*10):0)
-  const start=main?31.16:entry.install-.45
-  const width=smooth(start,start+.45,t)
+  ribbon.rotation.z=.055*squeeze+(band?.tilt??0)
+  const start=main?bowBeat.feed:entry.install-.45
+  const width=band?.width??smooth(start,start+.45,t)
   for(let i=0;i<2;i++) {
     const side=i*2-1
-    const f=opening?smooth(32.13+i*.154,33.063+i*.13,story):1
+    const f=opening?smooth(32.022+i*.126,32.936+i*.132,story):1
     const g=opening?smooth(32.48+.13*i,33.41+.111*i,story):1
     loops[i].scale.set(.18+.82*f,(.28+.72*f)*(1-.31*squeeze),.37+.63*f)
-    loops[i].rotation.y=side*(1-f)*.76
+    loops[i].rotation.y=side*(1-f)*(main?-.372:.76)
+    if(main) {
+      if(i===1)loops[i].rotation.z=-.125
+      else loops[i].position.y=-.041*(1-f)
+    }
     const k=Math.max(0,hit-.09*i)
     const flick=Math.sin(k*10.)*Math.exp(-k*2.24)
     const breeze=main?hold(1.86,2.07,2.34,3.06,uniforms.uWish.value):0
-    ends[i].rotation.x=(1-g)*-1.31-.18*flick-.29*breeze+uniforms.uWind.value*(.35+.29*i)
-    ends[i].rotation.z=(1-g)*side*1.83+side*.17*flick+.082*breeze
-    ends[i].scale.set(.32+.68*g,.19+.81*g,.41+.59*g)
+    ends[i].rotation.x=(1-g)*(main?-.166:-1.31)-.18*flick-.29*breeze+uniforms.uWind.value*(.35+.29*i)
+    if(main&&i===0)ends[i].rotation.x+=.037
+    ends[i].rotation.z=(1-g)*side*(main?.128:1.83)+side*.17*flick+.082*breeze
+    if(main)ends[i].scale.set(.143+.857*g,.346+.654*g,.41+.59*g)
+    else ends[i].scale.set(.32+.68*g,.19+.81*g,.41+.59*g)
   }
-  knot.scale.setScalar(opening?.62+.38*smooth(32.16,32.89,story):1)
+  if(main){
+    entry.cinch.position.copy(lacePin).multiplyScalar(band.tight)
+    entry.cinch.scale.setScalar(band.tight)
+  }
+  knot.scale.setScalar(band?.tight??1)
   ribbon.scale.setScalar(radius*Math.max(.001,width))
-  if(!main||!work)ribbon.position.copy(point)
 }
 
 function secret(root,m,plan) {
@@ -249,9 +275,17 @@ export function makeOrnaments(scene,plan,m) {
     const entry={index:i,item,since:-99,phase:times(0,TAU),install,original:type}
     entries.push(entry)
     if(type==='bow') {
-      const ribbon=bow(root,m.velvet,m.metal,r,{short:r<1.05})
+      const ribbon=bow(root,m.velvet,m.metal,r,{short:r<1.05,hem:i===3?.158:0})
       ribbon.position.copy(point)
       ribbon.rotation.y=i===3?.17:angle
+      if(i===3){
+        entry.clasp=tieClip(root,item,m,plan.wood)
+        const {knot}=ribbon.userData
+        knot.rotation.x=pinRoll
+        // 压在结面上的铜眼，带耳沿同一孔口收口。
+        entry.cinch=mesh(knot.parent,ring(.017,.0031),m.bronze,lacePin)
+        entry.cinch.rotation.x=pinRoll-.717
+      }
       item.ribbon=ribbon
       entry.pivot=entry.body=ribbon
       continue
@@ -350,6 +384,12 @@ export function makeOrnaments(scene,plan,m) {
     for(const e of entries) {
       const {item,pivot,index:i}=e
       const start=i===GOLD?5:i===RED||i===ICE?16:i===3?31.16:i===0?threadBeat.uncover:e.install-.46
+      if(e.clasp){
+        const ready=e.clasp.userData.mature
+        e.clasp.visible=t>=ready
+        e.clasp.scale.setScalar(Math.max(.001,smooth(ready,ready+.273,t)))
+        e.clasp.position.copy(item.anchor).add(hookWind(item))
+      }
       pivot.visible=i===0?t>start:t>=start
       if(!pivot.visible)continue
       if(i===0)pivot.scale.setScalar(work?.offer?.open??1)

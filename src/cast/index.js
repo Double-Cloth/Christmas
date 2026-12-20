@@ -70,6 +70,11 @@ function watch(a,f,b) {
     if(a.ears)for(const [i,ear] of a.ears.entries())ear.rotation.y+=a.head.rotation.y*.152*follow(t-.077-.06*i)
   }else if(b.lid){
     glance(a,b.lid,a.name==='santa'?hold(1.839,2.236,3.583,3.994,f.action.t):0)
+  }else if(a.name==='squirrel'&&f.story>=31.112&&f.story<33.827){
+    const t=f.story
+    const point=a.arms[0].end.getWorldPosition(v()).lerp(a.arms[1].end.getWorldPosition(v()),.415)
+    point.lerp(b.bow,smooth(31.612,32.492,t)*.682)
+    glance(a,point,hold(31.112,31.376,33.433,33.827,t))
   }else if(b.catch&&a.name==='squirrel'){
     glance(a,b.catch,hold(.891,1.258,2.668,2.947,f.action.t))
   }

@@ -5,7 +5,7 @@ import { trunkTime } from '../branches.js'
 import { along, hold, liftFrame, threadBeat } from './blocking.js'
 import { bank, carrier, cup, drawbar } from './tow.js'
 import { sled } from './reel.js'
-import { ballNest, forks, handhold, iceSeat, loaded, perchRadius, perchWidth } from './climb.js'
+import { ballNest, bowBeat, forks, handhold, iceSeat, lacePin, loaded, perchRadius, perchWidth, silk } from './climb.js'
 import { rigging, saddle } from './hoist.js'
 import { winch } from './winch.js'
 import { cradle, swing } from './star.js'
@@ -24,7 +24,8 @@ function coil(s,parent,size,type) {
   shape.rotation.z=Math.PI*.5
   shape.scale.setScalar(size)
   // 中段轴颈穿过线筒，两个轮毂各自咬住盘面。放尽铜线以后，铆钉下方仍有木料。
-  s.loft(shape,wheat,WOOD,wood?[
+  const cloth=type==='silk'
+  s.loft(shape,cloth?'#963240':wheat,cloth?WOOL:WOOD,wood?[
     [-.161,.039,.039],[-.157,.051,.051],[-.151,.066,.066],[-.132,.079,.079],[-.119,.085,.085],
     [-.111,.083,.083],[-.11,.038,.038],[-.109,.026,.026],[.109,.026,.026],[.11,.038,.038],
     [.111,.083,.083],[.119,.085,.085],[.132,.079,.079],[.151,.066,.066],[.157,.051,.051],[.161,.039,.039],
@@ -44,8 +45,8 @@ function coil(s,parent,size,type) {
         s.lens(shape,'#dbac70',METAL,[.109*Math.sin(a),.145*side,.109*Math.cos(a)],[.009,.004,.009],{sides:7})
       }
     }
-    s.band(shape,gilt,METAL,.048,.009,[0,.161*side,0],{rot:[Math.PI*.5,0,0]})
-    s.lens(shape,'#502717',HIDE,[0,.162*side,0],[.034,.011,.034])
+    s.band(shape,gilt,cloth?WOOL:METAL,.048,.009,[0,.161*side,0],{rot:[Math.PI*.5,0,0]})
+    s.lens(shape,cloth?'#8c2839':'#502717',cloth?WOOL:HIDE,[0,.162*side,0],[.034,.011,.034])
   }
   const drum=wood?s.joint(shape):shape
   // 端缘停在轮毂前，截面按实际行程逐圈采样，避免长轴两端的曲线越过侧盘。
@@ -61,7 +62,7 @@ function coil(s,parent,size,type) {
   if(wood)for(let i=0;i<17;i++){
     s.band(drum,i%3?wrap:'#c47638',METAL,.14,.006,[0,(i-8)*.01247,0],{rot:[Math.PI*.5+.017*Math.cos(i),0,0]})
   }else for(const side of sides) {
-    s.band(shape,gilt,METAL,.137,.004,[0,.1*side,0],{rot:[Math.PI*.5,0,0]})
+    s.band(shape,gilt,cloth?WOOL:METAL,cloth?.141:.137,.004,[0,.1*side,0],{rot:[Math.PI*.5,0,0]})
     for(let i=0;i<4;i++)s.band(shape,i%2?'#ab4457':'#7d1e26',WOOL,.129-i*.018,.008,[0,.112*side,0],
       {rot:[Math.PI*.5,0,0]})
   }
@@ -630,7 +631,7 @@ function bands(root) {
   cloth.frustumCulled=false
   const axis=v(),side=v(),cross=v(),q=new T.Quaternion(),n=v(),point=v()
   let count=0
-  function add(nodes,size,thick,hue,normal=v(1,0,0),twist=0,trim=false) {
+  function add(nodes,size,thick,hue,normal=v(1,0,0),twist=0,trim=false,front=normal===up) {
     const curve=new T.CatmullRomCurve3(nodes,false,'catmullrom',.424)
     const tone=color(hue)
     // 放绳量取渲染用的同一条折线，松绳形成弧垂时也计入卷筒转角。
@@ -645,7 +646,7 @@ function bands(root) {
         if(Math.abs(side.dot(a))>.966)side.copy(up)
         side.addScaledVector(a,-a.dot(side)).normalize()
       }else side.applyQuaternion(q.setFromUnitVectors(axis,a))
-      if(trim&&normal===up&&Math.abs(a.y)<.982)side.copy(up).addScaledVector(a,-a.y).normalize()
+      if(trim&&front&&Math.abs(a.dot(normal))<.982)side.copy(normal).addScaledVector(a,-a.dot(normal)).normalize()
       axis.copy(a)
       cross.crossVectors(side,a).normalize()
       for(let i=0;i<sides;i++) {
@@ -726,9 +727,64 @@ function reins(strip,t,d,s) {
   }
 }
 
+// 一根丝绒从左肩抽出，翻过下颏外侧绕向承重环。左右带耳分别从指腹绕回结心。
+function threadBow(strip,t,m,roll,b,item) {
+  const local=(x,y,z)=>along(b.squirrel,b.squirrelYaw,x,y,z)
+  const loop=hold(31.389,bowBeat.catch,31.899,32.513,t)
+  const {center,width,tilt,tight}=silk(item,b.bow,t)
+  const x=v(1,0,0),z=v(0,0,1)
+  const knot=lacePin.clone().applyAxisAngle(z,-.183)
+    .applyAxisAngle(x,.091).applyAxisAngle(z,tilt).applyAxisAngle(up,.17)
+    .multiplyScalar(item.radius*width*tight).add(center)
+  if(t<32.79){
+    const s=roll.scale.y
+    const axis=x.clone().applyQuaternion(roll.quaternion)
+    const tangent=up.clone().addScaledVector(axis,-up.dot(axis)).normalize()
+    const start=roll.position.clone().addScaledVector(tangent,.0862*s)
+    const lift=smooth(31.295,31.615,t)
+    const outer=local(-.287,.244+.042*lift,.074+.025*lift)
+    const crest=local(-.258+.043*lift,.228+.075*lift+.097*loop,.137+.111*lift)
+    const lead=local(-.219+.101*lift+.127*loop,.229+.047*lift+.057*loop,.181+.165*lift)
+    const q=smooth(bowBeat.feed,31.286,t)
+    strip.add([start,start.clone().lerp(outer,q),start.clone().lerp(crest,q),
+      start.clone().lerp(lead,q),knot],.024*q*s,.0032*q*s,'#95273d',up,.077,true)
+  }
+  for(const [i,arm]of m.arms.entries()){
+    const sign=2*i-1
+    const tug=hold(31.281+.115*i,31.342+.186*i,bowBeat.release+.031*i,33.584+.037*i,t)
+    if(!tug)continue
+    const slack=t>bowBeat.release&&!i ? .054*Math.sin(Math.PI*tug)*tug : 0
+    const at=(x,y,z)=>{
+      const p=knot.clone().lerp(arm.end.localToWorld(v(sign*x,-.023+y,z)),tug)
+      p.z+=slack
+      return p
+    }
+    const inner=at(-.021,0,.036),outer=at(.021,0,.036)
+    const pinch=at(0,0,.02988)
+    const a=knot.clone().lerp(at(-.034,0,.069),.877),c=knot.clone().lerp(at(.034,0,.069),.895)
+    a.y-=.021*tug
+    c.y+=.018*tug
+    if(!i){
+      const reach=hold(31.861,32.281,33.471,33.715,t)*tug
+      c.z+=mix(.058,.068,smooth(32.276,32.771,t))*reach
+      c.x+=.019*reach
+    }
+    const face=up.clone().applyQuaternion(arm.end.getWorldQuaternion(new T.Quaternion()))
+    // 从眼孔朝外翻一小段再绕到手边。远掌提带时沿弧面绕过结脊。
+    const lip=(toward,side)=>{
+      const p=knot.clone().lerp(toward,.338)
+      p.y+=side*.009*tug
+      p.z=Math.max(p.z,knot.z+.047*tug)
+      return p
+    }
+    const size=u=>mix(.006*width*tight,.013,smooth(0,.188,Math.min(u,1-u)))*tug
+    strip.add([knot,lip(a,-1),a,inner,pinch,outer,c,lip(c,1),knot],size,.00255*tug,'#943046',face,.061,true,true)
+  }
+}
+
 export function makeWorkbench(root,plan,actors) {
   const s=workshop(root,'workbench')
-  const bin=basket(s,s.base),spool=coil(s,s.base,1,'wire'),roll=coil(s,s.base,.624,'ribbon').root
+  const bin=basket(s,s.base),spool=coil(s,s.base,1,'wire'),roll=coil(s,s.base,.624,'silk').root
   const lift=steplift(s,bin)
   const levers=handles(s,bin)
   const rockerSeat=rocker(s,bin)
@@ -763,38 +819,30 @@ export function makeWorkbench(root,plan,actors) {
       }
       spool.drum.rotation.y=spin
       spool.drum.scale.set(scale,1,scale)
-      const unreel=smooth(30.991,31.246,t)
-      const handle=m.arms[0].end.getWorldPosition(v()).lerp(m.arms[1].end.getWorldPosition(v()),.5)
-      const shoulder=m.body.localToWorld(v(-.156,.132,-.072))
-      roll.position.copy(shoulder).lerp(handle,unreel)
-      roll.rotation.set(.069-(t-31.036)*7.53*unreel,b.squirrelYaw+1.416*(1-unreel),.061,'YXZ')
-      roll.scale.setScalar(.0001+hold(28.989,29.039,31.167,31.611,t))
-      if(t>=29.013&&unreel<1){
-        const p=m.body.localToWorld(v(-.078,.218,-.016))
-        strip.add([p,shoulder.clone().add(v(0,.057,.044)),shoulder,
-          m.body.localToWorld(v(-.072,.134,-.088))],.01*(1-unreel),.003,'#984028',up,.171,true)
+      const carry=m.root.visible&&t<32.79
+      const fill=1-smooth(31.332,32.79,t)
+      const mount=m.body.localToWorld(v(-.0933,.141,-.037))
+      // 翻过最后两级横杈时绒卷顺着肩带滑向背后，避开外侧星架。
+      const shift=hold(30.433,30.608,31.039,31.297,t)
+      const shoulder=m.body.localToWorld(v(-.211+.132*shift,.147+.021*shift,-.123-.101*shift))
+      roll.position.copy(carry?shoulder:b.squirrel)
+      const turn=31.541*(1-fill)
+      roll.quaternion.identity()
+      if(carry)m.body.getWorldQuaternion(roll.quaternion)
+      roll.rotateY(Math.PI*.5)
+      roll.rotateX(turn)
+      const width=carry?1-smooth(32.414,32.79,t):0
+      const radius=carry?fill:0
+      roll.scale.set(.0001+width,.0001+radius,.0001+radius)
+      if(carry){
+        const s=m.body.localToWorld(v(-.0792,.204,-.032))
+        const eye=roll.position.clone()
+        eye.y+=.013*radius
+        strip.add([s,s.clone().lerp(eye,.411).add(v(0,.009,0)),eye,mount],u=>(.001+.011*Math.sin(Math.PI*u))*width,.0013*width,'#984028',up,.171,true)
       }
       props.update(f.eye,f.quality)
     }
-    if(t>=30.926&&t<32.891){
-      const wrap=hold(31.276,31.676,32.093,32.612,t)
-      const size=hold(30.931,31.264,32.229,32.879,t)
-      const at=(x,y,z)=>m.head.localToWorld(v(x,y,z))
-      const p=roll.position.clone(),q=b.bow.clone()
-      const low=at(-.151,-.119,.123).lerp(p,.79*(1-wrap))
-      const high=at(.145,-.077,.029).lerp(q,.783*(1-wrap))
-      const middle=at(.053,-.125+.01*Math.sin(t*12),.172).lerp(p.clone().lerp(q,.5),1-wrap)
-      strip.add([p,low,middle,high,q],.035*size,.004,'#8f2639',up,.077,true)
-    }
-    if(t>=31.162&&t<33.585){
-      const tug=hold(31.162,31.404,33.394,33.585,t)
-      const center=along(b.bow,.17,0,.014,.11*tug)
-      for(const [i,arm] of m.arms.entries()){
-        const pinch=arm.end.localToWorld(v(0,-.022,.022))
-        const bend=along(pinch,b.squirrelYaw,(2*i-1)*.039,.048,.032)
-        strip.add([center,bend,pinch,center],.018*tug,.0029,'#9b3042',up,-.317,true)
-      }
-    }
+    if(t>bowBeat.feed&&t<33.623)threadBow(strip,t,m,roll,b,plan.ornaments[3])
     pulley.update(f,b)
     if(b.starRig){
       const {eye,ring,pull,open,loose}=b.starRig
@@ -808,5 +856,5 @@ export function makeWorkbench(root,plan,actors) {
     if(d.root.visible)reins(strip,t<5?80:t,d,santa)
     strip.commit()
   }
-  return {update,bin,lift,levers,rockerSeat,roost,pulley,spool,cords:strip}
+  return {update,bin,lift,levers,rockerSeat,roost,pulley,spool,roll,cords:strip}
 }
