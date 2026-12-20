@@ -581,10 +581,49 @@ test('拖篮时椭圆压雪区域跟随真实篮底，踏板承重后加深，�
   }
 })
 
+test('两只小兽的腕肘与后膝采用连续蒙皮，脚底保留整圈受力面和前掌锚点',()=>{
+  for(const actor of [rabbit,squirrel]){
+    const {position,bone}=actor.blocks[0].geometry.attributes
+    for(const limb of [...actor.arms,...actor.legs]){
+      const id=limb.lower.userData.bone
+      let start=1,end=0,bend
+      for(let i=0;i<bone.count;i++)if(bone.getX(i)===id){
+        bend=bone.getY(i)
+        start=Math.min(start,bone.getZ(i))
+        end=Math.max(end,bone.getZ(i))
+      }
+      assert.ok(start<.05&&end>.96)
+      assert.equal(actor.nodes[bend].parent,limb.upper)
+      assert.ok(bone.array.some((x,i)=>i%3===0&&x===bend&&bone.array[i+2]>.85))
+    }
+    for(const leg of actor.legs){
+      const pad=leg.pad
+      let pressed=0,nearest=1
+      for(let i=0;i<bone.count;i++)if(bone.getX(i)===leg.end.userData.bone){
+        const p=v().fromBufferAttribute(position,i)
+        assert.ok(p.y>=pad.y-.00001)
+        if(p.y<pad.y+.00001&&Math.abs(p.x)>.022)pressed++
+        nearest=Math.min(nearest,p.distanceTo(pad))
+      }
+      assert.ok(pressed>=12&&nearest<.00001)
+    }
+  }
+})
+
 test('雪兔拍爪两声落在掌垫上，腕肘各居一侧',()=>{
-  const p=v()
+  const p=v(),q=v()
   const palms=rabbit.arms.map(a=>vertices(rabbit,a.end))
   const forearms=rabbit.arms.map(a=>vertices(rabbit,a.lower))
+  const {bone,position}=rabbit.blocks[0].geometry.attributes
+  const skin=rabbit.arms.map(a=>{
+    const rows=[]
+    for(let i=0;i<bone.count;i++)if(bone.getX(i)===a.lower.userData.bone&&bone.getZ(i)>0){
+      rows.push([v().fromBufferAttribute(position,i),bone.getX(i),bone.getY(i),bone.getZ(i)])
+    }
+    assert.ok(rows.length>0)
+    return rows
+  })
+  const joints=rabbit.mat.uniforms.bones.value
   const sweep=t=>{
     run(t)
     const local=rabbit.body.matrixWorld.clone().invert()
@@ -598,6 +637,10 @@ test('雪兔拍爪两声落在掌垫上，腕肘各居一侧',()=>{
       for(const v of palms[i])nearest=Math.min(nearest,side*p.copy(v).applyMatrix4(wrist).x)
       assert.ok(nearest>0)
       for(const v of forearms[i])assert.ok(side*p.copy(v).applyMatrix4(elbow).x>.009)
+      for(const [v,j,k,u] of skin[i]){
+        p.copy(v).applyMatrix4(joints[j]).lerp(q.copy(v).applyMatrix4(joints[k]),u)
+        assert.ok(side*p.applyMatrix4(local).x>.009)
+      }
       gap+=nearest
     }
     return gap
