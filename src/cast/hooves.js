@@ -92,6 +92,19 @@ function stride(leg,b,t){
 
 export function deerPrints(leg,b,t){
   const left=leg.fore&&leg.side<0
+  if(b.yieldStep){
+    const {origin,back,progress}=b.yieldStep
+    // 对角两蹄成对起落，迈步时另一对锁在上一处雪印。
+    const early=leg.fore===(leg.side<0)
+    const phase=4*progress-(early?0:1)
+    const stage=phase<=1?0:1,f=clamp(phase-2*stage)
+    const place=u=>stance(leg,origin.clone().lerp(back,u),b.deerYaw)
+    const middle=early?.332:.668
+    const from=place(stage?middle:0),to=place(stage?1:middle)
+    const full=early?stage===1:stage===0
+    const lift=Math.sin(Math.PI*f)**2*(full?1:.724)
+    return between(from,to,smooth(0,1,f),lift*(leg.fore?.071:.066),lift*.189*Math.sin(f*TAU))
+  }
   if(b.visit){
     if(left)b.scrapes=[first,second].map(time=>({time,...stride(leg,b,time)}))
     return stride(leg,b,t)

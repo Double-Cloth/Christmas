@@ -144,6 +144,10 @@ export function animateDeer(a,f,b) {
   const watch=look*(1-synch)*(1-aside)
   const passage=f.aspect<.77?meeting:.37*meeting
   const movement=drive+passage
+  const tap=b.yieldStep?.time??-1
+  const shift=b.yieldStep?.progress||0
+  const step=Math.sin(shift*2*TAU)**2
+  const beat=tap<3?shift:2-shift
   const phase=b.visit?(e<2.67?(e-1.141)/.547:(e-2.859)/.322)*TAU:stride
   const photo=b.photo??0,snap=b.snap??0
   const shakeYaw=Math.sin(e*19.751)*shake*.224
@@ -162,7 +166,11 @@ export function animateDeer(a,f,b) {
       .025*passage*Math.cos(phase)+.153*aside,.048*Math.sin(phase)*passage-.023*nuzzle+.03*paw)
     b.deerFeet=[]
   }
-  a.tail.rotation.set(-.118+.228*Math.sin(clock*4.637)*movement+.177*idle,
+  if(b.yieldStep){
+    a.body.rotation.x+=.013*step
+    a.body.rotation.z+=.022*step*Math.sin(shift*2*TAU)
+  }
+  a.tail.rotation.set(-.118+.066*step+.228*Math.sin(clock*4.637)*movement+.177*idle,
     .551*listen+.394*Math.sin(clock*1.411),-.157*Math.sin(phase+.711)*movement)
   const bow=b.visit?.14*movement:movement
   const lower=b.visit?hold(2.119,2.476,2.943,3.477,e):0
@@ -180,6 +188,19 @@ export function animateDeer(a,f,b) {
   a.head.rotation.x+=.101*dip
   a.head.rotation.y=mix(a.head.rotation.y,.411+.043*pulse(1.187)+shakeYaw,aside)
   if(room)a.head.rotation.z-=.315*Math.sin(Math.PI*idle)
+  if(b.yieldStep){
+    // 先向礼袋外侧偏颈，随两声轻叩低头，等老人起身再目送他回来。
+    const pass=hold(.014,.454,1.758,2.631,tap)
+    const lower=hold(2.725,3.089,3.211,3.822,tap)
+    const see=hold(3.266,4.074,5.452,6.16,tap)
+    const lead=pass+see
+    a.neck.rotation.x=mix(a.neck.rotation.x,0,lead)-.32*pass-.195*see+.023*pulse(3.09)*lead+.091*lower
+    a.neck.rotation.y=mix(a.neck.rotation.y,0,lead)+.557*pass+.348*see+.026*pulse(2.87)*lead
+    a.head.rotation.x=mix(a.head.rotation.x,0,lead)+.287*pass+.161*see+.027*pulse(2.01)*lead+.162*lower
+    a.head.rotation.y=mix(a.head.rotation.y,0,lead)+(-.176+.091*smooth(.988,1.736,tap))*pass
+      +(-.147+.231*smooth(4.42,5.461,tap))*see-.071*lower
+    a.head.rotation.z-=.349*pass+.216*see
+  }
   a.nose.position.z+=.012*Math.sin(clock*11.667)*(idle+push+shelter)+(.007+.004*pulse(11.667))*nuzzle
   sniff(a,b,t)
   const pivot=v(0,.094,.363)
@@ -191,6 +212,7 @@ export function animateDeer(a,f,b) {
   for(const [i,ear] of a.ears.entries()){
     const side=i*2-1
     const twitch=arc(.112,.476,e-.167*i)+arc(75.744,76.154,t-.249*i)
+      +.68*hold(2.743,2.878,2.908,3.096,tap-.074*i)+.46*hold(3.171,3.3,3.326,3.61,tap-.062*(1-i))
     ear.rotation.set(-.321*twitch+.091*Math.sin(clock*1.613+i)+.14*movement,side*(.357*listen+.28*idle),
       side*(.492*twitch+.163*listen-.213*idle+.073*Math.cos(clock*1.474+i)+.174*shake))
   }
@@ -204,6 +226,7 @@ export function animateDeer(a,f,b) {
     const decay=hold(2.611,2.934,3.321,3.986,e)
     const tide=Math.sin(2*phase-TAU*lag/trot)*movement
     const swing=.162*tide+.058*Math.sin(clock*4.19+i*.37)+.091*paw+.083*Math.sin((t-lag)*9.62)*ease
+      +.123*Math.sin(beat*4*TAU-18.3*lag)*hold(0,.181,.83,1,shift)
     const pitch=Math.atan2(-Math.max(0,radial),-down.y)-.103+swing
     const stop=i===1?-.709:-.559,slack=stop-pitch
     bell.rotation.x=Math.max(-2.493,stop-.5*(slack+Math.sqrt(slack*slack+.027)))
@@ -225,7 +248,7 @@ export function animateDeer(a,f,b) {
     }else goals.push({leg,...deerPrints(leg,b,e)})
   }
   // 林缘雪坡很陡。用肩胛和后胯下方四个地表样本估算站立平面，躯干先随坡倾斜。
-  const balance=b.visit?hold(.153,.433,4.956,5.129,e):0
+  const balance=b.yieldStep?hold(0,.189,6.014,6.19,tap):b.visit?hold(.153,.433,4.956,5.129,e):0
   if(balance>0) {
     const heights=goals.map(({leg})=>{
       const p=along(b.deer,b.deerYaw,.162*leg.side,0,leg.fore?.361:-.389)
@@ -236,7 +259,12 @@ export function animateDeer(a,f,b) {
     a.body.rotation.x+=tilt*balance
     a.body.rotation.z+=roll*balance
     let bend=0
-    for(const {leg,aim} of goals){
+    if(b.yieldStep){
+      // 落蹄前先压低重心，四条腿在斜坡上仍有屈伸余量。
+      const load=hold(0,.228,.79,1,shift)
+      const footfall=hold(.281,.492,.598,.962,shift)
+      bend=.038*load+.019*footfall+.007*smooth(.694,1,shift)-.008*step
+    }else for(const {leg,aim} of goals){
       const d=leg.upper.getWorldPosition(v()).sub(aim)
       const reach=leg.fore?.871:.856
       const h=Math.sqrt(Math.max(.16,reach*reach-d.x*d.x-d.z*d.z))

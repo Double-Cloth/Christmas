@@ -4,8 +4,8 @@ import { Group } from 'three'
 import { makeCamera } from '../src/camera.js'
 import { actorView, eyeOf, giftView, storyView, veilAt, wishView } from '../src/cinematography.js'
 import { growFir, trunkHeight, trunkPoint, trunkTime } from '../src/branches.js'
-import { planTree, stringLights } from '../src/layout.js'
-import { blocking } from '../src/cast/blocking.js'
+import { gifts, planTree, stringLights } from '../src/layout.js'
+import { along, blocking } from '../src/cast/blocking.js'
 import { rigging } from '../src/cast/hoist.js'
 import { stage } from '../src/cast/staging.js'
 import { makeCast } from '../src/cast/index.js'
@@ -753,6 +753,56 @@ test('叩盖三路留住礼袋、靴尖和受力点，停镜到抬手，并平�
         }
         last=shot
       }
+    }
+  }
+})
+
+test('横屏轻叩红盒，鹿角、帽檐各自成形，两步之间仍能看到四蹄',()=>{
+  const plan=planTree(),rig=makeCamera()
+  growFir(plan)
+  const cast=makeCast(new Group(),{},plan)
+  const {deer,santa}=cast.actors
+  const outline=(actor,nodes)=>{
+    const ids=new Set(nodes.map(node=>node.userData.bone))
+    const skin=actor.mat.uniforms.bones.value,points=[]
+    for(const {geometry} of actor.blocks){
+      const {bone,position}=geometry.attributes
+      for(let i=0;i<bone.count;i++)if(ids.has(bone.getX(i))){
+        points.push([v().fromBufferAttribute(position,i),skin[bone.getX(i)],skin[bone.getY(i)],bone.getZ(i)])
+      }
+    }
+    assert.ok(points.length)
+    const p=v(),q=v()
+    return sign=>{
+      let edge=Infinity
+      for(const [base,m,n,weight] of points){
+        p.copy(base).applyMatrix4(m)
+        if(weight)p.lerp(q.copy(base).applyMatrix4(n),weight)
+        edge=Math.min(edge,p.project(rig.camera).x*sign)
+      }
+      return edge
+    }
+  }
+  const cap=outline(santa,[santa.hat,santa.crown,santa.cord,santa.head])
+  const horn=outline(deer,[deer.head,deer.nose,...deer.ears])
+  for(const [w,h] of [[770,1000],[960,960],[320,240],[568,320],[1280,960],[1366,768],[2560,1080]]){
+    const aspect=w/h
+    rig.resize(w,h)
+    const entry=rig.front()
+    for(const t of [.52,.73,1.02,1.21,1.61,1.87,2.74,3.17,4.416,4.79,4.94,5.04,5.351,5.61]){
+      const action={id:'santa',variant:2,box:'red',t}
+      const work=cast.update({story:null,action,time:7.677+t*1.25,aspect,quality:1})
+      rig.direct(actorView(action,work,entry,aspect,false,entry,h))
+      for(const actor of [santa,deer]){
+        const gap=edgeGap(actor,rig.camera,w,h,0)
+        assert.ok(gap>.035*Math.min(w,h),actor.name+' 在 '+w+'×'+h+' 第 '+t+' 秒距边 '+gap)
+      }
+      const box=gifts[2]
+      for(const side of [-1,1])for(const end of [-1,1])for(const height of [0,box.h]){
+        const p=along(work.boxes[2],box.yaw,side*(box.w*.5+.052),height,end*(box.d*.5+.037))
+        assert.ok(Math.abs(p.project(rig.camera).x)<.942,'红盒边角越界 '+w+'×'+h+' 第 '+t+' 秒')
+      }
+      assert.ok(horn(1)+cap(-1)>.012,'角帽相叠 '+w+'×'+h+' 第 '+t+' 秒')
     }
   }
 })

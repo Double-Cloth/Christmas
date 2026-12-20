@@ -528,3 +528,71 @@ test('老人先用掌心接鼻，再沿鹿额轻抚，等待时长不改变手�
     }
   }
 })
+
+test('叩红盒时鹿侧退给礼袋让路，负重的两瓣蹄底锁在雪坡上，去回不蹬直膝盖',()=>{
+  const toes=deer.legs.map(leg=>vertices(deer,leg.hoof).filter(p=>p.y<-.055))
+  const action={id:'santa',variant:2,box:'red'}
+  const show=(t,base,reduced)=>{
+    action.t=t
+    return cast.update({story:null,time:base+t*1.25,seed:7177,quality:1,aspect:16/9,reduced,action})
+  }
+  // 按节点读出蒙皮混合后的轮廓，求礼袋与鹿头在分离轴上的最近投影。
+  const contour=(actor,parts,sign)=>{
+    const ids=new Set(parts.map(node=>node.userData.bone))
+    const cloud=[],bones=actor.mat.uniforms.bones.value
+    for(const {geometry} of actor.blocks){
+      const {position,bone}=geometry.attributes
+      for(let j=0;j<position.count;j++)if(ids.has(bone.getX(j))){
+        cloud.push([v().fromBufferAttribute(position,j),bones[bone.getX(j)],bones[bone.getY(j)],bone.getZ(j)])
+      }
+    }
+    assert.ok(cloud.length>0)
+    const p=v(),q=v()
+    return ()=>{
+      let near=Infinity
+      for(const [point,base,other,weight] of cloud){
+        p.copy(point).applyMatrix4(base)
+        if(weight)p.lerp(q.copy(point).applyMatrix4(other),weight)
+        near=Math.min(near,sign*p.x)
+      }
+      return near
+    }
+  }
+  const muzzle=contour(deer,[deer.neck,deer.head,deer.nose,...deer.ears],1)
+  const bag=contour(santa,[santa.sack,santa.drawstring,santa.mouth],-1)
+  const p=v()
+  let last=[],back,velocity
+  const start=show(0,7.677,false).deerFeet.map(({leg})=>pad(leg))
+  for(let n=0;n<=372;n++){
+    const t=n/60
+    const b=show(t,7.677,false)
+    if(t>=.4&&t<=5.59&&n%3===0)assert.ok(muzzle()+bag()>.118,'礼袋贴近鹿脸 '+t)
+    const body=deer.body.getWorldPosition(v())
+    const speed=back&&body.clone().sub(back).multiplyScalar(60)
+    if(velocity)assert.ok(speed.distanceTo(velocity)*60<7,'鹿背突然升降 '+t)
+    back=body
+    velocity=speed
+    let load=0
+    for(const [i,leg] of deer.legs.entries()){
+      const mark=b.deerFeet[i],point=pad(leg)
+      assert.ok(point.distanceTo(mark.point)<1e-7)
+      assert.equal(leg.upper.userData.stretch,1)
+      if(mark.lift>1e-9){last[i]=null;continue}
+      load++
+      if(last[i])assert.ok(point.distanceTo(last[i])<1e-7)
+      last[i]=point
+      let low=Infinity
+      for(const toe of toes[i]){
+        p.copy(toe).applyMatrix4(leg.hoof.matrixWorld)
+        low=Math.min(low,p.y-terrain(p.x,p.z))
+      }
+      assert.ok(low<0&&low>-.011)
+      if(n===372)assert.ok(point.distanceTo(start[i])<1e-7)
+    }
+    assert.ok(load>=2)
+  }
+  for(const base of [0,93.29])for(const t of [5.42,5.351,4.416,1.61,.804,.74,.617,.519]){
+    show(t,base,true)
+    assert.ok(muzzle()+bag()>.118)
+  }
+})

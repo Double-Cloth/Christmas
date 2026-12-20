@@ -132,6 +132,15 @@ function freeScene(b,frame,plan) {
     visit(b,t,frame.aspect<.77)
   }else if(id==='santa'&&variant===2&&act.box){
     knockRoute(b,act)
+    if(act.box==='red'&&frame.aspect>=.77){
+      // 先退开让过礼袋。老人回转后再踩回原来的蹄印。
+      const progress=clamp(Math.min((t-.018)/1.343,(6.151-t)/1.372))
+      const origin=b.deer
+      const back=along(origin,b.deerYaw,.435,0,-.964)
+      const point=origin.clone().lerp(back,smooth(0,1,progress))
+      b.yieldStep={time:t,origin,back,progress}
+      b.deer=ground(point.x,point.z)
+    }
   }
 }
 
