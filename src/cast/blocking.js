@@ -143,25 +143,69 @@ function deliver(t,plan,basket) {
   return {gold,red,ice,bow,globe,...guideStar(t)}
 }
 
-// 以灯座曲线的参数定位铜线末端；鸟只沿平滑的外沿飞，给喙与枝尖留出弧垂。
-function flight(t,starRig) {
-  const f=clamp((t-35.25)/4.55)
-  const wire=f-(Math.sin(TAU*f)/TAU)*.57
-  const q=wire*(.69+.31*wire), a=q*TAU*4.47
-  const y=1.695+q*7.11+.134*Math.sin(a*1.32)
-  const start=polar(span(1.695)+.33,0,1.695)
-  const tip=polar(span(8.805)+.33,TAU*4.47,8.805+.134*Math.sin(TAU*4.47*1.32))
-  let bird, yaw
-  if(t<35.25) {
-    bird=path(t,[33.15,9.465,4.95,-13.456],[33.975,5.81,4.679,-2.895],[34.536,3.252,3.167,1.993],
-      [34.96,.155,1.994,3.867],[35.148,-.288,1.739,3.591],[35.25,...start])
-    yaw=pose(t,[33.69,-.54],[34.75,-1.28],[35.12,-1.55],[35.25,1.54])
-  }else if(t<39.8){
-    bird=polar(span(y)+.33+.167*Math.sin(a*1.27),a,y)
-    yaw=a+Math.PI*.5+.13*Math.sin(a*1.27)
+// 木轴的中圈引出一小截铜线。木轮沿雪面慢滚，芯筒按已经放出的线长另行旋转。
+export const threadBeat={uncover:33.42,grasp:34.65,first:35.25,last:39.8,rest:40.125}
+function bobbin(t,spool,wire,plan) {
+  const yaw=-.131,slot=.06235
+  const center=spool.clone()
+  center.y+=.17-.401*(1-hold(threadBeat.uncover,33.683,39.243,40.063,t))
+  const tip=along(center,yaw,slot,.193,.171)
+  const roll=((spool.x+2.154)*Math.sin(yaw)+(spool.z-2.412)*Math.cos(yaw))/.184
+  const lengths=plan.cord?.getLengths()
+  const index=wire*((lengths?.length??1)-1),i=Math.floor(index)
+  const paid=lengths?mix(lengths[i],lengths[i+1]??lengths[i],index-i):0
+  const scale=Math.sqrt(1-.555*(lengths?paid/lengths.at(-1):wire))
+  const spin=2*paid/(.14*(1+scale))
+  return {center,tip,yaw,slot,roll,spin,scale,release}
+}
+
+// 把最急的两段分摊到整圈，给攀枝和扶星的枝杈预留完整的翼展。
+function spiral(f) {
+  const wire=f-Math.sin(TAU*f)/TAU*(.05+.45*Math.cos(Math.PI*f)**16)
+  const q=wire*(.69+.31*wire),a=q*TAU*4.47
+  const y=1.695+q*7.11+.074*Math.sin(a*1.32)
+  const room=hold(.017,.17,.943,1,q)
+  const bird=polar(span(y)+.964+.536*room,a,y)
+  return {wire,bird,yaw:a+Math.PI*.5}
+}
+
+// 首尾两端都沿螺旋的切向飞行，避免接线时原地翻身、离开时朝向和位置跳变。
+function tangent(f) {
+  const {first,last}=threadBeat
+  const step=f?-.00001:.00001
+  const here=spiral(f),near=spiral(f+step)
+  const k=1/(step*(last-first))
+  const speed=near.bird.sub(here.bird).multiplyScalar(k)
+  const turn=(near.yaw-here.yaw)*k
+  const yaw=here.yaw-(f?5*TAU:0),at=f?last:first
+  const path=[],face=[]
+  for(const dt of [-.033,0,.033]){
+    path.push([at+dt,...here.bird.clone().addScaledVector(speed,dt)])
+    face.push([at+dt,yaw+turn*dt])
+  }
+  return {path,face}
+}
+const entry=tangent(0),exit=tangent(1),release=spiral(1).bird
+
+function flight(t,starRig,spool,plan) {
+  const {grasp,first,last}=threadBeat
+  const trip=t>=first&&t<last?spiral((t-first)/(last-first)):null
+  const wire=trip?.wire??(t<first?0:1)
+  const reel=t<40.14?bobbin(t,spool,wire,plan):null
+  let bird,yaw
+  if(t<first){
+    bird=path(t,[33.15,-10.924,5.085,-8.996],[33.962,-5.574,3.292,2.71],
+      [34.268,-3.352,1.836,4.831],[34.475,-1.913,.839,3.748],[grasp,...reel.tip],
+      [34.88,-.946,.967,3.641],[35.103,-.863,1.525,4.109],...entry.path)
+    yaw=pose(t,[33.15,.214],[34.184,1.198],[34.497,2.501],[34.62,2.914],
+      [34.929,.646],[35.114,1.245],...entry.face)
+  }else if(trip){
+    bird=trip.bird
+    yaw=trip.yaw
   }else{
     const rest=(time,{at,yaw})=>[time,...along(at,yaw,0,.211,.217)]
-    bird=path(t,[39.8,...tip],[40.272,-2.267,7.49,.553],[40.949,-3.722,3.776,2.74],
+    bird=path(t,...exit.path,[40.17,-1.754,8.128,-1.006],
+      [40.52,-3.396,6.306,.922],[41.037,-4.142,3.743,2.929],
       [41.448,-2.626,2.71,2.548],rest(41.85,boughs.watch),rest(45.537,boughs.watch),
       // 离枝先蹬高，绕过第二根下行脚杈再转向金星提耳。
       [46.01,-2.677,2.876,3.258],[46.482,-2.879,3.723,3.434],[46.928,-2.532,4.273,3.133],
@@ -173,13 +217,15 @@ function flight(t,starRig) {
       [55.667,-.628,8.869,2.148],[56.147,.492,7.951,2.89],[56.879,2.742,7.039,2.804],
       [57.421,3.479,6.528,1.472],[57.79,3.093,6.132,.941],rest(58.35,boughs.nest))
     if(starRig)bird.lerp(starRig.beak,starRig.weight)
-    yaw=pose(t,[39.8,-1.749],[40.9,.554],[41.71,boughs.watch.yaw],[45.537,boughs.watch.yaw],
+    yaw=pose(t,...exit.face,[40.356,-.793],[40.891,.178],
+      [41.343,1.47],[41.85,boughs.watch.yaw],[45.537,boughs.watch.yaw],
       [46.734,.57],[47.503,-1.102],[47.659,-1.056],[48.001,.255],[48.374,1.225],
       [48.7,1.17],[50.73,-.622],[51.96,-1.374],[52.47,-1.861],[53.19,boughs.spire.yaw],[55,boughs.spire.yaw],
-      [55.406,.066],[56.32,1.282],[57.09,2.415],[57.55,3.778],[57.859,4.911],[58.35,TAU+boughs.nest.yaw])-TAU
+      [55.406,.066],[56.32,1.282],[57.09,2.415],[57.55,3.778],[57.859,4.911],[58.35,TAU+boughs.nest.yaw])
   }
+  yaw-=t<last?6*TAU:TAU
   const robin=along(bird,yaw,0,-.211,-.217)
-  return {bird,robin,robinYaw:yaw,wire}
+  return {bird,robin,robinYaw:yaw,wire,reel}
 }
 
 export function santaRoute(t,aspect=16/9,deerPlace=deerRoute(t,aspect)) {
@@ -255,7 +301,7 @@ export function blocking(plan,t=80,aspect=16/9) {
   const spool=onSnow(path(t,[33.42,-2.154,0,2.412],[34.74,-1.19,0,2.763],[36.37,-.362,0,3.176],
     [39.081,-.151,0,3.081],[40,-.034,0,2.793]))
   const work=deliver(t,plan,basket)
-  const air=flight(t,work.starRig)
+  const air=flight(t,work.starRig,spool,plan)
   const boxes=parcels(t)
   const deerPath=deerRoute(t,aspect)
   const {p:deer,yaw:deerYaw}=deerPath
