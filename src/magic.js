@@ -11,32 +11,45 @@ const colors=[[1,.572,.19],[1,.441,.106],[1,.84,.558],[1,.643,.197],[.365,.68,1]
 const heart=v(0,9.442,.237)
 const crown=v(.003,9.442,0)
 export const starTips=Array.from({length:5},(_,i)=>starPoint(i*2,.56,.034).applyAxisAngle(up,-.087).add(crown))
-export const groundTips=Array.from({length:5},(_,i)=>{
-  const p=polar(.94,Math.PI-i*TAU/5)
-  p.z+=2.08
-  p.y=terrain(p.x,p.z)+.034
-  return p
-})
+function snowStar(center) {
+  return Array.from({length:5},(_,i)=>{
+    const p=polar(.94,Math.PI-i*TAU/5).add(center)
+    p.y=terrain(p.x,p.z)+.034
+    return p
+  })
+}
+export const groundTips=snowStar(v(0,0,2.08))
 
 // 下降线经过冰晶、结翼和球肩。主线上升时刻与灯芯的归一化弧长由同一函数给出。
-export function makePaths(plan) {
+export function makePaths(plan,landing=v(0,0,2.08)) {
   const fall=new T.CatmullRomCurve3([
     heart, v(.372,8.851,.994), v(-.731,7.21,1.352), v(.013,6.384,2.113),
     v(1.32,5.186,2.01), v(.51,4.188,2.752), v(-1.448,3.112,2.804),
     v(-1.226,2.12,3.48), v(.358,.816,3.06), plan.ascent.getPoint(0),
   ])
   const base=plan.ascent.getPoint(0)
+  const turn=Math.atan2(landing.x,landing.z)
+  const tips=turn?snowStar(landing):groundTips
+  // 主光仍然落到第一个灯座前。侧后方另有一缕光沿树冠外缘落到雪地，升起后汇回同一颗星。
+  const center=landing.clone()
+  center.y=terrain(center.x,center.z)+.028
+  const reflected=turn&&new T.CatmullRomCurve3([
+    crown,polar(.92,turn,8.86),polar(1.83,turn-.32,7.21),polar(2.54,turn+.36,5.31),
+    polar(3.47,turn+.15,4.17),polar(4.04,turn-.32,2.67),polar(4.13,turn-.03,1.04),center,
+  ])
   const peak=v()
   function route(i,t,out=v()) {
-    const foot=groundTips[i], tip=starTips[i]
+    const foot=i?tips[i]:groundTips[0], tip=starTips[i]
     if(t<beat.land) {
       const f=clamp((t-beat.release)/(beat.land-beat.release))
-      return fall.getPointAt(mix(f,smooth(0,1,f),.69),out)
+      const curve=i&&reflected?reflected:fall
+      return curve.getPointAt(mix(f,smooth(0,1,f),.69),out)
     }
     if(t<beat.lift) {
       const q=smooth(3.13,3.76,t)
-      out.lerpVectors(base,foot,q)
-      out.y=terrain(out.x,out.z)+.028+.046*q+.026*Math.sin(i*4+t*9)*q
+      out.lerpVectors(i&&reflected?center:base,foot,q)
+      const hover=terrain(out.x,out.z)+.028+.046*q+.026*Math.sin(i*4+t*9)*q
+      out.y=mix(out.y,hover,smooth(beat.land,3.06,t)*(1-smooth(3.78,beat.lift,t)))
       return out
     }
     if(t>=beat.points)return out.lerpVectors(tip,heart,smooth(beat.inward,beat.chord,t))
@@ -64,6 +77,7 @@ export function makePaths(plan) {
     out.y=mix(foot.y,peak.y,Math.sqrt(s))
     return out.lerp(tip,smooth(.818,1.,q))
   }
+  route.tips=tips
   return route
 }
 
@@ -140,7 +154,8 @@ function foilField(root) {
 
 export function makeMagic(scene,plan) {
   const root=group(scene)
-  const path=makePaths(plan)
+  const landing=v(0,0,2.08)
+  let path=makePaths(plan)
   const dust=pinLights(root,1536)
   const foil=foilField(root)
   const trails=colors.map(c=>lightSilk(root,148,c))
@@ -155,7 +170,8 @@ export function makeMagic(scene,plan) {
   const tmp=v(),sweep=v()
   const emit=(p,sz,energy=1,c=0)=>dust.put(p,sz,energy,colors[c])
   function drawTrail(i,t,quality) {
-    const start=i===0?beat.release:beat.lift
+    const falls=i===0||(i===1&&landing.z<0)
+    const start=falls?beat.release:beat.lift
     const ribbon=trails[i]
     ribbon.obj.visible=false
     if(t<start||t>11.56)return
@@ -167,14 +183,14 @@ export function makeMagic(scene,plan) {
     let k=0
     for(let j=0;j<n;j++) {
       const u=j/(n-1), age=t-life*u
-      if(age<start||(i===0&&age<beat.lift&&t>=beat.lift))break
+      if(age<start||(falls&&age<beat.lift&&t>=beat.lift))break
       const p=path(i,age,strands[k++])
       if(!j) {
-        const appear=i?smooth(4,4.14,t):smooth(1.19,1.33,t)
+        const appear=falls?smooth(1.19,1.33,t):smooth(4,4.14,t)
         const gain=appear*(1-smooth(11.24,11.52,t))
         emit(p,i===0?.98:.64,1.21*gain,i)
         emit(p,i===0?.303:.22,2.3*gain,2)
-        if(i===0)uniforms.uSpark.value.copy(p)
+        if(i===0||(falls&&t<beat.lift))uniforms.uSpark.value.copy(p)
       }else if(i===3||j%2===0){
         const radius=(i===3?.144:.074)*u
         const f=.4+.6*Math.cos(j*7.375+age*2.11)**6
@@ -223,6 +239,10 @@ export function makeMagic(scene,plan) {
     uniforms.uSpark.value.set(0,-20,0)
     root.visible=enabled&&!reduced&&t>=0&&t<beat.end
     if(!root.visible)return
+    if(!landing.equals(uniforms.uLanding.value)){
+      landing.copy(uniforms.uLanding.value)
+      path=makePaths(plan,landing)
+    }
     for(const [i,halo] of haloes.entries()) {
       halo.visible=t<1.22
       const f=smooth(.02,.42,t)*(1-smooth(.86,1.18,t))
@@ -233,12 +253,13 @@ export function makeMagic(scene,plan) {
     for(let i=0;i<5;i++)drawTrail(i,t,quality)
     if(t>beat.land&&t<4.2){
       const w=smooth(3.22,3.88,t)*(1-smooth(4,4.2,t))
-      for(const p of groundTips)emit(p,.529,w)
+      for(const p of path.tips)emit(p,.529,w)
       for(let i=0;i<46;i++){
         const age=t-2.79-(i%13)*.048
         if(age<0||age>1)continue
         const a=i*2.3999,r=.11+.734*age+.151*Math.sin(i*12.1)
-        tmp.set(r*Math.sin(a),.471*(1-age)*age*(2+Math.sin(i*63.8))+.039,2.08+r*Math.cos(a))
+        tmp.set(landing.x+r*Math.sin(a),.471*(1-age)*age*(2+Math.sin(i*63.8))+.039,landing.z+r*Math.cos(a))
+        tmp.y+=terrain(tmp.x,tmp.z)
         emit(tmp,.102,.81*Math.sin(age*Math.PI),i%3)
       }
     }
@@ -247,12 +268,12 @@ export function makeMagic(scene,plan) {
     if(t>=12.47)for(let i=0;i<45;i++){
       const age=t-12.47-(i%17)*.063
       if(age<0||age>.41)continue
-      const p=i%4?plan.lights[(i*157)%300].pos:groundTips[i%5]
+      const p=i%4?plan.lights[(i*157)%300].pos:path.tips[i%5]
       tmp.copy(p).addScaledVector(up,.51*(1-clamp(age/.277)))
       emit(tmp,.117+.114*smooth(.23,.278,age),.827*smooth(.04,.28,age)*(1-smooth(.28,.41,age)))
     }
     dust.flush()
   }
-  return {root,path,update}
+  return {root,get path(){return path},update}
 }
 

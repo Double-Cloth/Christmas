@@ -4,10 +4,12 @@ import { Group } from 'three'
 import { makeCamera } from '../src/camera.js'
 import { actorView, eyeOf, giftView, storyView, veilAt, wishView } from '../src/cinematography.js'
 import { growFir, trunkTime } from '../src/branches.js'
-import { planTree } from '../src/layout.js'
+import { planTree, stringLights } from '../src/layout.js'
 import { blocking } from '../src/cast/blocking.js'
 import { stage } from '../src/cast/staging.js'
-import { v } from '../src/shared.js'
+import { v, wishLanding } from '../src/shared.js'
+import { makePaths, starTips } from '../src/magic.js'
+import { terrain } from '../src/clearing.js'
 import { windPhase } from '../src/snow.js'
 import { wishBeat, ascentProgress } from '../src/beats.js'
 
@@ -109,6 +111,35 @@ test('星愿逐灯顺序、主段单向短弧、零滚转、金星停顿与手�
       near(rig.state.yaw,shot.yaw+.07)
     }
     assert.deepEqual(wishView(3.66,base,front,w/h,true),base)
+  }
+})
+
+test('侧后方的落星、雪面星尖及上行光束连续，主光不离真实灯线',()=>{
+  const plan=planTree()
+  const {twigs}=growFir(plan)
+  Object.assign(plan,stringLights(plan,twigs))
+  for(const yaw of [0,Math.PI/2,Math.PI,-2.49,-Math.PI/2]) {
+    const center=wishLanding(yaw)
+    const path=makePaths(plan,center)
+    if(yaw)assert.ok(center.x*Math.sin(yaw)+center.z*Math.cos(yaw)>3)
+    const hit=path(yaw?1:0,wishBeat.land)
+    near(hit.x,center.x)
+    near(hit.z,center.z)
+    for(let i=0;i<5;i++){
+      const tip=path.tips[i]
+      near(Math.hypot(tip.x-center.x,tip.z-center.z),.94)
+      near(tip.y,terrain(tip.x,tip.z)+.034)
+      if(i||!yaw)near(path(i,3.9).setY(tip.y).distanceTo(tip),0)
+      near(path(i,wishBeat.points).distanceTo(starTips[i]),0)
+      for(const t of [wishBeat.land,wishBeat.lift,wishBeat.join,wishBeat.arrive]){
+        const gap=path(i,t-.00001).distanceTo(path(i,t+.00001))
+        assert.ok(gap<.001,`第 ${i} 道光在 ${t} 秒跳移 ${gap}`)
+      }
+    }
+    for(let j=0;j<300;j++){
+      const t=wishBeat.join+(wishBeat.arrive-wishBeat.join)*j/300
+      near(path(0,t).distanceTo(plan.ascent.getPoint(ascentProgress(t))),0)
+    }
   }
 })
 

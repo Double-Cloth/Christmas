@@ -174,10 +174,10 @@ const snowFragment = common + /* glsl */ `
       ao*=1.-.681*exp(-sq(r/.164));
       c+=ice*pow(spec,1.34)*.46*grain;
     }
-    vec2 st=(p.xz-vec2(0.,1.98))*vec2(.889,-.529);
+    vec2 st=(p.xz-uLanding.xz+vec2(0.,.1))*vec2(.889,-.529);
     float finale=uRadiance*step(0.,uWish);
     if(uWish>2.7 && uWish<5.5 && uStill<.5 && d<5.){
-      vec2 q=p.xz-vec2(0.,2.08);
+      vec2 q=p.xz-uLanding.xz;
       float t=uWish-2.8;
       warm+=lineStar(q/.94,t)*1.68;
       warm+=exp(-sq(length(q)*4.6))*1.56*exp(-sq(t*4.));

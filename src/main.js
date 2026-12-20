@@ -22,7 +22,7 @@ import { planTree } from './layout.js'
 import { makeClearing } from './clearing.js'
 import { makeForest } from './forest.js'
 import { createFilm } from './film.js'
-import { uniforms, smooth } from './shared.js'
+import { uniforms, smooth, wishLanding } from './shared.js'
 import { settings } from './settings.js'
 
 const canvas = document.querySelector('#night')
@@ -135,6 +135,8 @@ async function start() {
     const f={story:t,time,aspect,reduced,seed,quality,eye:camera.position,effects,ending,wish,
       round:s.round,action:s.action,gift:s.gift,hover:user.hover,feedback:user.feedback,blink:user.blink}
     const {entry,manual}=user
+    if(wish>=0)uniforms.uLanding.value.copy(wishLanding(entry.yaw))
+    else uniforms.uLanding.value.set(0,0,2.08)
     if(t!=null&&!manual)rig.direct(storyView(t,entry,rig.front(),aspect,reduced))
     else if(wish>=0&&!manual)rig.direct(wishView(wish,entry,rig.front(),aspect,reduced))
     if(s.gift) {

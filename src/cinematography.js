@@ -1,4 +1,4 @@
-import { clamp, mix, polar, smooth, v } from './shared.js'
+import { clamp, mix, polar, smooth, v, wishLanding } from './shared.js'
 import { along, deerRoute, globeOffset, hold, pose } from './cast/blocking.js'
 import { actors, untying } from './story.js'
 import { performances } from './selection.js'
@@ -63,7 +63,9 @@ export function wishView(t,entry,front,aspect,reduced=false) {
   // 让光点沿铜线绕树，镜头只走 54 度，尽量停在看得见星面的一侧。
   const turn=Math.sin(entry.yaw*2)<-1e-6?1:-1
   const yaw=entry.yaw+turn*54*rad*smooth(2.57,11.3,t)
-  const view=frame(aspect,v(x,y,z),d,yaw,a,f,w,k,d+focus)
+  const aim=wishLanding(entry.yaw).multiplyScalar(z/2.08)
+  aim.set(aim.x+x,y,aim.z)
+  const view=frame(aspect,aim,d,yaw,a,f,w,k,d+focus)
   if(t<1.46)return blendViews(entry,view,smooth(0,1.46,t))
   if(t>12.07)return blendViews(view,{...front,yaw},smooth(12.07,wishBeat.end,t))
   return view
