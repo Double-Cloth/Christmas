@@ -48,7 +48,7 @@ export function guideStar(t) {
   const ring=eye.clone().addScaledVector(pull,mix(cord,stop,loose)*open)
   // 飞过牵绳的前方，绕开导轮和星的右角，再减速落喙。
   const beak=t>approach&&t<grasp?path(t,
-    [46.06,-2.366,2.815,2.973],[46.556,-2.176,3.703,3.297],[46.919,-1.739,4.052,3.353],
+    [46.06,-2.366,2.815,2.973],[46.556,-2.176,3.703,3.591],[46.919,-1.739,4.052,3.353],
     [47.255,-1.559,4.942,2.856],[47.437,-1.773,5.68,2.41],[grasp,...tip]):tip
   return {star,starGrip,starRig:{rotation,eye,sleeve,beak,loose,ring,pull,open,weight:smooth(approach,46.563,t)*(1-loose)}}
 }

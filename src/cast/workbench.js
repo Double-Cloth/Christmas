@@ -246,7 +246,8 @@ function roosts(root,plan) {
     const bind=t=>[twig,tip,smooth(0,1,t)]
     sprigs.push({twig,tip,binding,start,id,bird,origin})
     const folded=id?.startsWith('star')||id==='step2'||id==='ice'||id?.startsWith('down')
-    const end=id||bird?z:z.clone().lerp(origin,-.108)
+    // 让两支从右侧抽出的栖枝接到横木同侧，给前后趾留出扣枝的凹口。
+    const end=bird&&bird!=='nest'?along(z,boughs[bird].yaw,.221,0,0):id||bird?z:z.clone().lerp(origin,-.108)
     const mid=origin.clone().lerp(end,.56)
     mid.y-=rise
     const curve=new T.CatmullRomCurve3([origin,mid,end])
@@ -254,7 +255,7 @@ function roosts(root,plan) {
     const wood=Array.from({length:11},(_,i)=>[...curve.getPoint(i/10),
       bearingWeight?mix(.044,.026,i/10):mix(.031,bird?.021:.006,i/10)])
     s.string(twig,'#3e3026',WOOD,wood,{sides:10,rings:15,plume:.073,folds:5,bind,tint:grain})
-    const k=Math.max(14,Math.floor(origin.distanceTo(end)*53))
+    const k=Math.max(14,Math.floor(origin.distanceTo(bird?z:end)*53))
     for(let i=0;i<k;i++) {
       const u=random(.14,.974),p=curve.getPoint(u),f=curve.getTangent(u)
       const norm=v().crossVectors(f,up).normalize()
@@ -262,6 +263,7 @@ function roosts(root,plan) {
       const q=p.clone().addScaledVector(norm,side*random(.027,.108)).addScaledVector(f,random(.042,.134))
       q.y+=random(-.052,.026)
       if(id==='down1')q.lerp(p,.47*smooth(.7,.93,u))
+      if(bird)q.y=Math.min(q.y,end.y-.043)
       s.string(twig,i%3?'#163128':'#29533b',WOOD,[
         [...p,.005],[...p.clone().lerp(q,.62),.006],[...q,.0003],
       ],{sides:3,rings:3,bind:()=>bind(u)})
