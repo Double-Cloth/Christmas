@@ -8,6 +8,7 @@ import { gifts } from '../layout.js'
 import { along, arc, goldBeat, hold, parcelBeat, path, pose } from './blocking.js'
 import { basketSteps, braceFeet, forkSteps, leapFeet, stirrupSteps } from './footing.js'
 import { rigging } from './hoist.js'
+import { starBeat } from './star.js'
 import { perchRobin, robinFeet } from './perch.js'
 import { forks, handhold, perchWidth } from './climb.js'
 
@@ -585,6 +586,19 @@ export function animateRobin(a,f,b,deer) {
     -.778*idle+.397*look+.836*sky+.83*hear-.24*whale,-.124*idle-.037*trill+.429*whale+.274*look)
   a.tail.rotation.set(-.15+.244*idle+.177*Math.sin(clock*8.88)*flying-.211*fall,-bank*flying,.156*idle)
   a.lower.rotation.x=.45*trill+.094*flying+.09*idle
+  if(t>46.637&&t<52.273){
+    // 先看向提耳再转身。抵住重量时颈部稍向下，起飞和卸力时先张开下喙。
+    const {catch:grasp,enter,clear,release}=starBeat
+    const rise=hold(46.639,46.997,47.217,47.445,t)
+    const face=hold(46.637,47.185,47.586,47.848,t)
+    const turn=hold(47.658,47.927,48.111,48.558,t)
+    const lift=hold(grasp,enter,release,52.273,t)
+    a.head.rotation.y+=.333*turn-.226*face
+    a.head.rotation.x+=.152*lift+.111*face-.496*rise
+    a.body.rotation.z+=.134*face-.159*turn
+    a.body.rotation.x-=.345*rise+.189*hold(grasp,enter,clear,48.366,t)
+    a.lower.rotation.x+=.256*arc(grasp-.164,grasp,t)+.278*arc(release-.012,release+.189,t)
+  }
   for(const [i,{wing,tip}] of a.wings.entries()){
     const side=i*2-1
     const angle=clock*TAU*6.36+.447*Math.sin(clock*2.82)
