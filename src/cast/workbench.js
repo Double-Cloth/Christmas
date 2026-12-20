@@ -5,6 +5,7 @@ import { trunkTime } from '../branches.js'
 import { along, hold, liftFrame } from './blocking.js'
 import { forks, handhold, loaded, perchRadius, perchWidth } from './climb.js'
 import { rigging } from './hoist.js'
+import { starBeat } from './star.js'
 import { HIDE, METAL, POWDER, WOOD, WOOL, workshop } from './sculpt.js'
 
 const sides=[-1,1],gilt='#d3a968',mahogany='#69381e',wheat='#ae7341'
@@ -235,7 +236,8 @@ function roosts(root,plan) {
     const d=Math.max(.12,1-.647/r)
     a.x*=d
     a.z*=d
-    a.y-=.124
+    // 结心固定在偏高的枝尖，下方足杈单独选低处木芯，连接段从腹下绕出。
+    a.y-=id==='bow'?.392:.124
     branch(a.toArray(),q.toArray(),random(.025,.067),random()>.52,id)
   }
   branch([1.342,5.327,.904],[1.792,5.471,1.561],.062,true)
@@ -525,17 +527,13 @@ export function makeWorkbench(root,plan,actors) {
       }
     }
     pulley.update(f,b,r)
-    if(t>=48.501&&t<52.142){
-      const s=t-51.48
-      const yaw=-.087+(s<0?(1-smooth(48.5,51.51,t))*3.69:0)
-      const roll=s<0?-.133*(1-smooth(50.4,51.48,t)):.061*Math.sin(15*s)*Math.exp(-5.12*s)
-      const top=b.star.clone().add(v(0,.547,.004).applyEuler(new T.Euler(0,yaw,roll)))
+    if(t>=starBeat.enter&&b.starRig){
+      const {eye,loose:free}=b.starRig
       const tip=o.bill.getWorldPosition(v())
-      const free=smooth(51.547,52.142,t)
-      top.lerp(tip,free)
+      const top=eye.clone().lerp(tip,free)
       const mid=top.clone().lerp(tip,.5)
-      mid.x+=.069*Math.sin(7.2*t)
-      mid.z+=.078*Math.sin(t*9.931)
+      mid.x+=.053*Math.sin(7.2*t)*free
+      mid.z+=.067*Math.sin(t*9.931)*free
       strip.add([top,mid,tip],.018*(1-free)+.0001,.003,'#e0ae5b',v(1,0,0),.21,true)
     }
     if(t>=53.061&&t<=62.173)reins(strip,t,d,santa)

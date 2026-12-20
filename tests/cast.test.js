@@ -1,11 +1,12 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { Group } from 'three'
+import { Group, Raycaster } from 'three'
 import { basketPressure, terrain } from '../src/clearing.js'
 import { makeGifts } from '../src/gifts.js'
 import { growFir } from '../src/branches.js'
 import { planTree, gifts } from '../src/layout.js'
 import { materials } from '../src/materials.js'
+import { makeOrnaments } from '../src/ornaments.js'
 import { v } from '../src/shared.js'
 import { makeCast } from '../src/cast/index.js'
 import { pressureUniforms } from '../src/cast/pressure.js'
@@ -13,6 +14,7 @@ import { along, blocking, goldBeat, hold, liftFrame } from '../src/cast/blocking
 import { hoofContact, hoofOffset, trot } from '../src/cast/riders.js'
 import { forks, handhold, loaded, perchRadius, perchWidth } from '../src/cast/climb.js'
 import { rigging } from '../src/cast/hoist.js'
+import { starBeat } from '../src/cast/star.js'
 
 const plan=planTree()
 growFir(plan)
@@ -133,6 +135,79 @@ function branchContact() {
   }
   return props
 }
+
+test('扶星正反 60 Hz 牵绳、分叉落脚、扶正套筒与内肩承托',()=>{
+  const wood=branchContact()
+  const decor=makeOrnaments(new Group(),plan,materials())
+  const ray=new Raycaster()
+  const pads=squirrel.legs.map(l=>vertices(squirrel,l.end,p=>p.y<-.011))
+  const paws=squirrel.arms.map(l=>vertices(squirrel,l.end))
+  const point=v()
+  for(const dir of [1,-1]){
+    const last=[null,null],rests=new Set()
+    let installed=0,air=0
+    for(let i=0;i<=626;i++){
+      const t=47.763+(dir===1?i:626-i)/60
+      const b=run(t)
+      if(t>=starBeat.enter&&t<=starBeat.release){
+        near(world(robin.bill),b.starRig.beak)
+        assert.ok(Math.abs(world(robin.bill).distanceTo(b.starRig.eye)-.346)<.00001)
+      }
+      if(b.perchStep.air){
+        assert.ok(b.squirrelFeet.every(m=>m.kind==='air'&&!m.weight))
+        assert.equal(b.starGrip,0)
+        air++
+      }
+      if(t>=starBeat.axis&&t<=starBeat.seat){
+        near(b.squirrel,forks.crown.at)
+        assert.equal(b.starGrip,1)
+        assert.ok(Math.hypot(b.star.x-.003,b.star.z)<.00001)
+        assert.equal(b.starRig.rotation.z,0)
+        installed++
+      }
+      for(const [i,leg] of squirrel.legs.entries()){
+        const mark=b.squirrelFeet[i]
+        assert.equal(leg.upper.userData.stretch,1)
+        assert.equal(squirrel.arms[i].upper.userData.stretch,1)
+        if(!mark.weight){last[i]=null;continue}
+        const {tip,feet}=wood.get(mark.id)
+        const aim=tip.localToWorld(feet[i].clone())
+        const pad=leg.end.localToWorld(leg.pad.clone())
+        near(pad,aim,.003)
+        const local=tip.worldToLocal(pad.clone())
+        if(last[i]?.id===mark.id)near(last[i].local,local,.002)
+        last[i]={id:mark.id,local}
+        let gap=Infinity
+        for(const p of pads[i])gap=Math.min(gap,point.copy(p).applyMatrix4(leg.end.matrixWorld).distanceTo(aim))
+        assert.ok(gap<.006,'脚掌与真木分叉间隙 '+gap+'，原片 '+t)
+        if(b.starGrip!==1)continue
+        rests.add(mark.id)
+        const hand=squirrel.arms[i].end
+        near(world(hand),b.starRig.sleeve,.077)
+        let palm=Infinity
+        for(const p of paws[i]){
+          point.copy(p).applyMatrix4(hand.matrixWorld).sub(b.star)
+          if(point.y<-.407||point.y>-.314)continue
+          const radius=.038+.014*(-point.y-.222)/.221
+          palm=Math.min(palm,Math.hypot(point.x,point.z)-radius)
+        }
+        assert.ok(Math.abs(palm)<.008,'套筒和掌心间隙 '+palm+'，原片 '+t)
+      }
+    }
+    assert.ok(installed>=20&&air>=247)
+    assert.deepEqual(rests,new Set(['star1','star2','star3','star5','crown']))
+  }
+  // 从下口向上发射穿腔射线，实际金属网格须到木芽顶端才挡住光线。
+  const t=starBeat.seat,b=run(t)
+  decor.update(t,-1,false,t,b)
+  decor.star.updateMatrixWorld(true)
+  for(let i=0;i<16;i++){
+    const a=i*Math.PI/8
+    ray.set(v(.003+.027*Math.cos(a),8.938,.027*Math.sin(a)),v(0,1,0))
+    const first=ray.intersectObject(decor.star)[0]
+    assert.ok(Math.abs(first.point.y-9.165)<.00001)
+  }
+})
 
 test('纪念球正反 60 Hz 托举、上蹬、两侧绳长、横杆承重与先踏枝后脱钩',()=>{
   const {bar,yoke,eyes}=cast.bench.pulley
