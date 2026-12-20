@@ -5,6 +5,7 @@ import { terrain } from '../src/clearing.js'
 import { planTree } from '../src/layout.js'
 import { v } from '../src/shared.js'
 import { makeCast } from '../src/cast/index.js'
+import { hoofOffset, trot } from '../src/cast/riders.js'
 
 const cast=makeCast(new Group(),{},planTree())
 const {santa,deer}=cast.actors
@@ -93,14 +94,16 @@ test('驯鹿耳窝、鼻梁和角叉表面朝外，鹿角两侧略有错落',()=
 })
 
 
-test('低头和收步时胸颈蒙皮不折返，三只铃保持下垂并在各自的扣底滚动',()=>{
+test('低头和收步时胸颈、膝和跗部蒙皮不折返，三只铃保持下垂并在各自的扣底滚动',()=>{
   const g=deer.blocks[0].geometry,faces=g.index.array
   const {bone,position,normal}=g.attributes
   const matrices=deer.mat.uniforms.bones.value
   const hinge=deer.sternum.userData.bone
   const pts=[],skin=[],ids=[],active=[]
   for(let i=0;i<bone.count;i++){
-    if(bone.getX(i)!==hinge&&bone.getY(i)!==hinge)continue
+    const k=bone.getX(i)
+    const leg=deer.legs.some(l=>k>=l.lower.userData.bone&&k<l.hoof.userData.bone)
+    if(!leg&&k!==hinge&&bone.getY(i)!==hinge)continue
     pts[i]=v()
     skin[i]=v()
     ids.push(i)
@@ -140,12 +143,53 @@ test('低头和收步时胸颈蒙皮不折返，三只铃保持下垂并在各�
     }
   }
   for(const aspect of aspects){
-    for(const t of [53.74,58.5,60.865,61.169,72.43,72.765,73.3]){
+    for(const t of [53.74,58.5,60.865,61.169,72.43,72.765,73.3,74.15,76.38,76.735,77.519]){
       cast.update({story:t,time:t,seed:7177,quality:1,aspect})
       check()
     }
     for(const t of [.91,1.765,2.184,2.519,2.868,3.164]){
       for(const kind of [0,1]){sample(t,aspect,kind);check()}
+    }
+  }
+})
+
+test('跑坡、刹步和绕树时四条腿保持定长，支撑相不滑移，折返后逐关节还原',()=>{
+  assert.ok(deer.nodes.length<=48)
+  const soles=deer.legs.map(leg=>vertices(deer,leg.hoof).filter(p=>p.y<-.06))
+  const stamps=deer.legs.map(leg=>hoofOffset(leg.side,leg.fore))
+  const matrix=()=>deer.nodes.flatMap(n=>n.matrixWorld.elements)
+  for(const aspect of aspects){
+    const plant=[],turns=[],p=v(),posture=[]
+    const seek=t=>cast.update({story:t,time:t,seed:7177,quality:1,aspect})
+    for(let i=0;i<=1524;i++){
+      const t=53.051+i/60
+      const b=seek(t)
+      if(i%93===0)posture.push([t,matrix()])
+      const center=deer.body.getWorldPosition(v())
+      if(turns.length===2){
+        const change=turns.shift().add(center).addScaledVector(turns[0],-2)
+        assert.ok(change.length()<.038)
+      }
+      turns.push(center)
+      for(const [j,leg] of deer.legs.entries()){
+        const phase=(t-stamps[j])/trot
+        assert.equal(leg.upper.userData.stretch,1)
+        const point=pad(leg)
+        assert.ok(point.distanceTo(b.deerFeet[j].point)<1e-7)
+        if(phase-Math.floor(phase)>.367){plant[j]=null;continue}
+        if(plant[j])assert.ok(plant[j].distanceTo(point)<1e-7)
+        plant[j]=point
+        let low=Infinity
+        for(const toe of soles[j]){
+          p.copy(toe).applyMatrix4(leg.hoof.matrixWorld)
+          low=Math.min(low,p.y-terrain(p.x,p.z))
+        }
+        assert.ok(low>-.011&&low<0)
+      }
+    }
+    for(const [t,pose] of posture.reverse()){
+      seek(t)
+      assert.deepEqual(matrix(),pose)
     }
   }
 })

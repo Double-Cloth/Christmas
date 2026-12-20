@@ -262,25 +262,59 @@ function harness(s,body) {
 }
 
 function leg(s,body,side,fore) {
-  const limb=hinge(s,body,[side*(fore?.144:.137),fore?.066:.022,fore?.326:-.354],fore?.439:.411,fore?.383:.397)
-  const w=fore?.109:.138, h=fore?.447:.423
-  const tint=(c,p,u,t)=>c.lerp(color(umber),smooth(.32,.1,t)*.72)
-  s.loft(limb.upper,chestnut,FUR,[
-    [-h-.018,.021,.026],[-h+.016,.064,.065],[-h*.826,.068,.088],
-    [-h*.638,w*.82,w*1.05],[.005-h*.284,w,w*1.18],[.016,w*1.02,w*1.21],[.092,w*.883,w],[.148,.012,.016],
-  ],{sides:18,tint})
-  s.loft(limb.lower,'#76412b',FUR,[
-    [-.396,.024,.027],[-.362,.043,.044],[-.309,.049,.051],[-.26,.045,.042],
-    [-.111,.059,.063],[-.024,.063,.067],[.029,.056,.057],[.051,.02,.02],
-  ],{sides:15,tint:(c,p,u,t)=>c.lerp(color('#d5ae84'),1-smooth(.15,.265,t))})
+  const thigh=fore?.466:.431,shin=fore?.409:.404
+  const limb=hinge(s,body,[side*(fore?.144:.137),fore?.066:.022,fore?.326:-.354],thigh,shin)
+  // 后肢的跗突朝后，前肢的腕骨朝前。内侧落在胸腹里，外侧收进肩胛和臀部。
+  const fold=limb.fold(.14,v(-side*(fore?.049:.056),.007,fore?-.027:.029),true)
+  const fetlock=s.joint(limb.end,0,shin,0)
+  const hickory=color('#543228'),biscuit=color('#e0b982'),honey=color('#d7904c')
+  const knee=fore?[
+    [-.145,.041,.043,.002],[-.077,.049,.051,.004],[-.031,.057,.061,.009],
+    [.006,.061,.067,.012],[.051,.063,.065,.002],[.118,.066,.076,-.012],
+    [.211,.074,.094,-.021],[.299,.092,.124,-.029],[.367,.103,.135,-.017],
+    [.437,.113,.139,-.004],[.513,.105,.119,.004],[.574,.062,.081,.004],[.61,.006,.01],
+  ]:[
+    [-.147,.042,.044],[-.076,.051,.058,-.004],[-.025,.058,.071,-.014],
+    [.006,.064,.084,-.02],[.031,.062,.083,-.013],[.071,.066,.078,.004],
+    [.134,.083,.104,.023],[.209,.111,.147,.043],[.292,.128,.164,.035],
+    [.37,.144,.17,.012],[.446,.141,.159,-.009],[.51,.111,.117,-.012],
+    [.561,.062,.067,-.008],[.584,.012,.013],
+  ]
+  s.loft(limb.lower,chestnut,FUR,[
+    [-shin-.092,.022,.029,.029],[-shin-.073,.039,.046,.024],[-shin-.042,.044,.048,.013],
+    [-shin-.011,.048,.055,-.003],[-shin+.018,.048,.055,-.006],
+    [-shin+.056,.041,.042,-.002],[-shin+.092,.037,.039],
+    [-.24,.036,.039,.001],...knee,
+  ],{
+    sides:22,rings:42,caps:true,
+    bind(t,u,p){
+      if(p.y<-shin+.199)return [limb.lower,fetlock,1-smooth(-shin-.081,-shin+.199,p.y)]
+      return fold(t,u,p)
+    },
+    tint(c,p,u){
+      const inner=.5-.5*side*Math.sin(u*TAU)
+      c.lerp(honey,.396*inner*smooth(.08,.312,p.y))
+      c.lerp(hickory,.823*(1-smooth(-.132,.197,p.y)))
+      c.lerp(biscuit,.849*(1-smooth(-shin+.008,-shin+.114,p.y+.009*Math.cos(14*TAU*u))))
+      c.multiplyScalar(.772+.206*smooth(-.152,.192,p.y)+.167*inner)
+    },
+  })
   const hoof=s.joint(limb.end,0,-.076,.026)
-  s.string(limb.end,umber,FUR,[[0,.04,0,.042],[0,-.007,-.003,.048],[0,-.059,.016,.043],[0,-.094,.031,.035]],
-    {sides:13})
   for(const toe of sides) {
-    s.loft(hoof,'#2e1c1b',HIDE,[
-      [-.067,.021,.071,.021],[-.062,.033,.086,.019],[-.035,.031,.079,.014],
-      [-.003,.027,.061,.002],[.012,.016,.042,.001],
-    ],{pos:[toe*.029,0,0],sides:14,rot:[0,toe*.083,.04*toe]})
+    // 两瓣在蹄跟靠拢，到前缘微张，蹄底定位在共同切面上。
+    s.loft(hoof,'#4b3025',HIDE,[
+      [-.067,.021,.064,.021],[-.066,.025,.073,.021],[-.061,.028,.08,.022],
+      [-.052,.029,.081,.022],[-.032,.029,.071,.016],[-.007,.027,.058,.006],
+      [.008,.022,.047,.003],[.014,.013,.033,.003],
+    ],{
+      sides:18,rings:21,pos:[toe*.032,0,0],caps:true,
+      relief(p){p.x+=toe*.006*smooth(-.016,.093,p.z);return p},
+      tint(c,p,u){c.multiplyScalar((.38+.636*smooth(-.064,-.013,p.y))*(.911+.137*Math.cos(u*TAU)))},
+    })
+    s.string(limb.end,'#5c3a29',HIDE,[
+      [toe*.029,.008,-.036,.01],[toe*.032,-.009,-.045,.014],
+      [toe*.035,-.026,-.049,.01],[toe*.034,-.035,-.054,.002],
+    ],{sides:10,detail:true})
   }
   return {...limb,side,fore,hoof}
 }
@@ -360,6 +394,7 @@ export function makeDeer(parent) {
   s.volume(body,.292,0,-.036,.25)
   s.volume(body,.283,0,-.037,-.244)
   s.volume(neck,.215,0,.105,.126)
-  return {...s.finish(),body,tail,neck,sternum,saddle,legs,bells,collar,...features}
+  const trail=[new Float64Array(1560),new Float64Array(1560)]
+  return {...s.finish(),body,tail,neck,sternum,saddle,legs,bells,collar,trail,...features}
 }
 

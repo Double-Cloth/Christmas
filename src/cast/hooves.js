@@ -1,5 +1,5 @@
 import { Euler, Quaternion } from 'three'
-import { clamp, mix, smooth, up, v } from '../shared.js'
+import { clamp, mix, smooth, TAU, up, v } from '../shared.js'
 import { terrain } from '../clearing.js'
 import { along, hold } from './track.js'
 
@@ -19,6 +19,30 @@ export function hoofPose(aim,heading,angle){
   const rotation=new Quaternion().setFromUnitVectors(up,normal)
   rotation.multiply(new Quaternion().setFromEuler(new Euler(angle,heading,0,'YXZ')))
   return {point,aim:point.clone().sub(pad.clone().applyQuaternion(rotation)),rotation,heading,lift}
+}
+
+// 跑动时先定好起蹄、落蹄两端的脚印和坡向。中途沿弧线越过雪棱，脚腕不会追着蹄下凹凸抖动。
+export function hoofArc(from,to,f,fore){
+  const pose=({at,yaw})=>hoofPose(at.clone().addScaledVector(up,.137),yaw,0)
+  const mark=pose(from)
+  if(!f)return {...mark,ground:mark.point.y+.006}
+  const next=pose(to)
+  const speed=smooth(.01,.489,from.at.distanceTo(to.at))
+  const wave=Math.sin(Math.PI*f)
+  const swing=wave*wave*(2-wave)*speed
+  const tilt=(fore?.91:.824)*Math.sin(f*TAU-.37)*swing
+  const u=smooth(0,1,f)
+  const {point,rotation}=mark
+  point.lerp(next.point,u)
+  mark.ground=point.y+.006
+  rotation.slerp(next.rotation,u).multiply(new Quaternion().setFromAxisAngle(v(1,0,0),tilt))
+  const floor=terrain(point.x,point.z)-.006
+  const high=point.y+swing*(fore?.206:.184),clearance=floor+.111*swing
+  point.y=.5*(high+clearance+Math.hypot(high-clearance,.048*swing))
+  mark.heading=mix(from.yaw,to.yaw,u)
+  mark.aim.copy(point).sub(pad.clone().applyQuaternion(rotation))
+  mark.lift=point.y-floor
+  return mark
 }
 
 function stance(leg,center,yaw,reach=0) {
