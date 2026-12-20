@@ -50,9 +50,7 @@ p {
 #caption.final-line { text-align: left; line-height: 1.93; }
 #caption.final-line span { display: block; }
 @media (max-aspect-ratio: 3/5) {
-  #caption.final-line { text-align: center; line-height: 1.67; }
-  #caption.final-line span { display: inline-block; }
-  #caption.final-line span:last-child { display: block; }
+  #caption.final-line { max-width: 36vw; font-size: clamp(13px,4.4vw,24px); line-height: 1.67; letter-spacing: .06em; }
 }
 #controls {
   position: absolute; display: flex; right: var(--right); bottom: var(--bottom); gap: 6px;
@@ -248,6 +246,14 @@ select:focus-visible, #seek:focus-visible, #night:focus-visible { outline: 1px s
 }
 #caption { z-index: 1; }
 #caption.note { font: 400 clamp(13px,1.78vh,16px)/1.74 SnowSans,"Microsoft YaHei",sans-serif; letter-spacing: .092em; }
+#caption.paragraph {
+  line-height: 1.43; letter-spacing: .04em; text-align: left; text-wrap: pretty; white-space: pre-line;
+  text-shadow: 0 1px 3px #020c1c, 0 1px 6px #020c1c, 0 0 12px #071426;
+}
+#caption.paragraph span, #caption.paragraph span:last-child { display: inline; }
+@media (max-aspect-ratio: 3/5) and (max-width: 352px) {
+  #caption.paragraph.final-line { line-height: 1.3; }
+}
 @media (max-width: 1024px) {
   #hint { bottom: calc(var(--bottom) + 60px); }
 }
@@ -276,7 +282,7 @@ select:focus-visible, #seek:focus-visible, #night:focus-visible { outline: 1px s
   #play { bottom: calc(var(--bottom) + 50px); }
   #player small { display: none; }
   #player #seek { margin-left: 1px; }
-  #caption.final-line { font-size: 14px; letter-spacing: .052em; }
+  #caption.final-line { font-size: 13px; letter-spacing: .052em; }
   #hint { bottom: calc(var(--bottom) + 115px); white-space: normal; width: 90%; }
 }
 @media (max-height: 460px) and (orientation: landscape) {

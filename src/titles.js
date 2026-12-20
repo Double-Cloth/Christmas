@@ -191,6 +191,38 @@ export function titles(rig,picker,contents) {
     screen.set(x,0,0,x,0,-y,0,y,0,0,1,0,0,0,0,1).multiply(cameraPlane)
     sheet.style.transform='matrix3d('+screen.elements.join(',')+')'
   }
+  function paragraph(kind,pad,panel) {
+    // 长文不再逢逗号强制分行。宽画面借用树边的松林，窄画面留出人物和礼物所在的中段。
+    const side=innerWidth>innerHeight*1.17
+    const portraitEnd=!side&&kind==='finale'
+    const right=kind==='actor'||portraitEnd
+    const inset=Math.min(pad,innerHeight*.038)
+    const player=byId('player')
+    const floor=Math.min(panel.top,player.hidden?innerHeight:player.getBoundingClientRect().top)-10
+    const available=floor-inset
+    const goal=side?available:Math.min(available,innerHeight*(portraitEnd?.42:.216))
+    const width=side?innerWidth*(right?.28:.31):portraitEnd?innerWidth*.37:Math.min(innerWidth-pad*2,840)
+    caption.style.maxWidth=Math.floor(width)+'px'
+    const largest=parseFloat(getComputedStyle(caption).fontSize)
+    if(caption.offsetHeight>goal){
+      let lo=12,hi=Math.ceil(largest)
+      while(hi-lo>1){
+        const mid=Math.floor((lo+hi)*.5)
+        caption.style.fontSize=mid+'px'
+        if(caption.offsetHeight<=goal)lo=mid
+        else hi=mid
+      }
+      caption.style.fontSize=lo+'px'
+    }
+    if(caption.offsetHeight>available)caption.style.maxWidth=Math.floor(innerWidth-pad*2)+'px'
+    const w=caption.offsetWidth,h=caption.offsetHeight
+    const beside=side&&w<=width+1
+    const x=portraitEnd&&w<=width+1?innerWidth*.59:
+      beside?(right?innerWidth-w-inset:inset):(innerWidth-w)/2
+    const y=beside?inset+(available-h)*.43:inset
+    caption.style.left=Math.round(x)+'px'
+    caption.style.top=Math.round(Math.max(inset,y))+'px'
+  }
   function place(text,kind='lower',item=null,note=false) {
     if(!text){
       caption.classList.remove('show')
@@ -209,24 +241,32 @@ export function titles(rig,picker,contents) {
       }))
     }
     const final=kind==='finale'
+    const long=text.length>28||text.includes('\n')&&text.split('\n').length>3||final&&caption.childElementCount>4
     caption.classList.toggle('final-line',final)
     caption.classList.toggle('welcome',kind==='welcome')
     caption.classList.toggle('note',note)
+    caption.classList.toggle('paragraph',long)
     caption.classList.add('show')
-    const key=[text,kind,innerWidth,innerHeight].join('|')
-    if(key===previous&&item===null)return
+    const key=[text,kind,note,item,innerWidth,innerHeight].join('|')
+    if(key===previous&&(item===null||long))return
     previous=key
-    const w=caption.offsetWidth,h=caption.offsetHeight
+    caption.style.maxWidth=''
+    caption.style.fontSize=''
     const pad=Math.min(28,innerWidth*.052)
-    const narrow=innerWidth<740, short=innerHeight<465
     const panel=tools.getBoundingClientRect()
+    if(long)return paragraph(kind,pad,panel)
+    const w=caption.offsetWidth,h=caption.offsetHeight
+    const narrow=innerWidth<740, short=innerHeight<465
     let floor=panel.top-h-12
     let x=(innerWidth-w)/2,y=innerHeight-h-Math.max(28,innerHeight*.051)
     if(kind==='story'&&narrow&&!short)floor-=55
     if(kind==='story'&&short)y=pad
     if(final) {
-      // 片尾脚边要留给雪兔和礼盒。窄竖屏用树尖上方，宽画面用松林前的负空间。
-      if(innerWidth/innerHeight<=.6)y=innerHeight*(innerHeight>700?.05:.026)
+      // 尾镜拉远时星星从左上移回中央，竖屏将整句留在右侧天光里。
+      if(innerWidth/innerHeight<=.6){
+        x=innerWidth*.59
+        y=innerHeight*(innerHeight>700?.05:.026)
+      }
       else {
         x=Math.max(pad,(innerWidth*.331-w)*.53)
         y=innerHeight*(innerWidth<innerHeight?.065:short?.111:.294)
