@@ -254,34 +254,41 @@ export function animateDeer(a,f,b) {
 }
 
 const palm=new T.Quaternion(),euler=new T.Euler()
-function grasp(arm,i,rest,target,f,rotation,limit=1.17) {
+function grasp(arm,i,rest,target,f,rotation,limit=1.17,open=0) {
   const side=i*2-1
   const hand=rest.clone()
   if(target&&f>0)hand.lerp(arm.parent.worldToLocal(target.clone()),f)
   palm.setFromEuler(euler.set(...rotation,'YXZ'))
   hand.sub(arm.grip.position.clone().applyQuaternion(palm))
-  const end=arm.reach(hand,v(side*.982,-.671,-.39),false,limit)
+  const end=arm.reach(hand,v(side*(.982+.109*open),-.671+.42*open,-.39+.204*open),false,limit)
   end.quaternion.multiply(palm)
 }
 
 const strideTime=.317
+// 先落右靴再收左靴。落地扬起的粉雪使用和靴底同一组固定足印。
+const touchdown=[62.289,62.058]
 function bootStep(side,t,aspect) {
   const origin=61.934+(side>0?.5:0)*strideTime
-  const start=origin+Math.floor((t-origin)/strideTime)*strideTime
-  const phase=(t-start)/strideTime
-  const ease=clamp((phase-.527)/.473)
+  const first=touchdown[side>0?1:0]
+  const next=origin+(side>0?1:2)*strideTime
+  const start=t<next?first:origin+Math.floor((t-origin)/strideTime)*strideTime
+  const end=t<next?next:start+strideTime
+  const phase=(t-start)/(end-start)
+  const support=t<next&&side>0?.689:.527
+  const ease=clamp((phase-support)/(1-support))
   const contact=time=>{
     const r=santaRoute(time+strideTime*.263,aspect)
     const heading=r.yaw+side*.152
     const at=along(r.p,r.yaw,side*.187,0,.039)
     return {p:along(at,heading,0,0,.071),heading}
   }
-  const from=contact(start),to=contact(start+strideTime)
+  const from=contact(start),to=contact(end)
   const distance=from.p.distanceTo(to.p)+.18*Math.abs(to.heading-from.heading)
   const moving=distance>1e-7?.033+.967*smooth(0,.459,distance):0
   const up=ease>0&&ease<1?Math.sin(ease*Math.PI)*moving:0
   const p=from.p.lerp(to.p,smooth(0,1,ease))
-  return bootPrint(p,mix(from.heading,to.heading,smooth(0,1,ease)),.385*Math.cos(ease*Math.PI)*up,.159*up)
+  const follow=side<0?.157*clamp((first-t)/.211):.087*clamp((first-t)/.148)
+  return bootPrint(p,mix(from.heading,to.heading,smooth(0,1,ease)),.385*Math.cos(ease*Math.PI)*up+.377*follow,.159*up+follow)
 }
 
 function snowWalk(a,b,t,aspect) {
@@ -334,30 +341,54 @@ function approach(a,b) {
   for(const [i,leg] of a.legs.entries())plant(leg,2*i-1,b.santaFeet[i])
 }
 
-function rideLegs(a,b,f,t,ride,walk,beat) {
+function rideLegs(a,b,f,t,ride,walk,beat,deer) {
   if(b.santaStride||t>=76.881&&!walk)return approach(a,b)
-  if(t>=62.07&&t<76.881)return snowWalk(a,b,t,f.aspect)
-  const off=hold(60.757,61.341,61.424,62.049,t)
+  if(t>=touchdown[1]&&t<76.881)return snowWalk(a,b,t,f.aspect)
+  if(t>=76.881){
+    for(const [i,leg] of a.legs.entries()) {
+      const side=i*2-1
+      const stride=beat+i*Math.PI
+      const p=along(b.santa,b.santaYaw,side*.189,0,.058+Math.cos(stride)*walk*.131)
+      p.y=terrain(p.x,p.z)+.099+.161*walk*Math.max(0,Math.sin(stride))
+      const ankle=leg.reach(p,v(side*.108,.032,1),true,1.131)
+      ankle.rotateY(.152*side)
+      ankle.rotateX(.39*walk*Math.sin(stride))
+    }
+    return
+  }
+  const crossing=hold(60.839,61.237,61.519,61.827,t)
+  const approachSnow=smooth(61.788,touchdown[1],t)
   for(const [i,leg] of a.legs.entries()) {
     const side=i*2-1
-    const stride=beat+i*Math.PI
-    const p=along(b.santa,b.santaYaw,side*.189,0,.058+Math.cos(stride)*walk*.131)
-    p.y=terrain(p.x,p.z)+.099+.161*walk*Math.max(0,Math.sin(stride))
-    const step={p,yaw:0,tilt:.39*walk*Math.sin(stride)}
-    const line=leg.parent.worldToLocal(step.p)
-    const reach=v(side*.447,-.449+.008*Math.sin(beat+i),.078)
-    if(i===1&&off) {
-      const over=path(t,[60.829,.396,-.332,.184],[61.036,.43,-.166,-.067],
-        [61.288,.372,.169,-.41],[61.441,.042,.103,-.517],[61.713,-.088,-.221,-.156],
-        [61.943,.171,-.418,.097])
-      reach.lerp(over,smooth(60.784,60.917,t))
+    const line=v(side*.447,-.449+.008*Math.sin(beat+i),.078)
+    if(i===0&&t>60.839){
+      // 左踝在鞍后通过，先抬膝再送靴跟，脚尖避开鞍桥和鹿尾。
+      const over=path(t,[60.839,-.447,-.257,-.006],[60.979,-.459,-.174,-.139],
+        [61.128,-.409,-.018,-.308],[61.271,-.325,.177,-.412],
+        [61.4,-.04,.24,-.451],[61.54,.246,.259,-.397],
+        [61.606,.391,.209,-.357],[61.65,.459,.113,-.273],[61.78,.537,-.162,-.137],[62,.668,-.481,.106])
+      line.lerp(leg.parent.worldToLocal(deer.saddle.localToWorld(over)),smooth(60.839,60.968,t))
     }
-    if(i===0)reach.y-=.163*off
-    const follow=hold(60.733,60.976,61.613,62.07,t)
-    line.lerp(reach,Math.max(ride,follow))
-    const ankle=leg.reach(line,v(side*(.108+4.891*ride),.032,1),false,1.131)
-    ankle.rotateY(.152*side+.2*side*ride+clamp(step.yaw,-.549,.549)*(1-ride))
-    ankle.rotateX(.17*ride+step.tilt*(1-ride))
+    if(i===1)line.lerp(v(.338,-.538,.057),smooth(61.044,61.794,t))
+    const swing=i===0?crossing:0
+    const knee=v(side*4.999,.032,1)
+    if(i===0){
+      knee.lerp(v(-1,-.216,.457),smooth(60.882,61.21,t))
+      knee.lerp(v(-.161,-.922,.796),smooth(61.497,61.727,t))
+    }
+    knee.lerp(v(side*.23,.04,1),smooth(61.744,61.992,t))
+    const ankle=leg.reach(line,knee,false,1)
+    ankle.rotateY(.352*side-.983*swing*(1-smooth(61.464,61.629,t)))
+    ankle.rotateX(.17+.231*swing)
+    if(approachSnow){
+      const {point,normal,heading,angle}=bootStep(side,t,f.aspect)
+      const q=new T.Quaternion().setFromUnitVectors(v(0,1,0),normal)
+      q.multiply(new T.Quaternion().setFromEuler(new T.Euler(angle,heading,0,'YXZ')))
+      q.slerp(ankle.getWorldQuaternion(new T.Quaternion()),1-approachSnow)
+      point.lerp(ankle.localToWorld(leg.pad.clone()),1-approachSnow)
+      leg.reach(point.sub(leg.pad.clone().applyQuaternion(q)),knee,true,1)
+      ankle.quaternion.copy(ankle.parent.getWorldQuaternion(new T.Quaternion()).invert()).multiply(q)
+    }
   }
 }
 
@@ -386,11 +417,14 @@ export function animateSanta(a,f,b,deer) {
   const lowWire=action?.box==='ivory'?hold(1.72,1.946,2.087,2.28,note)+hold(3.941,4.143,4.339,4.516,note):0
   const pass=action?.box&&action.box!=='red'?hold(1.663,1.918,2.141,2.409,note)+retreat:0
   const rap=arc(2.542,2.938,note)+arc(2.982,3.358,note)
-  const ride=1-smooth(60.849,61.883,t)
+  if(t>=touchdown[1]&&t<touchdown[0]+.543){
+    b.santaPrints=touchdown.map((start,i)=>({start,...bootStep(i*2-1,start,f.aspect)}))
+  }
+  const ride=1-smooth(61.563,62.169,t)
   const trot=hold(53.122,54.147,59.265,60.632,t)
-  const shift=hold(60.59,61.132,61.542,62.343,t)
-  const support=hold(60.528,60.889,62.036,62.627,t)
-  const land=arc(61.868,62.378,t)
+  const shift=hold(60.679,61.141,61.497,61.989,t)
+  const support=hold(60.528,60.889,61.94,62.294,t)
+  const land=arc(62.031,62.254,t)+.46*arc(62.281,62.476,t)
   const push=hold(72.997,73.311,73.856,74.066,t)
   const finger=hold(72.059,72.089,72.723,72.872,t)
   const nod=hold(72.703,73.008,73.35,73.891,t)
@@ -411,17 +445,20 @@ export function animateSanta(a,f,b,deer) {
     +(action?.box?hold(.245,.637,2.071,2.441,note)+hold(3.842,4.171,5.696,6.058,note):0)
     +arc(.344,2.034,border)+arc(2.922,4.911,border)+(b.santaStep??b.step??0)
   const beat=b.santaStride?TAU*b.santaStride.time/b.santaStride.period:f.story!=null?(t-61.934)*TAU/strideTime:clock*16.057
-  const astride=1-smooth(60.832,61.221,t)
+  const astride=1-smooth(61.578,61.874,t)
   const stride=(t-53.099)*TAU/.408
   const hips=a.hip
   hips.position.y+=(b.santaStride?.017:.036)*walk*Math.sin(2*beat-.58)-.119*land-.19*crouch-.089*knock-.065*courtesy+.019*high-.165*pass
   hips.position.y+=.005*Math.sin(clock*2.194)-.093*duck-.105*lowWire
   hips.position.z=-.139*ride-.119*crouch-.054*knock
   if(pet)hips.position.z+=.076*stroke*pet
-  hips.rotation.z=.036*walk*Math.cos(beat)-.064*shift
+  hips.rotation.z=.036*walk*Math.cos(beat)+.064*shift
   if(astride){
-    // 坐稳时裤座锁在鞍垫最低处，随衬垫受压。腰和上身仍可独立起伏。
-    hips.position.lerp(a.base.worldToLocal(deer.saddle.localToWorld(v(0,.196,-.0837))),astride)
+    // 坐稳时裤座锁在鞍垫最低处。收缰后先抬髋，再把重心移到鞍座右方。
+    const seat=path(t,[60.844,0,.196,-.0837],[61.053,.036,.279,-.063],
+      [61.219,.144,.343,-.036],[61.425,.336,.351,-.008],[61.578,.598,.286,.026],
+      [61.791,.817,.055,.145],[61.879,.862,-.151,.205])
+    hips.position.lerp(a.base.worldToLocal(deer.saddle.localToWorld(seat)),astride)
     const q=a.base.getWorldQuaternion(new T.Quaternion()).invert().multiply(deer.saddle.getWorldQuaternion(new T.Quaternion()))
     hips.quaternion.slerp(q,astride)
   }
@@ -488,12 +525,14 @@ export function animateSanta(a,f,b,deer) {
   })
   const laden=hold(61.765,62.204,74.102,75.117,t)
   a.sack.position.x-=.162*hold(74.735,75.569,76.081,76.684,t)
+  a.sack.position.x+=.171*hold(60.739,61.244,61.812,62.267,t)
+  a.sack.position.y+=.087*hold(60.812,61.343,61.782,62.205,t)
   a.sack.position.z+=.043+.059*knock-.126*laden
   a.sack.rotation.set(-.136*ride+.118*trot*Math.sin(stride*2-2.18)-.121*crouch+.076*knock+.17*land-.112*take+.171*laden,
     .072*Math.cos(beat-.685)*walk+.42*take,.178*shift+.113*trot*Math.sin(stride-1.916)-.074*take)
   a.sack.scale.y=1-.08*smooth(63.867,73.37,t)
   a.sack.scale.z=1-.15*laden
-  rideLegs(a,b,f,t,ride,walk,beat)
+  rideLegs(a,b,f,t,ride,walk,beat,deer)
   const sweep=drawBag(a,b,t)
   a.crown.rotation.set(-.054*walk*Math.cos(beat-.72)+.066*land-.071*wave,.031*trot*Math.sin(stride-.949),
     .031*Math.sin(clock*2.77)+.052*walk*Math.sin(beat-.76))
@@ -520,6 +559,15 @@ export function animateSanta(a,f,b,deer) {
     a.hem.position.lerp(v(0,.085,-.014),ride)
     a.hem.quaternion.slerp(a.body.quaternion.clone().invert(),ride)
   }
+  const gather=hold(60.889,61.197,62.367,62.686,t)
+  if(gather){
+    // 靴跟绕过后鞍桥时，左后侧毛边卷到腰下。先放后摆，再落前襟。
+    const roll=hold(60.938,61.273,61.675,61.952,t)
+    const fold=new T.Quaternion().setFromEuler(new T.Euler(.153*roll,0,-.053*roll))
+    a.hem.scale.lerp(v(1.148,.401,1.18),gather)
+    a.hem.position.lerp(v(-.023*roll,.094,-.042*roll),gather)
+    a.hem.quaternion.slerp(a.body.quaternion.clone().invert().multiply(fold),gather)
+  }
   for(const [i,arm] of a.arms.entries()) {
     const side=2*i-1
     const restPos=v(side*.461,.023-.036*walk*Math.cos(beat+i*Math.PI),.21+.154*walk*Math.cos(beat+i*Math.PI))
@@ -532,13 +580,23 @@ export function animateSanta(a,f,b,deer) {
     }
     let f=0,aim,rx=-.29,ry=side*-.39,rz=.211*side
     if(ride){
-      restPos.lerp(v(side*.348,.367+.024*trot*Math.sin(stride*2-1.43),.44),ride)
-      rx=-1.018
+      restPos.lerp(v(side*(.348+.033*smooth(60.357,60.589,t)),.367+.024*trot*Math.sin(stride*2-1.43),.44),ride)
+      rx=mix(rx,-1.018,ride)
     }
+    const balance=hold(60.882,61.433,62.296,62.644,t)
+    if(balance)restPos.lerp(v(side*.65,.296,.244),balance)
     if(support) {
-      aim=local(deer.saddle,side*.141,.112,i===1?.243:-.011)
-      f=support*(i===1?1:1-smooth(61.144,61.876,t))
-      rx=-.743
+      // 右手先松开向外平衡，左手仍握稳靠近颈侧的皮缰。两臂收回时先绕过腰带。
+      const holdFast=i?support*(1-smooth(61.037,61.446,t)):support
+      const left=path(t,[60.885,-.481,.567,.411],[61.161,-.434,.562,.406],
+        [61.402,-.273,.539,.422],[61.551,-.099,.477,.415])
+      const drift=path(t,[61.513,-.597,.421,.331],[61.748,-.555,.675,.234],
+        [61.866,-.547,.692,.217],[62.105,-.589,.394,.303],[62.279,-.617,.292,.248])
+      aim=i?local(deer.saddle,.482,.57,.432):deer.saddle.localToWorld(left)
+        .lerp(a.body.localToWorld(drift),smooth(61.454,61.752,t))
+      f=holdFast
+      rx=mix(rx,-.926,holdFast)
+      ry=mix(ry,-side*.22,holdFast)
     }
     for(const [k,amount] of boxes.entries())if(amount>0) {
       const lift=supportBox(a,arm,k,b,t,i)
@@ -664,6 +722,10 @@ export function animateSanta(a,f,b,deer) {
       f=touch
     }
     const work=hold(62.784,63.051,74.062,74.448,t)
-    grasp(arm,i,restPos,aim,f,[rx,ry,rz],b.santaStride?1:1.169-.169*work)
+    const relax=smooth(arm.release,arm.release+.12,t)
+    // 抚额时拇指翻向指端，先把柔软的掌面送向鹿鼻。
+    const spread=i===petHand?pet:0
+    arm.thumb.rotation.set(-.83*relax+1.81*spread,-side*(.42*relax+.818*spread),0)
+    grasp(arm,i,restPos,aim,f,[rx,ry,rz],b.santaStride?1:1.169-.169*work,Math.max(ride,balance))
   }
 }

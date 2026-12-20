@@ -225,7 +225,7 @@ export function makeWeather(root) {
       }
     }
     if(s.root.visible){
-      for(const start of [62.036,62.167])field.spray(s.root.position,t-start,22,b.santaYaw)
+      for(const {start,point,heading} of b.santaPrints??[])field.spray(point,t-start,22,heading)
       for(const start of [74.308,74.606])field.spray(s.arms[1].grip.getWorldPosition(v()),t-start,16,b.santaYaw,.752,true)
       for(const [j,start] of [63.08,67.09,70.49].entries()) {
         const age=t-start

@@ -676,16 +676,53 @@ function bands(root) {
 }
 
 function reins(strip,t,d,s) {
-  for(const side of sides) {
-    const hand=s.arms[side===1?1:0].grip.getWorldPosition(v())
-    const start=d.collar.localToWorld(v(side*.227,.024,.042))
-    const saddle=d.saddle.localToWorld(v(side*.172,.11,.239))
-    const end=hand.lerp(saddle,smooth(60.57,60.985,t))
-    const bend=start.clone().lerp(end,.36)
-    bend.y-=.132+.042*Math.cos(t*15.721)
-    const tick=start.clone().lerp(end,.766)
-    tick.y-=.089+.039*Math.cos(t*19.331)
-    strip.add([start,bend,tick,end],.016,.006,'#78412a',up,.317,true)
+  const turns=[]
+  for(const [i,side] of sides.entries()) {
+    const palm=s.arms[i].end
+    const start=d.collar.localToWorld(v(side*.258,.006,.006))
+    const latch=d.latch(i)
+    const release=s.arms[i].release
+    const drop=smooth(release,release+.497,t)
+    // 手指松开后皮带从释放处回落，不能继续追随已经张开的手臂。
+    const slip=smooth(release,release+.11,t)
+    const open=smooth(release+.073,release+.216,t)
+    const attach=palm.localToWorld(v(-(.059+.027*slip)*side,-.099-.149*slip,.04-.089*slip))
+    const free=d.saddle.localToWorld(i?v(.437,.572,.438):v(-.247,.503,.417))
+    attach.lerp(free,open)
+    const end=attach.lerp(latch,drop)
+    const swing=Math.sin(Math.PI*drop)
+    const outward=v(side,0,0).applyQuaternion(d.root.getWorldQuaternion(new T.Quaternion()))
+    end.addScaledVector(outward,.062*swing)
+    end.addScaledVector(d.root.getWorldDirection(v()),.156*swing)
+    const tight=smooth(60.439,60.912,t)*(1-drop)
+    const slack=mix(.091+.03*Math.cos(t*15.721),.012,tight)
+    const bend=start.clone().lerp(end,.361)
+    const back=start.clone().lerp(end,.739)
+    bend.addScaledVector(outward,.046+.069*swing)
+    back.addScaledVector(outward,.017+.066*swing)
+    bend.y-=mix(slack,.086,drop)
+    back.y-=mix(slack*.687,.068,drop)
+    if(drop){
+      // 鹿扭头时内侧卷匣跟着颈部转。余带要先绕出肩峰，再落向鞍扣。
+      const turn=drop*(1-smooth(.077,.245,d.body.worldToLocal(start.clone()).x*side))
+      bend.addScaledVector(outward,.177*turn).addScaledVector(d.root.getWorldDirection(v()),.096*turn)
+      back.addScaledVector(outward,.093*turn)
+      const room=smooth(62,62.469,t)
+      if(room){
+        const p=d.body.worldToLocal(back)
+        p.x+=side*room*Math.max(0,.362-p.x*side)
+        d.body.localToWorld(p)
+      }
+    }
+    const clasp=palm.localToWorld(v(-(.069+.027*slip)*side,-.154-.149*slip,.002-.089*slip))
+    clasp.lerp(back.clone().lerp(end,.515),open)
+    // 以渲染用的皮带中心线计长。两只回卷匣独立转动，手指松开后带尾扣回鞍侧。
+    const length=strip.add([start,bend,back,clasp,end],u=>.013-.0031*smooth(.61,.86,u),.006,'#744126',outward,.189,true)
+    turns.push((length-.527)/.027)
+  }
+  for(const [i,a] of turns.entries()){
+    const mark=r=>d.collar.localToWorld(v(.264*sides[i],.006+r*Math.sin(a),.033+r*Math.cos(a)))
+    strip.add([mark(.007),mark(.022)],.0027,.0022,'#dfb773',v(1,0,0).applyQuaternion(d.collar.getWorldQuaternion(new T.Quaternion())))
   }
 }
 
@@ -768,7 +805,7 @@ export function makeWorkbench(root,plan,actors) {
       middle.z+=.084*Math.sin(t*9.931)*slack
       strip.add([eye,middle,end],.0112*open,.0047*open,'#dda857',v(1,0,0),.9,true)
     }
-    if(t>=53.061&&t<=62.173)reins(strip,t,d,santa)
+    if(d.root.visible)reins(strip,t<5?80:t,d,santa)
     strip.commit()
   }
   return {update,bin,lift,levers,rockerSeat,roost,pulley,spool,cords:strip}

@@ -92,7 +92,7 @@ function tailoring(s,body,hem) {
     c.multiplyScalar(.74+.262*depth+.032*Math.cos(u*TAU*17))
   }
   s.loft(body,claret,WOOL,[
-    [-.196,.32,.27],[-.146,.468,.414,.004],[-.082,.455,.398,.014],
+    [-.187,.427,.388,.004],[-.146,.468,.414,.004],[-.082,.455,.398,.014],
     [.031,.439,.391,.025],[.132,.43,.389,.027],[.22,.427,.368,.026],
     [.272,.406,.341,.032],[.368,.415,.353,.024],[.469,.387,.329,.011],
     [.564,.345,.287,.009],[.635,.248,.19,.014],[.676,.179,.165,.032],
@@ -404,6 +404,16 @@ export function makeSanta(parent) {
   const arms=sides.map(side=>glove(s,body,side))
   const legs=sides.map(side=>boot(s,hip,side))
   const bag=parcelBag(s,body)
+  // 拇指根保留一片饱满的皮革，指尖可单独内收，在掌侧留出一条夹缰的窄槽。
+  for(const [i,arm] of arms.entries()){
+    const inward=1-2*i
+    arm.release=i?61.068:61.449
+    arm.thumb=s.joint(arm.end,.052*inward,-.11,.089)
+    s.string(arm.thumb,'#793621',HIDE,[
+      [0,0,0,.018],[.014*inward,.006,-.007,.019],[.026*inward,.009,-.021,.017],
+      [.03*inward,.01,-.038,.015],[.03*inward,.012,-.049,.012],[.027*inward,.012,-.058,.003],
+    ],{sides:12})
+  }
   s.volume(body,.38,0,.241,.009)
   const chest=s.target(body,.404,0,.348,.034)
   s.target(features.head,.261,0,0,.014)
