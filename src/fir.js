@@ -332,13 +332,20 @@ function levels(scene,models,material,items,shade,plan,type) {
     patches.push({obj,variants,bounds,inner:j===32,parts})
   }
   function update(eye,quality) {
-    const distance=Math.hypot(eye.x,eye.z)
+    const distance=Math.hypot(eye.x,eye.z),t=uniforms.uStory.value
+    // 退镜横移时，侧后方的新梢一露面就使用外冠等级。叠化中的另一台近景机位单独判断。
+    const growing=t>=5&&(t<=24.05||t<24.53&&distance>11)
     for (const {obj,variants,bounds,inner} of patches) {
       const p=bounds.center
-      const radial=(p.x*eye.x+p.z*eye.z)/(distance*Math.hypot(p.x,p.z)+.001)
-      let level=(inner||radial<-.3)?0:1
+      const radius=Math.hypot(p.x,p.z)
+      const radial=(p.x*eye.x+p.z*eye.z)/(distance*radius+.001)
+      const revealed=growing&&p.x<0&&p.z>-.54*radius
+      const rear=radial<-.3&&!revealed
+      let level=inner||rear?0:1
       if(level===1&&quality<.85)level=3
-      if(!inner && radial>.17 && p.distanceTo(eye)<(quality<.85?4.36:5.6)) level=2
+      // 低枝伸向镜头，退开时仍保留每根针叶的弧度。自由近看可继续提高任何朝向的细节。
+      const foreground=growing&&quality>=.85&&type==='twig'&&p.z>2
+      if(!inner&&(foreground||radial>.17&&p.distanceTo(eye)<(quality<.85?4.36:5.6)))level=2
       obj.geometry=variants[level]
     }
   }
