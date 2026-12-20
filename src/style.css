@@ -120,7 +120,7 @@ button > * { pointer-events: none; }
 button svg {
   width: 20px; height: 20px; flex: none; fill: none;
   stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round;
-  filter: drop-shadow(0 1px 1px #04132b70);
+  filter: drop-shadow(0 1px 1px #04132b70) brightness(var(--hover-light,1));
 }
 .panel {
   position: absolute; left: var(--left); bottom: var(--bottom);
@@ -159,6 +159,15 @@ button.panel::after { inset: 2px; }
 }
 button:active { transform: scale(.97); transition-duration: .12s; }
 button:active::after { opacity: 1; background: #e8f3ff16; }
+/* 底光随首帧合成，悬停只升亮。按下时图文随按钮一起绘制，避免缩放单独的低分辨率图层。 */
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) and (forced-colors: none) {
+  button::after { opacity: .018; will-change: opacity; }
+  button:active::after { will-change: auto; }
+  button:not(:active) :is(svg, span, small) { color: var(--warm); will-change: filter; transition: filter .19s; }
+  button:not(:active) :is(span, small) { filter: brightness(var(--hover-light,1)); }
+  button:hover:not(:active) :is(svg, span, small) { --hover-light: 1.1; }
+  #music[aria-pressed=true] svg { color: var(--gold); --hover-light: 1; }
+}
 :where(button,select,#seek):focus-visible {
   outline: 2px solid #ffe3ab; outline-offset: -2px;
   box-shadow: inset 0 0 0 3px #13304d;
