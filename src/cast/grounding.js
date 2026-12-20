@@ -152,8 +152,8 @@ export function makeGrounding(root) {
       const yaw=b.santaYaw
       const dismount=t>53.05&&t<62.15?smooth(61.471,62.083,t):1
       shadow.add(santa.root.position,yaw,1.143,.895,.378*dismount)
-      for(const leg of santa.legs)plant(leg.end,v(0,-.102,.058),.329,.459,yaw,.62)
-      const a=hold(62.52,63.022,63.801,64.08,t)+hold(66.457,67.022,67.801,68.08,t)+hold(69.94,70.431,71.181,71.49,t)
+      for(const [i,leg] of santa.legs.entries())plant(leg.end,leg.pad,.329,.459,b.santaFeet?.[i]?.heading??yaw,.62)
+      const a=b.bagWeight
       if(a)plant(santa.sack,v(0,-.423,0),.623*santa.sack.scale.x,.577*santa.sack.scale.z,0,.441*a,.658)
     }
     for(const a of [rabbit,squirrel]) {

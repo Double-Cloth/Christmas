@@ -19,6 +19,8 @@ import { EYE, LIGHT } from '../src/cast/sculpt.js'
 import { capLift, pressureUniforms } from '../src/cast/pressure.js'
 import { along, blocking, goldBeat, hold, liftFrame, parcelBeat } from '../src/cast/blocking.js'
 import { hoofContact, hoofOffset, trot } from '../src/cast/riders.js'
+import { handles, handoff, uncover } from '../src/cast/carry.js'
+import { landTime } from '../src/wrapping.js'
 import { forks, handhold, loaded, perchRadius, perchWidth } from '../src/cast/climb.js'
 import { rigging } from '../src/cast/hoist.js'
 import { starBeat } from '../src/cast/star.js'
@@ -721,6 +723,70 @@ test('低枝按帽檐和松鼠耳尖受力，逆序定位、减少动态与回�
       run(t,16/9,{reduced})
       assert.equal(hat.w,0)
       assert.equal(ear.w,0)
+    }
+  }
+})
+
+test('三次递送的风箱托盘、提耳、撑杆和双靴按正反 60 Hz 复采',()=>{
+  const packs=makeGifts(new Group(),materials(),{contact(){}})
+  const round=makeRound({pool:['camera'],seed:777},7177)
+  const parcels=['green','ivory','red'].map(id=>packs.boxes[id].body)
+  const shafts=parcels.map(box=>box.getObjectByName('提耳'))
+  const bare=santa.legs.map(leg=>vertices(santa,leg.end,p=>p.y<-.103))
+  const gloves=santa.arms.map(arm=>[arm.end,arm.finger].map(node=>[node,vertices(santa,node)]))
+  const up=v(0,1,0),p=v(),last=[]
+  for(const dir of [1,-1]){
+    last.length=0
+    for(let key=0;key<=692;key++){
+      const t=62.662+(dir===1?key:692-key)/60
+      const b=run(t)
+      packs.update({time:t,story:t,work:b,round})
+      assert.ok(b.santaFeet.some(m=>m.weight))
+      for(const [i,leg] of santa.legs.entries()){
+        const mark=b.santaFeet[i]
+        assert.equal(leg.upper.userData.stretch,1)
+        if(!mark.weight){last[i]=null;continue}
+        const foot=leg.end.localToWorld(leg.pad.clone())
+        near(foot,mark.point,.00001)
+        if(last[i])near(last[i],foot,.00001)
+        else last[i]=foot
+        let floor=Infinity
+        for(const v0 of bare[i]){
+          p.copy(v0).applyMatrix4(leg.end.matrixWorld)
+          floor=Math.min(floor,p.y-terrain(p.x,p.z))
+        }
+        assert.ok(Math.abs(floor)<.01,t+' 秒提盒靴底离雪 '+floor)
+      }
+      const {lead,reel,eyelet}=santa.harness
+      near(world(lead),world(reel))
+      near(lead.localToWorld(v(0,.25,0)),world(eyelet))
+      for(const [i,spec] of gifts.entries()){
+        if(t<uncover[i]||t>landTime[i])continue
+        const box=b.boxes[i]
+        near(world(parcels[i]),box)
+        if(t<=uncover[i]+handoff[i]){
+          near(world(santa.tray),box,.00001)
+          near(santa.bellows.localToWorld(v(0,1,0)),santa.tray.localToWorld(v(0,-.036,0)))
+          continue
+        }
+        const {bar,side,length}=handles(spec,i,t)
+        for(const [j,arm] of santa.arms.entries()){
+          if(i===2&&j===0&&t>72.059)continue
+          assert.equal(arm.upper.userData.stretch,1)
+          const s=(j*2-1)*side
+          near(shafts[i].localToWorld(v(0,-length,s*bar.z)),along(box,spec.yaw,bar.x,bar.y,s*bar.z))
+          const a=world(arm.grip).sub(box).applyAxisAngle(up,-spec.yaw)
+          assert.ok(Math.abs(a.x-side*(spec.w*.5+.0806))<.001)
+          assert.ok(Math.abs(a.z-s*(bar.z-.026))<.001)
+          let contact=Infinity
+          for(const [node,pts] of gloves[j])for(const q of pts){
+            p.copy(q).applyMatrix4(node.matrixWorld).sub(box).applyAxisAngle(up,-spec.yaw)
+            const z=Math.max(0,Math.abs(p.z-s*bar.z)-.106)
+            contact=Math.min(contact,Math.hypot(p.x-bar.x,p.y-bar.y,z)-.016)
+          }
+          assert.ok(Math.abs(contact)<.0026,t+' 秒掌面偏离提耳 '+contact)
+        }
+      }
     }
   }
 })
