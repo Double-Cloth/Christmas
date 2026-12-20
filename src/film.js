@@ -218,5 +218,5 @@ export function createFilm(canvas, camera) {
     shadows.dispose()
     sceneBuffer.samples = 0
   }
-  return { renderer, render, resize, warm, releaseBuffers, bake:shadows.bake }
+  return { renderer, render, resize, warm, releaseBuffers, shadows }
 }

@@ -59,7 +59,7 @@ async function start() {
   const localShadow=makeLocalShadow(film.renderer)
   const ui=controls(canvas,rig,fir,plan,ornaments,cast,gifts,contents,house,story)
   const air=makeAtmosphere(scene,house,plan,ornaments.entries,ui.picker.banks)
-  let quality=1,seed=null,bucket=null,options={},warmed=null
+  let quality=1,seed=null,options={},warmed=null
   let stillVersion=-1,stillHover,stillMotion,resizePending=false
   function resize() {
     if(innerWidth<1||innerHeight<1)return
@@ -68,24 +68,28 @@ async function start() {
     rig.resize(innerWidth,innerHeight)
     film.resize(innerWidth,innerHeight,quality)
   }
-  function invalidate(){bucket=null}
+  const invalidate=film.shadows.invalidate
   const shadowView=new T.Vector3(0,4,18.15)
-  function bake(phase) {
+  function bake(phase,render) {
     // 静态影使用固定的正面细节和无风姿态，不能取决于从哪个机位拖到这一秒。
     const moving=[cast.root,gifts.packs,snow.root,lights.g,memory.root,ornaments.root,homeward.root,air.root]
     const saved=moving.map(x=>x.visible)
-    const {uGrowth,uStory,uWind}=uniforms
-    const growth=uGrowth.value,t=uStory.value,wind=uWind.value
+    const {uGrowth,uStory,uWind,uForest,uTime}=uniforms
+    const growth=uGrowth.value,t=uStory.value,wind=uWind.value,drift=uForest.value,time=uTime.value
     uGrowth.value=phase
     uStory.value=-1
-    uWind.value=0
+    uTime.value=phase
+    uWind.value=uForest.value=0
     moving.forEach(x=>x.visible=false)
-    fir.update(shadowView,quality)
-    try {film.bake(scene,quality)}
-    finally {
+    try {
+      fir.update(shadowView,quality)
+      render(scene)
+    }finally {
       uGrowth.value=growth
       uStory.value=t
       uWind.value=wind
+      uForest.value=drift
+      uTime.value=time
       moving.forEach((x,i)=>x.visible=saved[i])
       fir.update(camera.position,quality)
     }
@@ -174,11 +178,7 @@ async function start() {
     snow.root.visible=effects
     snow.update(reduced?0:time,quality,view.macro)
     lights.update(wish,effects,reduced,work,quality)
-    const phase=previous&&t<24?Math.max(9,Math.floor(t/1.5)*1.5):24
-    if(bucket!==phase){
-      bucket=phase
-      bake(phase)
-    }
+    film.shadows.update(uniforms.uGrowth.value,quality,bake)
     contents.expose(s.gift)
     localShadow.update(s.gift,s.gift&&gifts.boxes[s.gift.slot],quality)
     const veil=effects?veilAt(t,entry.yaw,reduced):0
