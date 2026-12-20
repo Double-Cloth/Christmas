@@ -168,6 +168,39 @@ test('射门前及进球、跳起、落地、回球的中景留住场边两位�
   }
 })
 
+test('三座车站从雪地起跳、踩实观车板到发车和到站，雪兔的耳尖与两脚均留在画内',()=>{
+  const {scene,mats,gifts,contents,rig}=studio()
+  const cast=makeCast(scene,mats,planTree())
+  const story=makeStory({pool:['train'],seed:777},7177),{s}=story
+  contents.prepare(s.round)
+  const hop=[1.851,1.941,2.081,2.197,2.314,2.397,2.449,2.518,2.641,2.762,2.84,3.65,4.3,5.6,performances.train.show]
+  for(const slot of slots)for(const reduced of [false,true]){
+    story.free()
+    story.open(slot)
+    const gift=s.gift,pack=gifts.boxes[slot],item=contents.models[slot]
+    for(const action of [null,'engine']){
+      if(action)assert.ok(story.operate(action))
+      for(const t of action?[.33,1.012,1.27,1.576,2.943,5.87,7.13,7.6]:hop){
+        gift.elapsed=action?t:0
+        gift.show=action?performances.train.show+t:t
+        gift.age=untying+gift.show
+        const frame={story:null,time:playSeconds('gift',gift.age),gift,round:s.round,reduced,quality:1}
+        gifts.update(frame)
+        contents.update(frame)
+        cast.update(frame)
+        for(const [w,h]of sizes){
+          rig.resize(w,h)
+          rig.direct(giftView(gift,pack,item,rig.freeView(),w/h,reduced))
+          const bound=extent(cast.actors.rabbit,rig.camera)
+          assert.ok(bound<.97,`${slot} ${action} ${w}×${h} 减动 ${reduced} 第 ${t} 秒 轮廓 ${bound}`)
+          const head=pack.root.localToWorld(trainHead(gift)).project(rig.camera)
+          assert.ok(Math.max(Math.abs(head.x),Math.abs(head.y))<.92&&Math.abs(head.z)<1)
+        }
+      }
+    }
+  }
+})
+
 test('三盒相机从初展到重拍、翻片与复开逐帧检查两路机位，提前收纳不叠第三路',()=>{
   let reads=0
   const {gifts,contents,rig}=studio({

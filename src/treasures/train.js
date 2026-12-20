@@ -733,17 +733,23 @@ export function makeTrain(ctx) {
     const follow=smooth(0,1.012,ride)*(1-smooth(1.27,2.943,ride))
     const stop=smooth(5.87,7.13,ride)+(state.returning?1-smooth(0,.814,ride):0)
     const idle=smooth(4.61,6.32,show)
-    const f=reduced?0:1
-    // 小红盒的车站更小，兔子的真实尺寸保持不变。全景向左上轻移，让耳尖与车尾都有余量。
-    const rabbit=smooth(.817,2.347,show),small=ctx.slot==='red'
+    // 板面离雪地的高度和每只盒子的起跳点不同。让出左上角，等后跟踩实再推回站台。
+    const small=ctx.slot==='red',low=ctx.slot==='green'
+    if(reduced)return {
+      aim:v(small?-.453:-.343,small?.587:low?.328:.409,.037),
+      radius:small?3.903:3.162,wide:small?3.139:2.559,yaw:.147,pitch:.481,fov:31,
+    }
+    const rabbit=smooth(.651,2.163,show)
+    const jump=smooth(.523,1.867,show)*(1-smooth(2.498,3.995,show))
     return {
-      aim:v(f*(.029*bridge+.052*follow)-rabbit*(small?.197:.139),
-        .12-f*(.059*lock-.032*bridge)+rabbit*(small?.283:.168),
-        f*(.166*lock+.047*start+.058*follow+.042*stop)),
-      radius:2.541-f*(.422*lock+.045*bridge+.116*start+.134*follow+.114*stop)+rabbit*(small?.397:.117),
-      wide:1.632+rabbit*(small?.455:.349),
-      yaw:.173+f*(.174*bridge+.167*start-.37*idle+.289*follow+.063*stop),
-      pitch:.602-f*(.243*lock+.206*bridge+.287*start+.086*follow-.136*stop),fov:31,
+      aim:v(.029*bridge+.052*follow-rabbit*(small?.197:.139)-jump*(small?.243:low?.217:.123),
+        .12-.059*lock+.032*bridge+rabbit*(small?.283:.168)+jump*(small?.175:low?.046:.109),
+        .166*lock+.047*start+.058*follow+.042*stop),
+      radius:2.541-.422*lock-.045*bridge-.116*start-.134*follow-.114*stop+
+        rabbit*(small?.397:.117)+jump*(small?.936:low?.417:.537),
+      wide:1.632+rabbit*(small?.455:.349)+jump*(small?.878:low?.613:.416),
+      yaw:.173+.174*bridge+.167*start-.37*idle+.289*follow+.063*stop,
+      pitch:.602-.243*lock-.206*bridge-.287*start-.086*follow+.136*stop,fov:31,
     }
   }
   return {
