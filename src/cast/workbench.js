@@ -149,9 +149,32 @@ function steplift(s,bin) {
 function roosts(root,plan) {
   const random=sequence(734)
   const stem=sequence(19)
+  const frost=sequence(1147)
+  const shells=(plan?.ornaments??[]).filter(item=>item.type!=='bow')
   const beds=[],sprigs=[]
   const grain=(c,p,u,t)=>c.multiplyScalar(.78+.17*Math.cos(TAU*u*4+t*2)+.19*Math.sin(TAU*u*9-t*4))
   let s=workshop(root,'roosts'),count=1
+  // 每簇针从同一段侧木抽出。每针两个三角面，共享原枝的蒙皮与绘制批次。
+  function spray(twig,bind,p,q,scale,roof) {
+    const axis=q.clone().sub(p).normalize()
+    const edge=v().crossVectors(axis,up).normalize()
+    const shade=(c,_,u,t)=>c.multiplyScalar((.69+t*.52)*(.86+.23*u))
+    const tint=['#164535','#265c43','#174632','#346349']
+    for(let i=0;i<28;i++){
+      const t=(i+frost(.09,.87))/28,side=i%2?1:-1
+      const base=p.clone().lerp(q,t)
+      const length=frost(.058,.154)*scale*(1-.35*t)
+      const span=frost(.004,.0085)*scale
+      const end=base.clone().addScaledVector(axis,length*(.54+t*.33))
+        .addScaledVector(edge,length*side*frost(.35,.93))
+      end.y=Math.min(roof,end.y+length*frost(-.348,.778))
+      if(shells.some(o=>end.distanceToSquared(o.point)<(o.radius+.026)**2))continue
+      const normal=v().crossVectors(end.clone().sub(base),up).normalize()
+      normal.y=frost(-.63,.63)
+      s.plane(twig,tint[i%4],WOOD,1,1,(u,k)=>
+        (k?end:base).clone().addScaledVector(normal,(u*2-1)*span*(k?.053:1)),{bind,tint:shade})
+    }
+  }
   function branch(a,b,rise=.046,cushion=false,id=null) {
     if(count+2>48){
       beds.push(s.finish())
@@ -186,12 +209,40 @@ function roosts(root,plan) {
         [...p,.005],[...p.clone().lerp(q,.62),.006],[...q,.0003],
       ],{sides:3,rings:3,bind:()=>bind(u)})
     }
+    if(id){
+      const count=Math.max(4,Math.round(11*origin.distanceTo(end)))
+      for(let i=0;i<count;i++){
+        const u=.136+.752*(i+frost(.11,.92))/count
+        const stem=curve.getPoint(u),f=curve.getTangent(u)
+        const side=v().crossVectors(f,up).normalize().multiplyScalar(i%2?1:-1)
+        const size=frost(1.024,1.633)*(id==='crown'?.48:1)
+        const tip=stem.clone().addScaledVector(side,size*frost(.093,.202)).addScaledVector(f,size*frost(.124,.244))
+        const roof=u>.661?end.y-.006:end.y+.132
+        tip.y=Math.min(roof,tip.y+frost(-.066,.056))
+        if(shells.some(o=>tip.distanceToSquared(o.point)<(o.radius+.054)**2))continue
+        const fixed=()=>bind(u)
+        s.string(twig,'#3b342a',WOOD,[[...stem,.012],[...tip,.002]],{bind:fixed,sides:5,rings:2})
+        spray(twig,fixed,stem,tip,size,roof)
+        if(u<.66&&i%3!==0&&Math.abs(tip.y-stem.y)<.57*tip.distanceTo(stem)){
+          // 侧梢的雪从木芯内部起落，随侧梢整体压弯，留出落爪一侧的净空。
+          const r=frost(.016,.035)*size
+          const points=[.04,.23,.49,.71,.91].map((t,j)=>{
+            const p=stem.clone().lerp(tip,t)
+            const h=Math.sin(j*Math.PI/4)
+            p.y+=h*r*.31
+            return [...p,.002+h*r,.002+h*r*.612]
+          })
+          s.string(twig,'#aabcca',POWDER,points,{bind:fixed,sides:7,rings:8,plume:.061})
+        }
+      }
+    }
     if(cushion)for(const side of sides) {
       const snow=Array.from({length:6},(_,i)=>{
         const q=curve.getPoint(.28+i*.11)
-        q.z+=side*.021
-        q.y+=id?.032:.014
-        return [...q,.004+.03*Math.sin(i/5*Math.PI),.004+.022*Math.sin(i/5*Math.PI)]
+        const h=Math.sin(i/5*Math.PI)
+        q.z+=side*(id?.018:.008)*h
+        q.y+=(id?.029:.012)*h
+        return [...q,.004+.044*h,.004+.026*h]
       })
       s.string(twig,'#a9bbc8',POWDER,snow,{sides:8,plume:.068,bind:t=>bind(.28+.55*t)})
     }
@@ -219,12 +270,7 @@ function roosts(root,plan) {
         const p=along(axle,bearing,side*.017,-.011,z-.116)
         const q=along(axle,bearing,side*x,y,z)
         s.string(tip,'#392d23',WOOD,[[...p,.011],[...q,.001]],{sides:5,rings:3})
-        for(let i=0;i<14;i++){
-          const base=p.clone().lerp(q,stem(.19,.995))
-          const dir=stem(-.26,1.138)
-          const dest=along(base,bearing,side*dir*.066,stem(-.041,.036),stem(.028,.094))
-          s.string(tip,i%3?'#13332a':'#29503b',WOOD,[[...base,.004],[...dest,.0002]],{sides:3,rings:1})
-        }
+        spray(tip,null,p,q,stem(.463,.972),bed.y-.017)
       }
     }
   }
