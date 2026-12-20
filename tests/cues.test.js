@@ -14,6 +14,7 @@ import { goldBeat, parcelBeat } from '../src/cast/blocking.js'
 import { rigging } from '../src/cast/hoist.js'
 import { starBeat } from '../src/cast/star.js'
 import { lidTap } from '../src/cast/track.js'
+import { drawbar } from '../src/cast/tow.js'
 import { stage } from '../src/cast/staging.js'
 import { makeMusicBox, melody } from '../src/treasures/musicBox.js'
 import { makeCameraGift } from '../src/treasures/camera.js'
@@ -399,6 +400,48 @@ test('展枝由低到高，三次落粉声都有承雪后正在下落的实体�
     }
   }
   assert.ok(!score.some(([t])=>t>=23&&t<23.8))
+})
+
+test('推篮先听见双掌触柄，再听到篮底滑动，落雪声只留第一跳和松爪前两处',()=>{
+  const cast=makeCast(new Group(),{},plan)
+  const at=t=>cast.update({story:t,time:t,aspect:16/9,seed:7177,quality:1})
+  const pads=times(score,'pat',23,26)
+  assert.equal(pads.length,1)
+  const [touchBar]=pads
+  const {rabbit}=cast.actors
+  const palmGap=(t,i)=>{
+    const {tow}=at(t)
+    const palm=rabbit.arms[i].end,p=v()
+    let gap=Infinity
+    for(const batch of rabbit.blocks){
+      const {position,bone}=batch.geometry.attributes
+      for(let j=0;j<bone.count;j++){
+        if(bone.getX(j)!==palm.userData.bone||bone.getZ(j)>0)continue
+        p.fromBufferAttribute(position,j).applyMatrix4(palm.matrixWorld).sub(tow.arms[i])
+        gap=Math.min(gap,Math.hypot(p.x,p.y,Math.max(0,Math.abs(p.z)-.046))-drawbar.radius)
+      }
+    }
+    return gap
+  }
+  for(const i of [0,1]){
+    assert.ok(palmGap(touchBar-.04,i)>.001)
+    near(palmGap(touchBar,i),0,.001)
+  }
+  const grain=times(score,'grain',23,26)
+  assert.equal(grain.length,2)
+  const [slide,press]=grain
+  const origin=at(slide-.01).basket
+  near(origin.distanceTo(at(slide).basket),0)
+  assert.ok(origin.distanceTo(at(slide+.001).basket)>0)
+  assert.equal(at(press).tow.load,1)
+  const snow=times(score,'snow',23,26)
+  assert.deepEqual(snow,[24.472,25.244])
+  for(const t of snow){
+    assert.ok(at(t-.002).rabbitFeet.every(p=>!p.weight))
+    const feet=at(t).rabbitFeet
+    assert.equal(feet.length,2)
+    assert.ok(feet.every(p=>p.kind==='snow'&&p.weight===1))
+  }
 })
 
 test('踏板、双爪、攀枝和接礼的拟音对齐实际受力，腾空期间不提前踩雪',()=>{
