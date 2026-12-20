@@ -104,7 +104,10 @@ export function growFir(plan) {
     const tip=curve(1)
     green(tip,tip.clone().add(polar(.146*scale,angle,.044*scale)),scale,twist,hue)
   }
-  const trunk=t=>v(.037*Math.sin(t*1.66),t,.022*Math.sin(t*1.37))
+  const trunk=t=>{
+    const seated=smooth(8.57,8.98,t)
+    return v(mix(.037*Math.sin(t*1.66),.003,seated),t,.022*Math.sin(t*1.37)*(1.-seated))
+  }
   const radius=y=>.193*(1.-y/9.82)**1.12+.019
   for(let i=0;i<39;i++){
     const y=i*.235
@@ -127,17 +130,17 @@ export function growFir(plan) {
       if(z<-.74 && y>2.36 && y<3.8) len*=1.044
       if(z<-.79 && x<-.08 && y>5.5 && y<6.8) len*=.8
       const top=smooth(6.5,8.5,y)
-      limb(trunk(rootY), angle,len-.085,tip-rootY+top*.18,rand(.88,1.11)-top*.19,age)
+      limb(trunk(rootY-(k===12?.236:0)), angle,len-.085,tip-rootY+top*.18,rand(.88,1.11)-top*.19,age)
     }
   }
   // 主梢只长几根参差的新芽，给星座套筒留出位置。
   for(let i=0;i<7;i++) {
     const a=i*2.4
     const len=rand(.087,.276)
-    const base=trunk(8.32+i*.04)
+    const base=trunk(8.26+i*.037)
     fan(base,polar(len,a,rand(.085,.216)),a,.68,.07,.94,.19)
   }
-  for (let i=0;i<3;i++) green(trunk(8.38+i*.14),trunk(8.56+i*.14),.65,.1,1.2)
+  for (let i=0;i<4;i++) green(trunk(8.36+i*.14),trunk(8.52+i*.14),.64-.041*i,.1,1.2)
 
   // 从已有承重枝上找相邻枝杈，长出专门承托挂线的叉枝。
   for(const item of plan.ornaments) {

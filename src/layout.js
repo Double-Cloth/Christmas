@@ -133,6 +133,9 @@ export function stringLights(plan,twigs) {
     if(i===79)pos.set(-1.127,3.511,1.847)
     if(i===267)pos.set(-.902,7.137,.988)
     if(i===269)pos.set(-.463,7.51,1.064)
+    if(i===274||i===276||i===277)pos.z*=.61
+    if(i===297)pos.set(-.243,8.47,-.171)
+    if(i===299)pos.set(-.126,8.645,-.104)
     for(const o of plan.ornaments) {
       const space=o.size+.113
       if(pos.distanceTo(o.point)<space) {
