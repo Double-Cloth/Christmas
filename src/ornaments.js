@@ -3,6 +3,7 @@ import { bow, etching, joinParts, ring, sphere, starPoint, tube, polygon } from 
 import { attribute, common, group, mesh, surface, TAU, v, shader, clamp, smooth, up, random, uniforms } from './shared.js'
 import { GOLD, RED, ICE, goldBeat, goldLoad, hold } from './cast/blocking.js'
 import { globeLoad, hanger, rigging } from './cast/hoist.js'
+import { hookScale, hookDrop, hookWind } from './cast/climb.js'
 import { cradle, guideStar, starBeat, unfold } from './cast/star.js'
 import { reflection, worldVertex } from './materials.js'
 
@@ -263,13 +264,21 @@ export function makeOrnaments(scene,plan,m) {
     entry.body=body
     const top=type==='ice'?2.96:1.39
     const length=Math.max(.02,drop-r*top)
-    if(i===GOLD){
+    if(i===GOLD||i===RED){
       const line=group(pivot)
       const loop=group(pivot)
       entry.tether={line,loop}
       fit(line,entry,cord,m.string)
       // 挂环内径大于实际承重枝，在枝梢上套进后向分叉处滑动。
-      fit(loop,entry,hook,m.bronze,v(),r*1.76)
+      fit(loop,entry,hook,m.bronze,v(),i===GOLD?r*1.76:hookScale)
+      if(i===RED){
+        // 吊杆从铜环下沿摆动，环本身留在木梢的受力点。
+        const seat=hookDrop+.093*hookScale
+        const joint=group(pivot,v(0,-seat,0))
+        joint.add(body)
+        body.position.y+=seat
+        entry.joint=joint
+      }
     }else if(i===0){
       // 双耳保持竖直。球在横销下端摆动，两只耳不会跟着球壳晃出闩销。
       const {eyeScale,eyeY,spacing,seat}=hanger
@@ -372,14 +381,22 @@ export function makeOrnaments(scene,plan,m) {
       moving.rotation.z=reduced?0:swing+settle*.57+wind
       moving.rotation.x=reduced?0:settle*.87
       if(e.tether){
-        if(age>=0)pivot.position.y-=goldLoad(t)
+        if(age>=0){
+          if(i===GOLD)pivot.position.y-=goldLoad(t)
+          else pivot.position.add(hookWind(item))
+        }
         const {line,loop}=e.tether
-        if(age<0&&work?.lift)loop.position.copy(pivot.worldToLocal(work.lift.ring.clone()))
-        else loop.position.set(0,0,0)
-        const tip=v(0,item.radius*1.334-item.drop,0)
-        const direction=loop.position.clone().sub(tip)
-        line.position.lerpVectors(tip,loop.position,.5)
-        line.scale.set(.0039,direction.length()+.005,.0039)
+        const carried=i===GOLD?work?.lift?.ring:work?.redLoop
+        if(age<0&&carried)loop.position.copy(pivot.worldToLocal(carried.clone()))
+        else loop.position.set(0,i===GOLD?0:-hookDrop,0)
+        const eye=loop.position.clone()
+        if(i===RED)eye.y-=hookScale*.093
+        const tip=i===RED?pivot.worldToLocal(e.body.localToWorld(v(0,item.radius*1.414,0))):
+          v(0,item.radius*1.334-item.drop,0)
+        const direction=eye.clone().sub(tip)
+        line.position.lerpVectors(tip,eye,.5)
+        const gauge=i===RED?.00283:.0039
+        line.scale.set(gauge,direction.length()+(i===RED?.003:.005),gauge)
         line.quaternion.setFromUnitVectors(up,direction.normalize())
       }
     }

@@ -404,7 +404,9 @@ export function animateSquirrel(a,f,b) {
   const flick=hold(31.389,31.609,32.126,32.525,t)
   const bow=hold(31.104,31.402,33.399,33.84,t)
   const tug=arc(32.288,33.332,t)
-  const red=hold(35.473,35.711,36.944,37.168,t)
+  const red=hold(35.453,35.608,36.95,37.134,t)
+  const faceRed=hold(35.389,35.59,37.218,37.359,t)
+  const passRed=hold(57.264,57.443,57.567,57.737,t)
   const ice=hold(37.552,37.749,39.335,39.628,t)
   const globe=hold(41.219,41.507,rigging.release,47.928,t)
   const riding=t>=41.284&&t<=47.763
@@ -449,6 +451,14 @@ export function animateSquirrel(a,f,b) {
   a.head.rotation.y+=.398*climbing-.171*bow
   a.head.rotation.x+=.117*climbing
   a.head.position.z-=.067*bow
+  // 从肩胛处抬起上身，捧球和回程落脚时都让鼻尖避开玻璃。
+  const guide=hold(35.747,36.174,36.78,37.046,t)
+  const bendRed=hold(35.048,35.259,37.237,37.447,t)
+  a.head.position.x+=.055*guide
+  a.head.position.z-=.029*faceRed+.038*guide+.021*passRed
+  a.body.rotation.x-=.061*faceRed+.164*guide+.469*passRed
+  a.head.rotation.y-=.741*guide+.281*red+.48*passRed
+  a.head.rotation.x+=(.211-.468*hold(36.18,36.54,36.65,36.976,t))*faceRed+.051*passRed
   a.body.rotation.x-=.159*tug
   if(e>=0){
     const spring=arc(.39,.617,e)+arc(1.175,1.373,e)+arc(2.821,3.052,e)+arc(3.585,3.792,e)
@@ -574,7 +584,16 @@ export function animateSquirrel(a,f,b) {
       else target.addScaledVector(v(-.039,-.019,.061),fold)
       contact=bow
     }
-    if(red){target=along(b.red,b.squirrelYaw,.076*side,-.044,-.085);contact=red}
+    if(red){
+      // 挂环高过枝尖时双掌移向球底，屈肘托住重量。
+      const raise=hold(36.161,36.498,36.681,36.934,t)
+      const low=hold(36.269,36.501,36.74,36.934,t)
+      const at=v(.074*side,-.043,-.081).lerp(v(.081*side,-.072,-.045),low).setLength(.1177)
+      target=along(b.red,b.squirrelYaw,...at)
+      a.arms[i].upper.position.y+=.048*raise
+      a.arms[i].upper.position.z+=.042*raise+.027*red
+      contact=red
+    }
     if(ice){target=along(b.ice,b.squirrelYaw,.091*side,-.016,-.105);contact=ice}
     if(route?.grip){
       const {step,limb,grip}=route
@@ -637,6 +656,7 @@ export function animateSquirrel(a,f,b) {
       contact=edge
     }
     let hint=edge?v(side*(.557+1.116*edge),-1+1.58*edge,-.35-.29*edge):null
+    if(bendRed)hint=v(side*(.557+1.969*bendRed),-1+.292*bendRed,-.35-.5*bendRed)
     const high=i===0?b.listen?.elbow:0
     if(high)hint=v(-.557-1.016*high,-1+2.15*high,-.35+1.5*high)
     if(touch&&i===0){
