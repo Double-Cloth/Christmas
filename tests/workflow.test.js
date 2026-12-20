@@ -61,7 +61,8 @@ test('检查、打包、部署、上网核验逐级成功，依赖 SHA 固定且
     if(name==='deploy-pages')assert.deepEqual(job.permissions,{
       contents:'read',deployments:'read',pages:'write','id-token':'write'
     })
-    else assert.deepEqual(job.permissions,{contents:name==='release-windows'?'write':'read'})
+    else if(name==='release-windows')assert.deepEqual(job.permissions,{contents:'write',deployments:'read'})
+    else assert.deepEqual(job.permissions,{contents:'read'})
   }
   const ci=jobs.ci.steps.map(s=>s.run).filter(Boolean)
   const install='npm ci --include=dev --include=optional'
@@ -188,9 +189,14 @@ function portable(stamp){
 function repository(){
   const origin='https://example.invalid/'+repo
   const baseline={id:7,tag_name:'v1',draft:false,prerelease:false,html_url:origin+'/releases/tag/v1'}
-  const state={writes:[],notes:[],assets:[],latest:old,downloads:0}
+  const state={writes:[],notes:[],assets:[],latest:old,deployed:current,downloads:0}
   let files
   function api(path){
+    if(path==='deployments?environment=github-pages&per_page=100')return state.deployed?
+      [[{id:1,sha:old},{id:3,sha:newer}],[{id:2,sha:state.deployed}]]:[[]]
+    if(path==='deployments/3/statuses?per_page=100')return [[{state:'failure'}]]
+    if(path==='deployments/2/statuses?per_page=100')return [[{state:'inactive'}],[{state:'success'}]]
+    if(path==='deployments/1/statuses?per_page=100')return [[{state:'success'}]]
     if(path.startsWith('releases?'))return [[baseline],state.release?[state.release]:[]]
     if(path==='releases/latest')return state.latest===current?state.release:baseline
     if(path.startsWith('git/matching-refs/tags/')){
@@ -254,6 +260,7 @@ function repository(){
   }
   state.run=async(stamp=1)=>{
     const exe=portable(stamp)
+    let checks=0
     files=new Map([[file,exe],[sums,Buffer.from(digest(exe)+'  '+file+'\n')]])
     if(state.badLocal)files.set(sums,Buffer.from('错误摘要'))
     await execute('release-windows','publish',{
@@ -270,6 +277,7 @@ function repository(){
     },async(url,options)=>{
       assert.equal(String(url),page+'starfall-build.json')
       assert.equal(options.headers,undefined)
+      if(++checks===2)state.beforePublish?.()
       return {status:200,arrayBuffer:async()=>state.stale?Buffer.from('过期'):marker}
     })
   }
@@ -287,6 +295,21 @@ test('先建同 SHA 的草稿，回读两份附件才发布，成品时间戳改
   assert.deepEqual(state.writes,['草稿',file,sums,'发布'])
   assert.equal(state.downloads,4)
   assert.ok(state.notes.join('').includes(state.assets[0].browser_download_url))
+})
+
+test('单独重跑发布时即使缓存命中旧网页也必须匹配最近一次成功部署',async()=>{
+  for(const deployed of [newer,old,null]){
+    const state=repository()
+    state.deployed=deployed
+    await assert.rejects(state.run(),/最近成功的 Pages 部署/)
+    assert.deepEqual(state.writes,[])
+  }
+  const state=repository()
+  state.beforePublish=()=>{state.deployed=newer}
+  await assert.rejects(state.run(),/最近成功的 Pages 部署/)
+  assert.deepEqual(state.writes,['草稿',file,sums])
+  assert.equal(state.release.draft,true)
+  assert.equal(state.latest,old)
 })
 
 test('草稿为空、仅有 EXE 或两份附件齐全时均可从中断处恢复，不覆盖原件',async()=>{

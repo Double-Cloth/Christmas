@@ -266,6 +266,7 @@ jobs:
     timeout-minutes: 20
     permissions:
       contents: write
+      deployments: read
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -336,6 +337,14 @@ jobs:
             check(commit,'Latest 缺少标签')
             return {commit,release}
           }
+          // 单独重跑本作业时，前面的部署检查不会再执行。边缘缓存可能仍在返回旧清单。
+          function deployedCommit(){
+            const records=api('deployments?environment=github-pages&per_page=100',true)
+            for(const item of records.sort((a,b)=>b.id-a.id)){
+              const states=api('deployments/'+item.id+'/statuses?per_page=100',true)
+              if(states.some(entry=>entry.state==='success'))return item.sha
+            }
+          }
           async function guard(){
             const url=new URL('starfall-build.json',page.replace(/\/?$/,'/'))
             check(url.protocol==='https:','网页地址必须使用 HTTPS')
@@ -343,6 +352,8 @@ jobs:
             check(response.status===200,'无法再次核对站点清单，HTTP '+response.status)
             const marker=Buffer.from(await response.arrayBuffer())
             check(hash(marker)===SITE_HASH&&JSON.parse(marker).commit===sha,'站点已变化，停止发布')
+            const deployed=deployedCommit()
+            check(deployed===sha,'最近成功的 Pages 部署为 '+(deployed||'未知')+'，与本次提交不符，停止发布')
             const prior=latest()
             if(prior&&prior.commit!==sha){
               const comparison=api('compare/'+prior.commit+'...'+sha+'?per_page=1')
