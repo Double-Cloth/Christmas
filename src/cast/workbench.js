@@ -247,14 +247,18 @@ function roosts(root,plan) {
     sprigs.push({twig,tip,binding,start,id,bird,origin})
     // 接站杈从脚蹬上沿掠过，短梢往木芯一侧长，留下完整的两条承重段。
     const dock=id==='landing'
+    const lamp=id==='ice1'||id==='red'||id==='star1'
     const mount=b===rigging.guide||b===saddle||b===rigging.pin
-    const folded=id?.startsWith('star')||id==='step2'||id==='ice'||id?.startsWith('down')
+    const folded=id==='red'||id?.startsWith('star')||id==='step2'||id==='ice'||id?.startsWith('down')
     // 让两支从右侧抽出的栖枝接到横木同侧，给前后趾留出扣枝的凹口。
     const end=bird&&bird!=='nest'?along(z,boughs[bird].yaw,.221,0,0):id||bird||mount?z:z.clone().lerp(origin,-.108)
     const mid=origin.clone().lerp(end,.56)
     mid.y-=rise
     // 轴座从右侧绕到横梁正下方，给回收中的左索让出侧摆余量。
     if(b===rigging.pin)mid.x+=.119
+    // 冰晶下的脚杈绕向灯背，红球下的脚杈从灯座下面绕到承重爪心。
+    if(id==='ice1')mid.x+=.178
+    if(id==='red')mid.y-=.126
     const curve=new T.CatmullRomCurve3([origin,mid,end])
     const bearingWeight=id||mount
     const wood=Array.from({length:11},(_,i)=>[...curve.getPoint(i/10),
@@ -269,6 +273,7 @@ function roosts(root,plan) {
       q.y+=random(-.052,.026)
       if(mount)q.lerp(p,.612*smooth(.32,.82,u))
       if(dock)q.lerp(p,.637)
+      if(id==='ice1'||id==='red')q.lerp(p,.431)
       if(id==='down1')q.lerp(p,.47*smooth(.7,.93,u))
       if(bird)q.y=Math.min(q.y,end.y-.043)
       s.string(twig,i%3?'#163128':'#29533b',WOOD,[
@@ -294,13 +299,17 @@ function roosts(root,plan) {
         tip.lerp(stem,.417*droop)
         if(id==='star3'||id==='star5')tip.addScaledVector(f,-.143*droop)
         tip.y-=.064*droop
+        if(lamp){
+          tip.lerp(stem,.539)
+          tip.y-=.063
+        }
         if(dock){
           tip.lerp(stem,.664)
           tip.y=Math.max(end.y-.019,tip.y)
         }
         const fixed=()=>bind(u)
         s.string(twig,'#3b342a',WOOD,[[...stem,.012],[...tip,.002]],{bind:fixed,sides:5,rings:2})
-        spray(twig,fixed,stem,tip,size*(dock?.418:1-.385*droop),roof-.103*droop)
+        spray(twig,fixed,stem,tip,size*(dock?.418:lamp?.59:1-.385*droop),roof-.103*droop)
         if(snow){
           // 侧梢的雪从木芯内部起落，随侧梢整体压弯，留出落爪一侧的净空。
           const r=frost(.016,.035)*size
@@ -368,16 +377,20 @@ function roosts(root,plan) {
       }
     }
   }
+  // 每组改接的支架之后从原来的随机序列继续，其他木芯上的短梢和积雪保持原位。
+  const nextBed={
+    ice1:[2721583096,3978782532],
+    ice2:[1563065250,1020505458],
+    landing:[2720668390,3498990166],
+    home:[306055504,4072631527],
+    star2:[4134036318,843695717],
+  }
   for(const [id,{at,yaw,sag}] of Object.entries(forks)) {
     if(!sag)continue
-    // 仅在组间恢复原枝序的随机起点，避免下行、接站的改动波及归巢和树梢。
-    if(id==='home'){
-      random=sequence(306055504)
-      frost=sequence(4072631527)
-    }
-    if(id==='landing'){
-      random=sequence(2720668390)
-      frost=sequence(3498990166)
+    const seed=nextBed[id]
+    if(seed){
+      random=sequence(seed[0])
+      frost=sequence(seed[1])
     }
     const q=along(at,yaw,0,sag-perchRadius,-.079)
     const a=q.clone()
@@ -392,6 +405,8 @@ function roosts(root,plan) {
     // 末级仍从帽檐会顶起的母枝长出，枝头向树内侧收，避开起升通道。
     if(id==='down3')a.set(-1.03,1.694,1.982)
     if(id==='landing')a.set(-.568,2.646,1.873)
+    // 首级星枝从下层斜向上长，给原木芯上夹住的铜套留出空间。
+    if(id==='star1')a.set(2.054,4.565,1.091)
     branch(a.toArray(),q.toArray(),random(.025,.067)*(id==='landing'?.312:1),random()>.52,id)
   }
   for(const [bird,{at,yaw}] of Object.entries(boughs)) {
