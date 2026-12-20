@@ -4,6 +4,7 @@ import { climb, climbCrown, forks, station } from './climb.js'
 import { hoist } from './hoist.js'
 import { guideStar } from './star.js'
 import { portage, uncover } from './carry.js'
+import { basketAt, drawBasket, inCup, pickup } from './tow.js'
 import { landTime } from '../wrapping.js'
 import { boughs } from './perch.js'
 import { along, arc, ground, hold, hopRoute, path, pose } from './track.js'
@@ -16,8 +17,8 @@ export const globeOffset=t=>globeShift*hold(40.13,41.679,45.646,47.455,t)
 
 // 篮子右沿的活页向下铺成踏板。两副剪叉的杆长不变，滑销只沿上下导槽平移。
 export const liftFrame={
-  pivot:v(.358,.429,-.058),length:.452,depth:.484,thick:.036,
-  beam:.427,rail:.243,base:.273,bracket:.032,rise:.584,
+  pivot:v(.358,.429,.021),length:.452,depth:.556,thick:.036,
+  beam:.427,rail:.243,base:.273,bracket:.056,rise:.584,
 }
 export const goldBeat={jump:26.2,land:26.63,hook:28.03,depart:28.525,snow:28.945}
 export function goldLoad(t) {
@@ -35,8 +36,7 @@ function liftBasket(t,basket,site,rabbit,yaw,gold) {
   hinge.y+=rise*lift-.008*landing
   const top=hinge.y+thick*.5
   const angle=1.998
-  const standing=along(hinge,0,-.227,thick*.5,-.009)
-  const pickup=ground(-3.055,2.587)
+  const standing=along(hinge,0,-.227,thick*.5,-.064)
   const recoil=ground(-3.223,2.591)
   const exit=ground(-2.764,2.984)
   const step=smooth(25.575,25.967,t)
@@ -44,7 +44,7 @@ function liftBasket(t,basket,site,rabbit,yaw,gold) {
   const off=arc(depart,snow,t)
   const approach=smooth(25.127,25.55,t)
   const away=1-smooth(29.421,29.765,t)
-  const prep=pickup.lerp(recoil,step)
+  const prep=pickup.clone().lerp(recoil,step)
   const p=prep.clone().lerp(standing,smooth(jump,land,t))
   p.lerp(exit,smooth(depart,snow,t))
   p.y+=on*.313+off*.243
@@ -63,8 +63,9 @@ function liftBasket(t,basket,site,rabbit,yaw,gold) {
   const carried=site.point.clone().add(polar(.105*hoop,site.angle,height))
   if(t>=25.55) {
     gold.copy(carried)
-    if(t<25.854)gold.copy(basket).add(v(.038,.295,.053))
+    if(t<25.854)gold.copy(inCup(25.55,basket))
     gold.lerp(grip,handle)
+    gold.y+=.05*arc(25.55,25.854,t)
   }
   const ring=gold.clone().add(polar(offset,site.angle,drop+site.radius*1.334))
   return {hinge,unfold,lift,toe,landing,standing,top,angle,ring,yaw,on,off,step,exit,prep}
@@ -136,7 +137,7 @@ function boardParcel(t,box) {
 }
 
 function deliver(t,plan,basket) {
-  const gold=basket.clone().add(v(.038,.295,.053))
+  const gold=inCup(t,basket)
   const red=plan.ornaments[RED].point.clone()
   const ice=plan.ornaments[ICE].point.clone()
   const globe=plan.ornaments[0].point.clone()
@@ -247,8 +248,7 @@ export function blocking(plan,t=80,aspect=16/9) {
   if(t==null)t=80
   const start=t<5
   if(start)t=80
-  const basket=onSnow(path(t,[24.12,-3.53,0,-.48],[24.92,-3.359,0,1.45],[25.54,-2.59,0,2.5],
-    [29.73,-2.59,0,2.5],[33,-3.47,0,.64]))
+  const basket=basketAt(t)
   const spool=onSnow(path(t,[33.42,-2.154,0,2.412],[34.74,-1.19,0,2.763],[36.37,-.362,0,3.176],
     [39.081,-.151,0,3.081],[40,-.034,0,2.793]))
   const work=deliver(t,plan,basket)
@@ -260,7 +260,7 @@ export function blocking(plan,t=80,aspect=16/9) {
   let rabbit=onSnow(path(t,[6.421,-1.278,-.685,-.359],[7.493,-1.248,0,-.312],
     [7.774,-1.239,0,-.3],[8.172,-.851,0,-.099],[8.274,-.851,0,-.099],[8.721,-.493,0,.138],
     [9.431,-.493,0,.138],[9.742,-.864,0,.305],[11.391,-.864,0,.305],[15.63,-1.178,0,.765],
-    [19.81,-2.81,0,1.656],[22.2,-3.852,0,.845],[23.57,-4.025,0,-.363],[24.12,-4.009,0,-.387],
+    [19.81,-2.81,0,1.656],[22.2,-4.074,0,.845],[22.884,-4.236,0,.121],[23.57,-4.236,0,-.403],[24.12,-4.236,0,-.403],
     [24.912,-3.397,0,1.98],[25.55,-3.055,0,2.587],[28.945,-2.764,0,2.984],
     [29.765,-2.697,0,2.796],[33.45,-2.51,0,2.594],[34.87,-1.539,0,2.938],[36.32,-.726,0,3.372],
     [39.06,-.537,0,3.281],[40,-3.087,0,3.005],[40.919,-2.411,0,3.208],[41.681,-2.033,0,3.238],
@@ -280,6 +280,14 @@ export function blocking(plan,t=80,aspect=16/9) {
   let squirrelYaw=squirrelHop?.yaw??forks.home.yaw
   const lift=liftBasket(t,basket,plan.ornaments[GOLD],rabbit,rabbitYaw,work.gold)
   rabbitYaw=lift.yaw
+  const tow=t>=23.13&&t<25.55?drawBasket(t,basket):null
+  const rabbitHop=t>=23.588?tow?.hop:null
+  if(tow){
+    const enter=smooth(23.13,23.588,t)
+    rabbit.lerp(tow.hop.position,enter)
+    if(enter<1)rabbit.y=ground(rabbit.x,rabbit.z).y
+    rabbitYaw=mix(rabbitYaw,tow.hop.yaw,enter)
+  }
   const rig=t>=39.46&&t<48.52?hoist(t,plan.ornaments[0]):null
   if(rig) {
     const w=hold(39.46,39.84,47.811,48.52,t)
@@ -297,6 +305,6 @@ export function blocking(plan,t=80,aspect=16/9) {
     squirrel.copy(perch.position)
     squirrelYaw=perch.yaw
   }else if(t>=58.21&&!parcel)perch=station('home')
-  return {...work,...air,boxes,basket,lift,rig,perchStep:perch,parcel,squirrelHop,spool,rabbit,rabbitYaw,squirrel,squirrelYaw,
+  return {...work,...air,boxes,basket,lift,rig,perchStep:perch,parcel,squirrelHop,spool,rabbit,rabbitYaw,tow,rabbitHop,squirrel,squirrelYaw,
     santa,santaYaw,deer,deerYaw}
 }

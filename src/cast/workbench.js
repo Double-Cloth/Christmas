@@ -3,6 +3,7 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { color, common, mesh, mix, sequence, shader, smooth, TAU, up, v } from '../shared.js'
 import { trunkTime } from '../branches.js'
 import { along, hold, liftFrame } from './blocking.js'
+import { bank, carrier, cup, drawbar } from './tow.js'
 import { forks, handhold, loaded, perchRadius, perchWidth } from './climb.js'
 import { rigging } from './hoist.js'
 import { cradle, starBeat, swing, unfold } from './star.js'
@@ -70,19 +71,71 @@ function basket(s,parent) {
   }
   s.stitch(bin,mahogany,WOOD,.016,Array.from({length:21},(_,i)=>{
     const a=i*Math.PI/20
-    return [.329*Math.cos(a),.169+.23*Math.sin(a),-.143*Math.sin(a)]
+    return [.288*Math.cos(a),.203+.153*Math.sin(a),-.132-.035*Math.sin(a)]
   }),{sides:10,rings:24})
   // 最先拿走的金球是树上同一个物件。篮内留下较小的哑红球、古铜球和一卷缎带。
-  for(const [x,y,z,r,pigment] of [[-.16,.213,.073,.09,'#93212f'],[-.096,.177,-.099,.061,'#d29851'],
-      [.203,.225,-.064,.076,'#711a23'],[.133,.126,-.131,.058,'#a0663c']]){
+  for(const [x,y,z,r,pigment] of [[-.112,.167,-.127,.09,'#93212f'],[.061,.148,-.146,.061,'#d29851'],
+      [.212,.158,-.049,.076,'#711a23'],[.174,.127,.128,.058,'#a0663c']]){
+    // 独立的毡槽铆在底板上，软沿切在球的下半部，各向倾斜都不会滚到摇杆下。
+    const rim=r*.59,tube=.004,h=y-Math.sqrt((r+tube)**2-rim**2)
+    const base=.033+.031*Math.sqrt(1-(x/.324)**2-(z/.251)**2)
+    s.loft(bin,wheat,WOOD,[[base,rim,rim],[h-.011,rim*.87,rim*.87],[h-.003,rim,rim],
+      [h-.003,rim*.93,rim*.93],[y-r-.005,rim*.4,rim*.4]],
+      {pos:[x,0,z],sides:16})
+    s.band(bin,'#80322c',WOOL,rim,tube,[x,h,z],{rot:[Math.PI*.5,0,0]})
     s.lens(bin,pigment,METAL,[x,y,z],[r,r,r],{sides:24})
     s.lens(bin,gilt,METAL,[x,y+r,z],[r*.196,r*.199,r*.196],{sides:10})
     s.band(bin,gilt,METAL,r*.143,.003,[x,y+r*1.251,z])
   }
   const roll=coil(s,bin,.436,'ribbon')
-  roll.position.set(-.177,.239,-.132)
-  roll.rotation.y=.414
+  roll.position.set(-.239,.161,0)
+  roll.rotation.y=Math.PI*.5
+  for(const side of sides){
+    const z=side*.079
+    s.part(bin,new RoundedBoxGeometry(.028,.12,.009,1,.003),wheat,WOOD,{pos:[-.239,.106,z]})
+    s.lens(bin,gilt,METAL,[-.239,.161,z],[.009,.009,.011])
+  }
   return bin
+}
+
+function handles(s,bin) {
+  const {length,pin,radius}=drawbar
+  return sides.map(side=>{
+    const pivot=s.joint(bin,pin.x,pin.y,-side*pin.z)
+    s.lens(bin,gilt,METAL,pivot.position.toArray(),[.028,.027,.022])
+    s.stitch(pivot,mahogany,WOOD,.012,[[.002,0,0],[-length*.5,0,0],[-length,0,0]],{sides:10})
+    s.lens(pivot,'#9a5d2a',METAL,[0,0,0],[.021,.021,.027])
+    s.stitch(pivot,'#e7b061',METAL,radius,[[-length,0,-.047],[-length,0,0],[-length,0,.047]],{sides:12})
+    for(const z of [-.046,.046])s.lens(pivot,gilt,METAL,[-length,0,z],[.013,.013,.007],{sides:10})
+    return pivot
+  })
+}
+
+// 两组四铰链使托圈始终水平，提耳垂下才举球。球离座后摇杆收在踏板下方。
+function rocker(s,bin) {
+  const level=s.joint(bin),seat=s.joint(level),levers=[]
+  const {base,length,radius,wire}=cup
+  s.band(seat,gilt,METAL,radius,wire,[0,0,0],{rot:[Math.PI*.5,0,0],sides:36})
+  for(const side of sides){
+    const z=side*.038
+    s.part(level,new RoundedBoxGeometry(.071,.039,.015,1,.004),mahogany,WOOD,
+      {pos:[base.x,base.y-.028,base.z+z]})
+    s.part(seat,new RoundedBoxGeometry(.106,.016,.012,1,.004),wheat,WOOD,{pos:[0,-.012,z]})
+    for(const offset of [-.024,.024]){
+      const link=s.joint(level,base.x+offset,base.y-.012,base.z+z+side*(offset<0?.012:.025))
+      s.part(link,new RoundedBoxGeometry(length+.016,.014,.01,1,.004),wheat,WOOD,{pos:[length*.5,0,0]})
+      for(const x of [0,length])s.part(link,new T.CylinderGeometry(.005,.005,.038,10),gilt,METAL,
+        {pos:[x,0,-side*.01],rot:[Math.PI*.5,0,0]})
+      levers.push(link)
+    }
+  }
+  function update(t){
+    const {angle,center}=carrier(t)
+    level.rotation.z=-bank(t)
+    seat.position.copy(center)
+    for(const link of levers)link.rotation.z=angle
+  }
+  return {update,level,seat,levers}
 }
 
 function steplift(s,bin) {
@@ -123,11 +176,11 @@ function steplift(s,bin) {
     }
     // 同层两杆在相邻平面交叉，第二层反向叠装，中央和端部均穿销。
     for(let row=0;row<2;row++)for(const dir of sides) {
-      const bar=s.joint(bin,center,0,pivot.z+z+side*(.034+.021*dir))
+      const bar=s.joint(bin,center,0,pivot.z+z+side*(.054+.021*dir))
       block(bar,dir===1?'#c79051':'#99633d',beam+.032,.031,.017,0,0,0,.007)
       for(const x of [-beam*.5,0,beam*.5]){
         if(x===0&&dir<0)continue
-        pin(bar,x,0,-dir*.011*side,.0091,x===0?.056:.082)
+        pin(bar,x,0,-dir*.011*side,.0091,x===0?.056:.11)
         s.lens(bar,gilt,METAL,[x,0,.016*side],[.012,.012,.006],{sides:9})
       }
       bars.push({bar,row,dir})
@@ -594,6 +647,8 @@ export function makeWorkbench(root,plan,actors) {
   const s=workshop(root,'workbench')
   const bin=basket(s,s.base),spool=coil(s,s.base,1,'wire'),roll=coil(s,s.base,.624,'ribbon')
   const lift=steplift(s,bin)
+  const levers=handles(s,bin)
+  const rockerSeat=rocker(s,bin)
   for(const leg of actors.rabbit.legs)s.volume(leg.end,.055,0,.001,.066)
   s.volume(actors.rabbit.body,.128,0,.069,0)
   const props=s.finish(),roost=roosts(root,plan),strip=bands(root)
@@ -607,7 +662,9 @@ export function makeWorkbench(root,plan,actors) {
       const stow=1-smooth(30.32,32.76,t)
       bin.position.copy(b.basket)
       bin.position.y-=.791*(1-stow)
-      bin.rotation.z=.037*Math.sin(t*17.821)*hold(24.11,24.347,25.49,25.896,t)
+      bin.rotation.z=bank(t)
+      rockerSeat.update(t)
+      for(const lever of levers)lever.rotation.z=-(b.tow?.angle??(t<25.55?.349:-1.432))
       lift.update(b)
       const pushing=hold(33.42,33.683,39.243,40.063,t)
       spool.position.copy(b.spool)
@@ -626,17 +683,6 @@ export function makeWorkbench(root,plan,actors) {
           m.body.localToWorld(v(-.072,.134,-.088))],.01*(1-unreel),.003,'#984028',up,.171,true)
       }
       props.update(f.eye,f.quality)
-    }
-    if(t>=5&&t<32.76){
-      const off=1-hold(23.569,24.051,25.241,25.559,t)
-      for(const [i,arm] of r.arms.entries()){
-        const side=i*2-1
-        const p=bin.localToWorld(v(-.272,.183,.098*side))
-        const q=arm.end.getWorldPosition(v()).lerp(bin.localToWorld(v(-.271,.047,.074*side)),off)
-        const mid=p.clone().lerp(q,.49)
-        mid.y-=.047
-        strip.add([p,mid,q],.013,.009,'#bc8648')
-      }
     }
     if(t>=30.926&&t<32.891){
       const wrap=hold(31.276,31.676,32.093,32.612,t)
@@ -670,5 +716,5 @@ export function makeWorkbench(root,plan,actors) {
     if(t>=53.061&&t<=62.173)reins(strip,t,d,santa)
     strip.commit()
   }
-  return {update,bin,lift,roost,pulley}
+  return {update,bin,lift,levers,rockerSeat,roost,pulley}
 }
