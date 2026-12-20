@@ -38,6 +38,7 @@ video {display:block;width:100%;aspect-ratio:16/9;background:#020712;object-fit:
 #chapters {display:flex;justify-content:space-between;flex-wrap:wrap;padding:.2em 1em 0}
 #chapters button {font-size:.96em;letter-spacing:.1em;padding:.42em .5em;min-height:44px}
 #chapters [aria-current] {color:var(--gold)}
+#playGuide {display:flex;flex-wrap:wrap;justify-content:center;gap:.16em .65em;margin:.28em 0 .5em;color:var(--muted);font-size:.87em}
 h2 {font-size:1.41em;letter-spacing:.13em;line-height:1.2}
 aside h2 {margin:.06em 0 .42em}
 #list {margin-left:.9em}
@@ -132,6 +133,11 @@ dialog::backdrop {background:#030810}
   nav {gap:.71em}
   #count,#size {font-size:11px}
 }
+@media(max-width:310px){
+  header {gap:.42em}
+  h1 {font-size:16px;letter-spacing:.04em}
+  header p,nav {font-size:13px}
+}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
@@ -145,8 +151,9 @@ dialog::backdrop {background:#030810}
   <p id="missing" hidden role="alert">找不到配套影像。请完整解压「星落圣诞夜-审片册.zip」，让 docs 和 output 保持并排。</p>
   <section id="films" aria-label="影片">
     <div>
-      <video id="player" controls preload="metadata" playsinline></video>
-      <div id="chapters" role="group" aria-label="从这里播放"></div>
+      <video id="player" controls preload="metadata" playsinline aria-describedby="playGuide"></video>
+      <div id="chapters" role="group" aria-label="从这里播放" aria-describedby="playGuide"></div>
+      <p id="playGuide"><span>原版影片的画面和时长与实时版不同。</span><span>礼物选段播完即停，再按播放键可重看。</span></p>
     </div>
     <aside aria-labelledby="listTitle">
       <h2 id="listTitle">影片目录</h2>
