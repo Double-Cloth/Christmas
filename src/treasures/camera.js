@@ -356,9 +356,9 @@ const setupShots=[
 ]
 const printShots=[
   [0,-.036,.301,.103,2.306,-.147,.365,30],
-  [.64,-.065,.32,.128,2.087,-.226,.428,30],
-  [1.686,.036,.248,.382,2.398,-.216,.663,31],
-  [2.48,.059,.413,.287,2.536,-.11,.265,31],
+  [.64,-.065,.32,.128,2.149,-.187,.403,30],
+  [1.643,.036,.248,.346,2.465,-.183,.501,31],
+  [2.572,.059,.413,.287,2.536,-.11,.307,31],
   [4.8,.093,.424,.295,2.139,-.034,.178,29],
 ]
 
@@ -424,39 +424,45 @@ export function makeCameraGift(ctx) {
     const angle=Math.atan2(heading.x,heading.z)-Math.atan2(axis.origin.x,axis.origin.z)
     const c=Math.cos(angle),s=Math.sin(angle)
     if(frame.reduced){
-      return {aim:v(.215*c-.164*s,.216+height,.164*c+.215*s),
-        radius:2.83,yaw:-.127-angle,pitch:.316,fov:32,wide:1.883}
+      return {aim:v(.179*c-.164*s,.179+height*.69,.164*c+.179*s),
+        radius:3.194,yaw:-.127-angle,pitch:.269,fov:32,wide:2.064}
     }
     const retake=action==='shutter'&&frame.state.retake
     const printing=printShots.map(([t,x,y,z,r,yaw,pitch,fov])=>
       [t,x*c-z*s,y+height-.076,z*c+x*s,r,yaw-angle,pitch,fov])
-    if(retake)for(const key of printing.slice(1,4)){
-      key[1]+=.27*c
-      key[3]+=.27*s
-      key[4]+=.19
-    }
     const done=printing.at(-1)
+    const wide=1.428
     if(show<5.6){
-      const aim=root.worldToLocal(axis.center.clone().lerp(axis.origin,.48))
-      aim.y=(1.147-axis.origin.y)/root.scale.x
-      const cast=[...aim,5.97/root.scale.x,.569,.31,34]
-      const observed=[...setupShots,[4.017,...cast],[4.289,...cast],
-        [5.6,...(prints.count?done:printing[0]).slice(1)]]
-      const out=shot(show,observed)
-      out.wide=mix(1.212,5.21/root.scale.x,pulse(show,2.47,4.017,4.289,5.6))
+      const observed=[...setupShots,[5.6,...(prints.count?done:printing[0]).slice(1)]]
+      const out={...shot(show,observed),wide}
+      // 转向与升程在侧机位里连续发生，避免沿镜筒急退出几米、随即又俯冲到取景窗。
+      const weight=pulse(show,2.688,3.241,4.446,5.037)
+      if(weight){
+        const aim=root.worldToLocal(axis.center.clone().lerp(axis.origin,.48))
+        aim.y=(1.147-axis.origin.y)/root.scale.x
+        const turn=smooth(2.688,5.037,show)
+        out.insert={aim,radius:6.18/root.scale.x,yaw:.51+.08*turn,pitch:.28+.03*turn,
+          fov:34,wide:5.43/root.scale.x,weight}
+      }
       return out
     }
-    if(prints.count&&action!=='shutter') {
-      const deploy=action==='previous'?pulse(elapsed,0,.336,.399,.72):0
-      return {...shot(4.8,printing),wide:1.212+.531*deploy}
-    }
-    if(retake&&elapsed<.64){
-      const o=shot(elapsed,[[0,...done.slice(1)],printing[1]])
-      return {...o,wide:1.212+.71*smooth(0,.64,elapsed)}
+    // 旧相纸仍在右侧时从上一次的成片机位起步。两张照片交换时不再来回变焦。
+    if(prints.count&&action!=='shutter')return {...shot(4.8,printing),wide}
+    if(retake){
+      printing[0]=[0,...done.slice(1)]
+      printing[1][0]=.768
+      printing[1][5]=-.136-angle
+      printing[1][6]=.35
+      for(const key of printing.slice(1,4)){
+        const offset=key===printing[1]?.38:.27
+        key[1]+=offset*c
+        key[3]+=offset*s
+        key[4]+=.19
+      }
     }
     const e=action==='shutter'?elapsed:0
-    const file=retake?1-smooth(2.292,3.272,e):0
-    return {...shot(e,printing),wide:1.212+.71*file}
+    const file=retake?pulse(e,0,.648,2.292,3.374):0
+    return {...shot(e,printing),wide:wide+.472*file}
   }
   return {
     primary:'shutter',targets:[...shutter.targets,...prints.targets],update,view,
