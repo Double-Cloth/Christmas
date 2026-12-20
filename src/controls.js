@@ -3,7 +3,7 @@ import { settings } from './settings.js'
 import { projector } from './picking.js'
 import { musicBox } from './music.js'
 import { actors, storyDuration } from './story.js'
-import { playSeconds, sampleSeconds } from './beats.js'
+import { playSeconds, sampleSeconds, untying } from './beats.js'
 import { slots, slotNames, performances } from './selection.js'
 import { titles } from './titles.js'
 
@@ -52,12 +52,19 @@ export function controls(canvas,rig,tree,plan,ornaments,cast,gifts,contents,hous
   function mute() {
     audio.pause(hidden||s.paused||s.scrubbing)
   }
+  function cancelGesture(){
+    tracks.clear()
+    pressed=hover=null
+    windup=false
+    canvas.style.cursor='grab'
+    if(s.mode==='closing')story.close()
+  }
+  window.addEventListener('blur',cancelGesture)
   function suspend(value){
     hidden=value
     if(value){
-      tracks.clear()
+      cancelGesture()
       if(s.scrubbing)s.scrubbing=false
-      hover=null
     }
     mute()
   }
@@ -124,13 +131,13 @@ export function controls(canvas,rig,tree,plan,ornaments,cast,gifts,contents,hous
     mute()
   }
   function observe(key) {
-    if(key==='inside')return
+    if(key==='inside'||s.mode==='closing'||s.gift?.age<untying)return
     if(slots.includes(key)){
-      words.read(false)
       if(s.gift){
-        if(s.gift.slot!==key)story.close(key)
+        if(story.ready())story.open(key)
         return
       }
+      words.read(false)
       forget()
       enterView=rig.depart()
       resetAfter=false
@@ -312,7 +319,7 @@ export function controls(canvas,rig,tree,plan,ornaments,cast,gifts,contents,hous
       const [a,b]=tracks.values()
       zoom(prev/separation(),(a.y+b.y)*.5/innerHeight)
     }else if(windup){
-      if(pressed&&Math.hypot(x-point.x0,y-point.y0)>15) {
+      if(pressed&&point.version===s.version&&Math.hypot(x-point.x0,y-point.y0)>15) {
         select(pressed)
         pressed=null
       }
@@ -334,11 +341,16 @@ export function controls(canvas,rig,tree,plan,ornaments,cast,gifts,contents,hous
     const p=tracks.get(event.pointerId)
     if(!p)return
     tracks.delete(event.pointerId)
+    if(event.type!=='pointerup'){
+      cancelGesture()
+      return
+    }
     const {clientX:x,clientY:y}=event
-    if(!tracks.size&&event.type==='pointerup'&&!multi&&p.version===s.version) {
+    if(!tracks.size&&!multi&&p.version===s.version) {
       const touch=event.pointerType==='touch'
       if(!dragged&&Math.hypot(x-p.x0,y-p.y0)<(touch?9:5)){
-        select(pressed??picker.pick(x,y,touch))
+        // 不把按下时的空白或遮挡物，在抬手时替换为恰好移到下方的盒子。
+        if(!s.gift||pressed===picker.pick(x,y,touch))select(pressed)
       }else if(!s.gift&&s.mode!=='story'&&s.mode!=='ending'&&event.timeStamp-lastMove<85){
         rig.release(velocityX,velocityY)
       }
@@ -380,8 +392,8 @@ export function controls(canvas,rig,tree,plan,ornaments,cast,gifts,contents,hous
         for(const {action,label} of contents.models[g.slot].targets){
           if(contents.enabled(g,action))add(action,label)
         }
+        for(const slot of slots)if(slot!==g.slot)add(slot,'转到'+slotNames[slot])
       }
-      for(const slot of slots)if(slot!==g.slot)add(slot,'转到'+slotNames[slot])
     }else if(s.mode==='story'){
       for(const [id,name] of Object.entries(actorNames))add(id,'轻唤'+name)
     }else if(s.mode!=='closing'&&s.mode!=='ending'){
@@ -424,7 +436,10 @@ export function controls(canvas,rig,tree,plan,ornaments,cast,gifts,contents,hous
       if(!e.repeat)reset()
       return
     }
-    if(e.target.closest('button'))return
+    if(e.target.closest('button')){
+      if(e.repeat&&(e.key==='Enter'||e.code==='Space'))e.preventDefault()
+      return
+    }
     if(e.code==='Space'&&s.mode==='story'){
       e.preventDefault()
       if(!e.repeat)togglePause()

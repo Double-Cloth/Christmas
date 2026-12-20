@@ -65,12 +65,9 @@ export function makeStory(config=settings.giftSelection,treeSeed) {
     s.action={id,variant,box:slots.find(k=>!s.round.boxes[k].done)??null,t:0}
   }
   function open(slot) {
+    if(!slots.includes(slot)||s.mode==='story'||s.mode==='ending'||s.mode==='closing')return
+    if(s.gift)return close(slot)
     const box=s.round.boxes[slot]
-    if(!box)return
-    if(s.gift) {
-      if(s.gift.slot!==slot)close(slot)
-      return
-    }
     enter('gift')
     box.seen=true
     s.gift={
@@ -79,11 +76,16 @@ export function makeStory(config=settings.giftSelection,treeSeed) {
     }
   }
   function close(next=null) {
-    if(s.mode==='gift'){
-      enter('closing')
-      s.gift.before=s.gift.age
+    // 只接受从已停稳的当前特写发起的一次切换。收盒途中只能撤销，不能改选。
+    if(s.mode==='closing'){
+      if(next===null)s.queued=null
+      return
     }
-    if(s.mode==='closing')s.queued=next
+    if(s.mode!=='gift')return
+    if(next!==null&&(!ready()||!slots.includes(next)||next===s.gift.slot))return
+    enter('closing')
+    s.gift.before=s.gift.age
+    if(s.round.ended||s.round.order.length<slots.length)s.queued=next
   }
   function ready() {
     const g=s.gift
@@ -119,7 +121,7 @@ export function makeStory(config=settings.giftSelection,treeSeed) {
         g.show=atBeat(g.age-untying,spec.show)
         if(!g.action)break
         g.elapsed=atBeat(atBeat(g.elapsed+step,g.locked),spec.finish)
-        if(spec.core.includes(g.action)&&g.elapsed>=spec.finish)s.round.finish(g.slot)
+        if(!s.round.boxes[g.slot].done&&spec.core.includes(g.action)&&g.elapsed>=spec.finish)s.round.finish(g.slot)
         break
       }
       case 'closing': {
