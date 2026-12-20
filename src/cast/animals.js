@@ -13,7 +13,7 @@ import { braceGreen, palmGreen } from './receive.js'
 import { facePalm, findCone, touchRabbit } from './forage.js'
 import { starBeat } from './star.js'
 import { perchRobin, robinFeet } from './perch.js'
-import { descentSeat, forks, handhold, perchWidth } from './climb.js'
+import { descentSeat, forks, handhold, lace, perchWidth } from './climb.js'
 
 function paws(a,index,target,rest,contact=0,palm=0,limit=1.175,hint=null) {
   const arm=a.arms[index],side=index*2-1
@@ -420,7 +420,7 @@ export function animateSquirrel(a,f,b) {
   const run=hold(.257,.479,.806,1.082,e)+hold(2.748,3.059,3.612,3.94,e)
   const reel=hold(29.09,29.233,31.181,31.45,t)
   const flick=hold(31.389,31.609,32.126,32.525,t)
-  const bow=hold(31.104,31.402,33.399,33.84,t)
+  const bow=hold(31.104,31.402,33.418,33.84,t)
   const tug=arc(32.288,33.332,t)
   const red=hold(35.453,35.608,36.95,37.134,t)
   const faceRed=hold(35.389,35.59,37.218,37.359,t)
@@ -451,7 +451,7 @@ export function animateSquirrel(a,f,b) {
   a.head.position.y+=.024*peek
   a.body.rotation.set(.061+.38*stride*(1-.966*bearing)+.318*tumble+.011*ice-.047*globe-.253*star+.12*tug+.156*grab-.117*peek-.119*recover,
     .062*Math.sin(gait)*stride+.071*bow-.127*idle,
-    .049*Math.sin(gait+.23)*climb-.231*flick*Math.sin(t*24.51)-.113*assist,'YXZ')
+    .049*Math.sin(gait+.23)*climb-.109*flick*Math.sin((t-31.452)*10.13)-.113*assist,'YXZ')
   a.body.position.y+=.008*Math.abs(Math.sin(gait))*stride+.023*cozy-.009*tumble-.017*flick+.048*photo+.048*recover
   const climbing=hold(29.001,29.013,30.993,31.123,t)+hold(33.792,33.958,35.033,35.193,t)
   if(climbing){
@@ -466,11 +466,16 @@ export function animateSquirrel(a,f,b) {
   }
   a.head.rotation.set(.018+.089*idle+.106*grab-.279*tug+.087*tumble-.438*star-.272*climb+.297*assist
     -.197*perk-.231*photo+.054*Math.sin(clock*2.12)-.264*recover+.123*peek,
-    .361*look-.194*peek+.418*perk+.322*ice+.18*globe+.546*red+.986*bow+.269*flick*Math.sin(t*19.316)+.161*idle+.834*recover,
+    .361*look-.194*peek+.418*perk+.322*ice+.18*globe+.546*red+.839*bow+.176*flick*Math.sin((t-31.612)*9.427)+.161*idle+.834*recover,
     .312*peek+.112*idle+.25*photo-.183*bow-.059*Math.cos(clock*1.377)-.271*recover,'YXZ')
   a.head.rotation.y+=.398*climbing-.171*bow
   a.head.rotation.x+=.117*climbing
-  a.head.position.z-=.067*bow
+  // 松手后先收颏退出结面，再垂眼寻找下一根横枝。
+  const back=hold(33.251,33.5,33.781,33.84,t)
+  a.head.position.z-=.067*bow+.035*back
+  a.head.rotation.y+=.245*back
+  a.head.rotation.x+=.226*bow+.16*back
+  a.body.rotation.x-=.079*back
   // 从肩胛处抬起上身，捧球和回程落脚时都让鼻尖避开玻璃。
   const guide=hold(35.747,36.174,36.78,37.046,t)
   const bendRed=hold(35.048,35.259,37.237,37.447,t)
@@ -605,12 +610,10 @@ export function animateSquirrel(a,f,b) {
       contact=grab
     }
     if(reel){rest.y=.201+.021*Math.sin(t*17+i);rest.z=.18}
-    if(bow){
-      const fold=smooth(31.16,31.61,t)
-      target=along(b.bow,b.squirrelYaw,side*(.049+.043*tug),.006-.047*tug,-.051-.095*fold)
-      if(i===1)target.addScaledVector(v(-.048,-.047,.153+.032*tug),fold)
-      else target.addScaledVector(v(-.039,-.019,.061),fold)
-      contact=bow
+    const wrap=bow?lace(t,i):null
+    if(wrap?.tie) {
+      target=along(b.squirrel,b.squirrelYaw,wrap.x,wrap.y,wrap.z)
+      contact=wrap.tie
     }
     if(red){
       // 挂环高过枝尖时双掌移向球底，屈肘托住重量。
@@ -664,6 +667,8 @@ export function animateSquirrel(a,f,b) {
       }
     }
     let palm
+    if(wrap?.tie)palm=new T.Quaternion().setFromEuler(
+      new T.Euler(wrap.tilt,b.squirrelYaw+wrap.turn,.147*side,'YXZ'))
     if(assist&&i===0){
       const u=35/62,s=5/18,shake=wrapBounce(1,t)
       const across=parcelFold(u,s+.01,shake).sub(parcelFold(u,s-.01,shake)).normalize()

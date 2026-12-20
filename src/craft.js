@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
-import { group, mesh, surface, TAU, v } from './shared.js'
+import { group, mesh, smooth, surface, TAU, v } from './shared.js'
 
 export const box=(w,h,d)=>new T.BoxGeometry(w,h,d)
 export const sphere=(r,detail=24)=>new T.SphereGeometry(r,detail,Math.max(8,Math.floor(detail*.67)))
@@ -46,7 +46,7 @@ export function joinParts(root) {
 }
 
 // 以一整条带面从结心出发再绕回原点。前唇上提，背面下垂，低机位可看见中空的翼腔。
-export function bow(parent,material,trim,width,{short=false}={}) {
+export function bow(parent,material,trim,width,{short=false,hem=0}={}) {
   const g=group(parent)
   const wings=group(g)
   const loops=[],ends=[]
@@ -79,11 +79,15 @@ export function bow(parent,material,trim,width,{short=false}={}) {
     const right=side>0
     const path=new T.CatmullRomCurve3((right?[
       [.025,.01,.03],[.132,-.125,.112],[.193,-.29,.185],[.326,-.443,.224],
-      [.409,-.614,.184],[.42,-.767,.068],[.38,-.887,-.014],[.474,-1.029,.082],
+      [.409,-.614,.184],[.42,-.767,.068],[.38,-.887,-.014+hem*.721],[.474,-1.029,.082+hem],
     ]:[
       [-.015,0.,.0],[-.113,-.097,.064],[-.155,-.227,.155],[-.291,-.381,.215],
       [-.317,-.503,.148],[-.227,-.61,.036],[-.265,-.729,-.079],
-    ]).map(([x,y,z])=>v(x,y*(short?.683:1),z)))
+    ]).map(([x,y,z],i)=>{
+      // 主枝的大结从下口出带，起头两道折痕收进结芯，避免金边穿出上翼。
+      if(hem&&i<2)return i?v(side*(right?.096:.071),right?-.145:-.128,.103):v(side*.012,-.024,.084)
+      return v(x,y*(short?.683:1),z)
+    }))
     const ribbon=(t,s)=>{
       const q=(.5-s)*2
       const p=path.getPoint(t)
@@ -92,7 +96,7 @@ export function bow(parent,material,trim,width,{short=false}={}) {
       const twist=side*(.19+Math.sin(t*4.13)*.27+Math.PI*(.5+.5*Math.tanh(7.21*(t-(right?.70:.583)))))
       edge.applyAxisAngle(tangent,twist)
       const normal=tangent.clone().cross(edge)
-      const w=(.051+.038*Math.sin(Math.PI*t)+.029*t)
+      const w=(.051+.038*Math.sin(Math.PI*t)+.029*t)*(hem?.36+.64*smooth(.077,.323,t):1)
       p.addScaledVector(edge,w*q)
       p.addScaledVector(normal,.018*(Math.cos(q*4.8+t*3.)-.63*q*q))
       p.y+=(.029*(1.-Math.abs(q))-.033*q)*t**21
