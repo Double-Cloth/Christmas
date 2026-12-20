@@ -402,8 +402,7 @@ export function workshop(parent,name) {
           e[6]*=stretch
         }
       }
-      const limit=(quality<.9?5.9:8.1)*(name==='santa'||name==='deer'?1.45:1)
-      if(blocks[1])blocks[1].visible=!eye||root.position.distanceToSquared(eye)<limit*limit
+      details(eye,quality)
       mat.uniforms.courtesy.value=hover
       mat.uniforms.foot.value=root.position.y
       for(let i=0;i<volumes.length;i++){
@@ -412,7 +411,13 @@ export function workshop(parent,name) {
         occluder[i].set(point.x,point.y,point.z,radius*root.scale.x)
       }
     }
-    return {name,root,base,nodes,reset,update,targets,mat,blocks,blink}
+    function details(eye,quality=1,other=null) {
+      if(!blocks[1])return
+      const limit=(quality<.9?5.9:8.1)*(name==='santa'||name==='deer'?1.45:1)
+      blocks[1].visible=!eye||root.position.distanceToSquared(eye)<limit*limit||
+        (!!other&&root.position.distanceToSquared(other)<limit*limit)
+    }
+    return {name,root,base,nodes,reset,update,details,targets,mat,blocks,blink}
   }
   return {root,base,joint,eye,target,volume,part,loft,string,stitch,band,lens,plane,finish}
 }

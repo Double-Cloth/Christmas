@@ -141,5 +141,9 @@ export function makeCast(scene,mats,plan) {
     return b
   }
   update({time:0,story:null,aspect:16/9})
-  return {root,actors,bench,update,reflect:mirror.align}
+  // 回应镜头需要当帧姿势才能构图，定机位后只重判细节层，不重复跑动作和接触。
+  function details(eye,quality,other) {
+    for(const [,a]of entries)if(a.root.visible)a.details(eye,quality,other)
+  }
+  return {root,actors,bench,update,details,reflect:mirror.align}
 }
