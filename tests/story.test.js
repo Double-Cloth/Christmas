@@ -1,10 +1,37 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { drawGifts, slots, giftIds, performances } from '../src/selection.js'
-import { actors, makeStory, untying } from '../src/story.js'
+import { actors, characterDuration, makeStory, untying } from '../src/story.js'
 import { playSeconds, sampleSeconds } from '../src/beats.js'
+import { actorView } from '../src/cinematography.js'
+import { v } from '../src/shared.js'
 
 const giftSeconds=sample=>playSeconds('gift',sample)
+
+test('第三次唤鹿蹭掌后，互动和镜头同步等到绕盒回程结束',()=>{
+  for(const reduced of [false,true]){
+    const film=makeStory()
+    const {s}=film
+    s.reduced=reduced
+    for(const end of [4,4,5.18,4]){
+      film.character('deer')
+      const act=s.action
+      assert.equal(characterDuration(act),end)
+      const entry={},exit={},work={deer:v(4.81,.11,.68),santa:v(3.43,.041,1.23)}
+      const view=t=>actorView({...act,t},work,entry,16/9,reduced,exit)
+      assert.equal(view(end),exit)
+      if(end>4&&!reduced)assert.notEqual(view(4.017),exit)
+      film.tick(playSeconds('character',end-.001))
+      assert.equal(s.mode,'character')
+      film.tick(playSeconds('character',.001))
+      assert.equal(s.mode,'free')
+      assert.equal(s.tip.variant,act.variant)
+    }
+    for(const [id,duration] of Object.entries(actors)){
+      if(id!=='deer')assert.equal(characterDuration({id,variant:1}),duration)
+    }
+  }
+})
 
 test('原片时间只换算一次，空闲、手势时间与独立尾声按实际秒计时',()=>{
   for(const reduced of [false,true]){

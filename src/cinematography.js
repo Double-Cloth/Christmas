@@ -1,6 +1,6 @@
 import { clamp, mix, polar, smooth, v, wishLanding } from './shared.js'
 import { along, deerRoute, globeOffset, hold, path, pose } from './cast/blocking.js'
-import { actors, untying } from './story.js'
+import { characterDuration, untying } from './story.js'
 import { performances } from './selection.js'
 import { homeBeat, wishBeat } from './beats.js'
 import { trunkHeight, trunkPoint } from './branches.js'
@@ -422,7 +422,7 @@ export function giftView(g,pack,item,entry,aspect,reduced=false,exit=entry) {
 export function actorView(act,work,entry,aspect,reduced=false,exit=entry) {
   const {id,t,variant}=act
   if(reduced)return exit
-  const end=actors[id]
+  const end=characterDuration(act)
   const approach=hold(0,.514,end-.524,end,t)
   const begin=t<end*.5?entry:exit
   if(!approach)return begin
