@@ -194,7 +194,7 @@ async function start() {
     }
     const work=cast.update(f)
     f.work=work
-    if(s.action&&!manual)rig.direct(actorView(s.action,work,entry,aspect,reduced,rig.freeView(),viewHeight))
+    if(s.action&&!manual)rig.direct(actorView(s.action,work,entry,aspect,reduced,rig.freeView(),viewHeight,ui.actorRoom))
     if(import.meta.env.DEV&&review&&opts.view){
       const {view}=opts
       const current=rig.view

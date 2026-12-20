@@ -807,6 +807,49 @@ test('横屏轻叩红盒，鹿角、帽檐各自成形，两步之间仍能看�
   }
 })
 
+test('减动叩红盒只叠化到固定全景，临界宽度两边都留下鹿角、帽檐与双排底栏',()=>{
+  const plan=planTree(),rig=makeCamera()
+  growFir(plan)
+  const cast=makeCast(new Group(),{},plan)
+  const widths=[[770,1000,78],[769,1000,78],[320,240,69],[770,1000,78],[280,320,125],
+    [390,844,125],[960,960,78],[320,568,125],[568,320,64],[1920,1080,78]]
+  const shots=[]
+  for(const [w,h,room] of widths){
+    const aspect=w/h
+    rig.resize(w,h,room)
+    rig.frame(2.94)
+    const entry=rig.freeView()
+    let fixed
+    for(const t of [0,.064,.189,.38,1.6,2.74,3.17,4.52,5.351,5.81,6.019,6.145,actors.santa]){
+      const action={id:'santa',box:'red',variant:2,t}
+      const work=cast.update({story:null,action,time:7.677+t*1.25,aspect,reduced:true,quality:1})
+      const shot=actorView(action,work,entry,aspect,true,entry,h,room)
+      if(!t||t===actors.santa){assert.equal(shot,entry);continue}
+      verify(shot)
+      if(t<.275||t>actors.santa-.278){
+        assert.equal(shot.dissolve.view,entry)
+        assert.ok(shot.dissolve.weight>0&&shot.dissolve.weight<1)
+      }else{
+        fixed??=shot
+        assert.ok(!shot.dissolve)
+        assert.deepEqual(shot,fixed)
+      }
+      rig.direct(shot)
+      for(const actor of [cast.actors.deer,cast.actors.santa]){
+        const gap=edgeGap(actor,rig.camera,w,h,room)
+        assert.ok(gap>.035*Math.min(w,h),actor.name+' 在 '+w+'×'+h+' 第 '+t+' 秒距边或底栏 '+gap)
+      }
+      const from=shot.dissolve?.weight>.5?entry:shot
+      rig.take()
+      near(eyeOf(from).distanceTo(rig.camera.position),0)
+      near(rig.camera.fov,from.fov)
+    }
+    shots.push(fixed)
+  }
+  assert.deepEqual(shots[0],shots[3])
+  assert.ok(eyeOf(shots[0]).distanceTo(eyeOf(shots[1]))<.04)
+})
+
 test('五位伙伴从树背面唤起时不绕树急转，叠化两侧任意一帧都能无跳位接管',()=>{
   const plan=planTree(),rig=makeCamera()
   for(const [w,h] of sizes)for(const [id,length] of Object.entries(actors)){
