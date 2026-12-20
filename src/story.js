@@ -7,6 +7,8 @@ import { closingBeat, homeBeat, playSeconds, sampleSeconds, storyDuration, untyi
 export { storyDuration, untying }
 export const wishDuration=wishBeat.end, endingDuration=homeBeat.end
 export const actors={ rabbit:3.5, squirrel:4, robin:4.6, deer:4, santa:6.2 }
+// 蹭掌后老人和鹿各绕过一只礼盒，多留回程时间。普通刨雪仍是原来的四秒。
+export const characterDuration=({id,variant})=>id==='deer'&&variant===1?5.18:actors[id]
 const duration={replay:7.2,previous:.72,flip:.66,beacon:2.8,mist:1.9,dome:2.31,figures:3.21,cups:2.86,pine:1.18}
 
 // 对齐逐帧累加的浮点尾差，让动作解锁、字幕与完成标记共用同一个落点。
@@ -142,10 +144,12 @@ export function makeStory(config=settings.giftSelection,treeSeed) {
         }
         break
       }
-      case 'character':
+      case 'character': {
         s.action.t=s.t
-        if(atBeat(s.action.t,actors[s.action.id])>=actors[s.action.id])free({...s.action})
+        const end=characterDuration(s.action)
+        if(atBeat(s.action.t,end)>=end)free({...s.action})
         break
+      }
       case 'ending':
         if(atBeat(s.t,endingDuration)>=endingDuration)free('welcome')
         break
