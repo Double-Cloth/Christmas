@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { Group } from 'three'
 import { growFir } from '../src/branches.js'
 import { makeCast } from '../src/cast/index.js'
+import { boughs, talon } from '../src/cast/perch.js'
 import { planTree } from '../src/layout.js'
 import { v } from '../src/shared.js'
 
@@ -80,5 +81,42 @@ test('滑翔摊开主飞羽，落枝前展尾，收翼时腕下次飞羽回到�
     run(47.816,{quality,eye:v(0,-30,20)})
     assert.ok(robin.blocks[0].visible&&!robin.blocks[1].visible)
     assert.deepEqual(pose(),hooked)
+  }
+})
+
+test('240 Hz 检查落枝与蹬离前后的每一节趾爪，双足先抬离横枝再收入腹下',()=>{
+  const bones=robin.mat.uniforms.bones.value
+  const toes=[]
+  const keys=['lower','end','front','rear','fingers','hallux']
+  const ids=new Set(robin.legs.flatMap(leg=>keys.map(key=>leg[key].userData.bone)))
+  for(const {geometry} of robin.blocks){
+    const {position,bone}=geometry.attributes
+    for(let i=0;i<position.count;i++){
+      const id=bone.getX(i)
+      if(ids.has(id))toes.push({p:v().fromBufferAttribute(position,i),pose:bones[id]})
+    }
+  }
+  assert.ok(toes.length>500)
+  const up=v(0,1,0),q=v()
+  for(const [id,at,free] of [
+    ['watch',41.85],['watch',45.537],['spire',53.19],['spire',55],['nest',58.35],
+    ['nest',.19,true],['nest',4.091,true],
+  ]){
+    const {tip}=cast.bench.roost.sprigs.find(s=>s.bird===id)
+    const branch=boughs[id]
+    const axis=branch.at.clone().add(v(0,talon.sag-talon.radius,talon.offset).applyAxisAngle(up,branch.yaw))
+    for(let j=-32;j<=32;j++){
+      const t=at+j/240
+      const b=free?run(null,{action:{id:'robin',t},time:t}):run(t)
+      const center=axis.clone().applyMatrix4(tip.userData.bind).applyMatrix4(tip.matrixWorld)
+      let gap=Infinity
+      for(const {p,pose} of toes){
+        q.copy(p).applyMatrix4(pose).sub(center).applyAxisAngle(up,-branch.yaw)
+        if(Math.abs(q.x)>.084)continue
+        gap=Math.min(gap,Math.hypot(q.y,q.z)-talon.radius)
+      }
+      assert.ok(gap>-.00002,at+' 秒趾尖进入横枝 '+gap)
+      if(b.robinRest)assert.ok(gap<.00002)
+    }
   }
 })
