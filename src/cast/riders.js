@@ -90,6 +90,39 @@ function rideHeight(a,t,aspect) {
   return average-.98*ripple
 }
 
+// 礼盒上是拱起的绒结，前面还垂着星签。先偏向盒盖右侧的空处，再落鼻。
+// 颈根到颅骨、颅骨到鼻尖是两根定长杆，俯角取三角形中抬肘的那支解。
+function sniff(a,b,t) {
+  const turn=hold(72.099,72.469,73.446,73.886,t)
+  if(!turn)return
+  const touch=hold(72.331,72.739,73.221,73.594,t)
+  const {h,yaw}=gifts[2]
+  const target=along(b.boxes[2],yaw,.357,h+.071+.211*(1-touch),.187)
+  const neck=a.head.position,nose=a.nose.position
+  nose.z=mix(nose.z,.362-.002*touch,turn)
+  const A=neck.length(),B=nose.length()
+  const incl=Math.atan2(neck.z,neck.y),face=Math.atan2(nose.z,nose.y)
+  const pitch=a.neck.rotation.clone(),look=a.head.rotation.clone()
+  const up=v(),q=new T.Quaternion()
+  let rise=.053
+  for(let i=0;i<2;i++){
+    const d=a.body.worldToLocal(target.clone().addScaledVector(up.set(0,1,0),rise)).sub(a.neck.position)
+    const D=d.length()
+    const lean=Math.atan2(Math.hypot(d.x,d.z),d.y)-incl
+    const upper=lean-Math.acos(clamp((A*A+D*D-B*B)/(2*A*D),-1,1))
+    const lower=incl-face+Math.acos(clamp((D*D-A*A-B*B)/(2*A*B),-1,1))
+    a.neck.rotation.set(mix(pitch.x,upper,turn),mix(pitch.y,Math.atan2(d.x,d.z),turn),pitch.z*(1-turn),'YXZ')
+    a.head.rotation.set(mix(look.x,lower,turn),look.y*(1-turn),look.z*(1-turn),'YXZ')
+    if(i===0){
+      // 鼻尖有厚度且左右压出鼻翼。按实际朝向测到软皮最低点，补偿凝视角和呼吸。
+      up.applyQuaternion(a.nose.getWorldQuaternion(q).invert())
+      rise=0
+      for(const p of a.tip)rise=Math.max(rise,-p.dot(up))
+      rise+=.00017
+    }
+  }
+}
+
 export function animateDeer(a,f,b) {
   const {clock,idle,look}=f
   const t=f.story==null||f.story<5?80:f.story,e=f.action?.id==='deer'?f.action.t:-1
@@ -137,9 +170,6 @@ export function animateDeer(a,f,b) {
     .066*Math.sin(phase+.61)*movement+.087*snap+.077*listen+.041*idle,'YXZ')
   a.neck.rotation.x-=.135*dip
   a.neck.rotation.y=mix(a.neck.rotation.y,.736+.028*pulse(1.33)+shakeYaw,aside)
-  const pivot=v(0,.094,.363)
-  a.sternum.quaternion.slerp(a.neck.quaternion,.373)
-  a.sternum.position.copy(pivot).sub(pivot.applyQuaternion(a.sternum.quaternion))
   a.head.rotation.set(-.102+.026*pulse(1.478,Math.PI*.5)-.331*shelter-.351*idle-.433*push-.137*ease
     -.172*bow+.136*photo+.104*nuzzle+.078*Math.sin(e*8.41)*nuzzle-.115*lower,
     .049+.133*movement+.223*watch+.202*listen+shakeYaw+.091*pulse(1.187)-.115*nuzzle+.12*glance,
@@ -148,6 +178,10 @@ export function animateDeer(a,f,b) {
   a.head.rotation.y=mix(a.head.rotation.y,.411+.043*pulse(1.187)+shakeYaw,aside)
   if(room)a.head.rotation.z-=.315*Math.sin(Math.PI*idle)
   a.nose.position.z+=.012*Math.sin(clock*11.667)*(idle+push+shelter)+(.007+.004*pulse(11.667))*nuzzle
+  sniff(a,b,t)
+  const pivot=v(0,.094,.363)
+  a.sternum.quaternion.slerp(a.neck.quaternion,.373)
+  a.sternum.position.copy(pivot).sub(pivot.applyQuaternion(a.sternum.quaternion))
   const melt=hold(2.844,3.073,3.668,4,e)*(1-nuzzle)
   a.hornSnow.scale.y=1-.072*melt
   a.hornSnow.position.y-=.004*melt

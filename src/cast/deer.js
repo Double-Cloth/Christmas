@@ -395,6 +395,11 @@ export function makeDeer(parent) {
   s.volume(body,.283,0,-.037,-.244)
   s.volume(neck,.215,0,.105,.126)
   const trail=[new Float64Array(1560),new Float64Array(1560)]
-  return {...s.finish(),body,tail,neck,sternum,saddle,legs,bells,collar,trail,...features}
+  const actor=s.finish(),tip=[]
+  const {bone,position}=actor.blocks[0].geometry.attributes
+  for(let i=0;i<bone.count;i++){
+    if(bone.getX(i)===features.nose.userData.bone&&position.getZ(i)>.019)tip.push(v().fromBufferAttribute(position,i))
+  }
+  return {...actor,body,tail,neck,sternum,saddle,legs,bells,collar,trail,tip,...features}
 }
 

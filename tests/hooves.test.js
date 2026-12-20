@@ -2,8 +2,10 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { Group, Quaternion, Ray, Triangle } from 'three'
 import { terrain } from '../src/clearing.js'
-import { planTree } from '../src/layout.js'
-import { v } from '../src/shared.js'
+import { gifts, planTree } from '../src/layout.js'
+import { materials } from '../src/materials.js'
+import { smooth, v } from '../src/shared.js'
+import { makeWrapping, wrapBounce } from '../src/wrapping.js'
 import { makeCast } from '../src/cast/index.js'
 import { hoofOffset, trot } from '../src/cast/riders.js'
 
@@ -190,6 +192,48 @@ test('跑坡、刹步和绕树时四条腿保持定长，支撑相不滑移，�
     for(const [t,pose] of posture.reverse()){
       seek(t)
       assert.deepEqual(matrix(),pose)
+    }
+  }
+})
+
+test('红盒落定后鹿鼻压住盖面，探入和收回时全程避开绒结、缎带和星签绳',()=>{
+  const spec=gifts[2],box=new Group(),wrap=makeWrapping(box,spec,materials())
+  const tip=vertices(deer,deer.nose)
+  const radius=Math.max(...tip.map(p=>p.length()))
+  const face=new Triangle(),point=v(),center=v()
+  for(let k=0;k<=100;k++){
+    const t=72.16+k/60
+    const b=cast.update({story:t,time:t,seed:7177,quality:1,aspect:aspects[0]})
+    const move=smooth(72.143,72.401,t)*(1-smooth(72.713,73.912,t))
+    wrap(-1,wrapBounce(2,t),false,move)
+    box.position.copy(b.boxes[2])
+    box.rotation.y=spec.yaw
+    box.updateMatrixWorld(true)
+    deer.nose.getWorldPosition(center)
+    let near=Infinity
+    box.traverseVisible(o=>{
+      if(!o.isMesh)return
+      const {position}=o.geometry.attributes,idx=o.geometry.index
+      const q=o.worldToLocal(center.clone())
+      for(let i=0;i<(idx?.count??position.count);i+=3){
+        face.a.fromBufferAttribute(position,idx?idx.getX(i):i)
+        face.b.fromBufferAttribute(position,idx?idx.getX(i+1):i+1)
+        face.c.fromBufferAttribute(position,idx?idx.getX(i+2):i+2)
+        face.closestPointToPoint(q,point).applyMatrix4(o.matrixWorld)
+        near=Math.min(near,point.distanceToSquared(center))
+      }
+    })
+    assert.ok(near>(radius+.01)**2&&Number.isFinite(near))
+    let gap=Infinity
+    for(const p of tip){
+      point.copy(p).applyMatrix4(deer.nose.matrixWorld)
+      gap=Math.min(gap,point.y-box.position.y-spec.h-.071)
+    }
+    assert.ok(gap>0)
+    if(t>=72.739&&t<=73.221){
+      assert.ok(gap<.0002)
+      assert.ok(Math.abs(box.worldToLocal(center).x)+radius<spec.w*.5)
+      assert.ok(Math.abs(center.z)+radius<spec.d*.5)
     }
   }
 })
