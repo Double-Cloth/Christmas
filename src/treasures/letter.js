@@ -29,19 +29,20 @@ export function makeLetter({root}) {
   }
   function view(frame) {
     const {show,age}=letterPose(frame)
-    const f=frame.reduced?0:1
-    const seal=1-smooth(.634,2.056,show)
+    // 减少动态时同时留出屋顶和落款，不在敲门的一帧里从门环跳到信纸。
+    if(frame.reduced)return {aim:v(0,.073,.18),radius:2.973,yaw:0,pitch:.216,fov:33,focus:2.59}
+    const seal=1-smooth(.501,2.154,show)
     const pull=smooth(1.04,2.08,show)*(1-smooth(2.13,3.43,show))
     const build=smooth(2.27,3.69,show)*(1-smooth(4.64,6.96,show))
     const dock=smooth(4.78,7.1,show)
     const read=smooth(.627,2.42,age)
     return {
-      aim:v((-.038*pull+.068*dock)*(1-read)*f,.249-.091*seal+.138*pull+.064*build-.228*read,
+      aim:v((-.038*pull+.068*dock)*(1-read),.249-.091*seal+.138*pull+.064*build-.228*read,
         .096+.108*pull+.046*seal+.125*read),
-      radius:(2.867-(.869*seal+.482*pull+.619*build)*f)*(1-.05*read*f),
-      yaw:(.186+.161*pull-.372*build-.117*dock)*(1-read)*f,
-      pitch:mix(.291+.519*seal+.095*build,.16,read),fov:33,
-      focus:mix(2.717-(.786*seal+.296*pull+.392*build)*f,2.476,read),
+      radius:(2.867-.869*seal-.482*pull-.619*build)*(1-.05*read),
+      yaw:(.186+.123*pull-.338*build-.117*dock)*(1-read),
+      pitch:mix(.291+.487*seal+.095*build,.16,read),fov:33,
+      focus:mix(2.717-.786*seal-.296*pull-.392*build,2.476,read),
     }
   }
   return {
