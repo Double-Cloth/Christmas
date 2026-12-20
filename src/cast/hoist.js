@@ -1,4 +1,5 @@
 import { mix, smooth, v } from '../shared.js'
+import { snowSampler } from '../clearing.js'
 import { forks, loaded } from './climb.js'
 import { along, arc, ground, hold, path, pose } from './track.js'
 
@@ -16,6 +17,26 @@ const end=along(v(-.961,2.462,2.603),4.712,0,0,front)
 const globe=v(-2.295,.591,3.38)
 const brace=ground(-2.837,3.24)
 const liftFrom=ground(-3.081,2.853)
+
+// 绞盘下的回簧摇臂把空球送到雪兔的第一处脚印。托圈先垂直卸重，再从玻璃下方摆开。
+const offer=along(liftFrom,1.318,0,.432,.558)
+const spindle=v(-2.681,0,3.499)
+spindle.y=snowSampler()(spindle.x,spindle.z)
+const dx=offer.x-spindle.x,dz=offer.z-spindle.z
+export const socketArm={
+  spindle,length:Math.hypot(dx,dz),reach:Math.atan2(dx,dz),park:-.36,
+  rim:.126,axis:.224,offer,grasp:39.984,
+}
+export function offerBall(t,uncover) {
+  const {park,reach,grasp}=socketArm
+  const open=smooth(uncover,uncover+.85,t)
+  const angle=mix(park,reach,hold(36.746,39.213,40.152,40.826,t))
+  const drop=.047*smooth(grasp,40.171,t)
+  // 空托回到原先的雪窝。木座竖直收回，和收篮、卷筒一样保留完整外形。
+  const stow=smooth(40.816,41.471,t)
+  return {angle,drop,open,stow}
+}
+
 export const wait=pin.clone().add(v(0,-.147,.093))
 // 上方导轮的出绳点比轴心低 .03，脚蹬吊环在板上方 .018。
 export const fulcrum=pin.clone().add(v(0,-.048,0))

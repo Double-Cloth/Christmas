@@ -61,8 +61,8 @@ const steps=[...approach,...pace.map(([start,end],i)=>{
   return [start,end,station((end+next)*.5),heading,i<10?.029:.021]
 }),
   [38.807,39.055,ground(-1.341,2.99),.176,.132],
-  [39.114,39.379,ground(-2.216,2.537),-.177,.146],
-  [39.436,39.706,braceStep(39.84).at,1.318,.127,0,-.274],
+  [39.114,39.379,ground(-2.216,2.398),-.177,.146],
+  [39.436,39.706,braceStep(39.84).at,1.318,.127,-.137,-.246],
 ]
 
 export function escort(t,exit) {

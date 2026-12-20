@@ -2,6 +2,7 @@ import * as T from 'three'
 import { clamp, mesh, shader, smooth, v } from '../shared.js'
 import { basketPressure, terrain } from '../clearing.js'
 import { along, hold, threadBeat } from './blocking.js'
+import { socketArm } from './hoist.js'
 import { sled } from './reel.js'
 import { hoofContact, hoofOffset, trot } from './riders.js'
 
@@ -176,6 +177,18 @@ export function makeGrounding(root) {
         const skid=along(b.spool,sled.yaw,.006,0,z)
         shadow.add(skid,sled.yaw,.338,.053,.663*pressure)
       }
+    }
+    const {open,stow,angle}=b.offer
+    if(open&&stow<1){
+      const {spindle,length}=socketArm
+      const d=length*open
+      shadow.add(spindle,0,.183*open,.183*open,.61*open*(1-smooth(.04,.28,stow)))
+      shadow.add(along(spindle,angle,.032*open,0,d*.51),angle,.128*open,d*.694,.235*open*(1-smooth(.23,.45,stow)))
+      shadow.add(along(spindle,angle,0,0,d),angle,.243*open,.243*open,.314*open*(1-smooth(.34,.61,stow)))
+    }
+    if(t>=threadBeat.uncover&&t<46.8){
+      const h=b.globe.y-terrain(b.globe.x,b.globe.z)
+      shadow.add(b.globe,0,.46*open,.46*open,.241*open*(1-smooth(.49,1.52,h)))
     }
     if(t>63.15&&t<73.86){
       for(const [i,t0] of [63.15,67.15,70.55].entries()){
