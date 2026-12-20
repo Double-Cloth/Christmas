@@ -4,6 +4,7 @@ import { group, mesh, mix, shader, smooth, surface, TAU, v } from '../shared.js'
 import { reflection, worldVertex } from '../materials.js'
 import { box, sphere, tube } from '../craft.js'
 import { localContact, localLight } from './localShadow.js'
+import { interpolate } from '../cast/track.js'
 
 // 细件沿用夜空、四格暖窗与微灯的反射。椭圆轮廓经过非均匀缩放后要重新求世界法线。
 const vertex=worldVertex
@@ -222,9 +223,10 @@ export function shot(t,keys) {
   let j=1
   while(j<keys.length-1&&t>keys[j][0])j++
   const a=keys[j-1],b=keys[j]
-  const s=smooth(a[0],b[0],t)
-  const read=i=>mix(a[i],b[i],s)
-  return {aim:v(read(1),read(2),read(3)),radius:read(4),yaw:read(5),
-    pitch:read(6),fov:read(7),focus:mix(a[8]??a[4],b[8]??b[4],s)}
+  // 同向运动穿过中间构图时保持速度，真正回头或进入停顿时才减到零。
+  const read=k=>interpolate(keys,j-1,k,t)
+  const radius=read(4)
+  const focus=a[8]==null&&b[8]==null?radius:mix(a[8]??a[4],b[8]??b[4],smooth(a[0],b[0],t))
+  return {aim:v(read(1),read(2),read(3)),radius,yaw:read(5),pitch:read(6),fov:read(7),focus}
 }
 

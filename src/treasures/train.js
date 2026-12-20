@@ -53,7 +53,7 @@ function offset(s,z=0,y=0) {
   return railPoint(s).addScaledVector(lateral,z).addScaledVector(normal,y)
 }
 
-export function trainDistance({action,elapsed=0,show=0,close=0,state={},reduced=false}) {
+export function trainDistance({action,elapsed=0,show=0,close=0,state={}}) {
   const t=action==='engine'?elapsed:state.arrived?7.6:0
   const trial=mix(storeAt,.042,smooth(2.844,3.653,show))+(stationStop-.042)*smooth(3.682,4.772,show)
   const coast=.207, beat=.224, dt=clamp(t-.668,0,2*coast+beat)
@@ -68,7 +68,8 @@ export function trainDistance({action,elapsed=0,show=0,close=0,state={},reduced=
   const travel=u<ease?u*u/(2*ease):u>1-ease?1-ease-(1-u)**2/(2*ease):u-ease/2
   const run=travel/(1-ease)
   const faster=state.fast?.036*Math.sin(run*Math.PI):0
-  const distance=trial+railLength*2*(reduced?smooth(.65,.94,run):run+faster)
+  // 减少动态固定镜头、收住蒸汽和旗子。列车仍按原节拍走两圈，保留拨杆停拍和上弦加速。
+  const distance=trial+railLength*2*(run+faster)
   if(!close)return distance
   // 退出时向前驶入左侧凹位，已停在收纳位时不再兜一整圈。
   const advance=roll((storeAt-distance)/railLength)*railLength
@@ -705,19 +706,20 @@ export function makeTrain(ctx) {
     const bridge=smooth(1.32,2.25,show)*(1-smooth(2.35,3.59,show))
     const start=smooth(2.58,3.56,show)*(1-smooth(4.35,6.35,show))
     const ride=action==='engine'?elapsed:state.arrived?7.6:0
-    const follow=smooth(0,.62,ride)*(1-smooth(1.13,2.52,ride))
+    const follow=smooth(0,1.012,ride)*(1-smooth(1.27,2.943,ride))
     const stop=smooth(5.87,7.13,ride)+(state.returning?1-smooth(0,.814,ride):0)
     const idle=smooth(4.61,6.32,show)
     const f=reduced?0:1
     // 小红盒的车站更小，兔子的真实尺寸保持不变。全景向左上轻移，让耳尖与车尾都有余量。
-    const rabbit=ctx.slot==='red'?idle*(1-follow):0
+    const rabbit=smooth(.817,2.347,show),small=ctx.slot==='red'
     return {
-      aim:v(f*(.104*bridge+.119*follow-.041*idle)-rabbit*.052,
-        .12-f*(.059*lock-.031*bridge)+rabbit*(.13+.053*stop),
-        f*(.21*lock+.18*start+.15*follow+.101*stop)-rabbit*(.043+.024*stop)),
-      radius:2.541-f*(.623*lock+.22*bridge+.714*start+.468*follow+.376*stop)+rabbit*(.08+.13*stop),
-      yaw:.173+f*(.235*bridge+.231*start-.405*idle+.572*follow+.063*stop)+rabbit*.04,
-      pitch:.602-f*(.243*lock+.206*bridge+.287*start+.086*follow-.18*stop)-rabbit*(.006+.035*stop),fov:31,
+      aim:v(f*(.029*bridge+.052*follow)-rabbit*(small?.197:.139),
+        .12-f*(.059*lock-.032*bridge)+rabbit*(small?.283:.168),
+        f*(.166*lock+.047*start+.058*follow+.042*stop)),
+      radius:2.541-f*(.422*lock+.045*bridge+.116*start+.134*follow+.114*stop)+rabbit*(small?.397:.117),
+      wide:1.632+rabbit*(small?.455:.349),
+      yaw:.173+f*(.174*bridge+.167*start-.37*idle+.289*follow+.063*stop),
+      pitch:.602-f*(.243*lock+.206*bridge+.287*start+.086*follow-.136*stop),fov:31,
     }
   }
   return {
