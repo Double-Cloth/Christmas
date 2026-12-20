@@ -96,7 +96,7 @@ p {
   background: radial-gradient(ellipse closest-side, #06101fb8, #06101f9c 49%, transparent);
 }
 #caption.final-line { text-align: left; line-height: 1.93; }
-#caption.beside { max-width: min(8em,26vw); text-align: left; }
+#caption.beside { max-width: min(8em,max(5.5em,26vw)); text-align: left; }
 #caption.final-line span { display: block; }
 @media (max-aspect-ratio: 3/5) {
   #caption.final-line { max-width: 36vw; font-size: clamp(13px,4.4vw,24px); line-height: 1.67; letter-spacing: .06em; }

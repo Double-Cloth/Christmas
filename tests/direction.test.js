@@ -330,7 +330,7 @@ test('二十分钟风场各次主峰间隔保持在 15 到 35 秒之间',()=>{
 
 test('托球中段到松爪保留上下滑轮、环、脚蹬与雪地上的双脚',()=>{
   const plan=planTree(),rig=makeCamera()
-  for(const [w,h,room]of storySizes){
+  for(const [w,h,room]of [...storySizes,[320,429,125],[375,320,123],[320,360,125],[390,468,149]]){
     rig.resize(w,h,room)
     const front=rig.front()
     for(const reduced of [false,true]){
@@ -353,12 +353,27 @@ test('托球中段到松爪保留上下滑轮、环、脚蹬与雪地上的双�
   }
 })
 
+function edgeGap(actor,camera,w,h,room){
+  const p=v(),q=v(),bones=actor.mat.uniforms.bones.value
+  let gap=Infinity
+  for(const block of actor.blocks){
+    const {position,bone}=block.geometry.attributes
+    for(let i=0;i<position.count;i++){
+      p.fromBufferAttribute(position,i).applyMatrix4(bones[bone.getX(i)])
+      const weight=bone.getZ(i)
+      if(weight)p.lerp(q.fromBufferAttribute(position,i).applyMatrix4(bones[bone.getY(i)]),weight)
+      p.project(camera)
+      gap=Math.min(gap,(1-Math.abs(p.x))*w/2,(1-p.y)*h/2,(1+p.y)*h/2-room)
+    }
+  }
+  return gap
+}
+
 test('脚蹬展开至起升，尾尖回勾和蹲身蓄力均在安全区内',()=>{
-  const plan=planTree(),rig=makeCamera(),p=v(),q=v()
+  const plan=planTree(),rig=makeCamera()
   growFir(plan)
   const cast=makeCast(new Group(),{},plan)
   const {squirrel}=cast.actors
-  const bones=squirrel.mat.uniforms.bones.value
   for(const [w,h,room] of storySizes){
     rig.resize(w,h,room)
     const front=rig.front()
@@ -369,18 +384,33 @@ test('脚蹬展开至起升，尾尖回勾和蹲身蓄力均在安全区内',()=
         for(const view of [shot,shot.dissolve?.view]){
           if(!view)continue
           rig.direct(view)
-          let gap=Infinity
-          for(const block of squirrel.blocks){
-            const {position,bone}=block.geometry.attributes
-            for(let i=0;i<position.count;i++){
-              p.fromBufferAttribute(position,i).applyMatrix4(bones[bone.getX(i)])
-              const weight=bone.getZ(i)
-              if(weight)p.lerp(q.fromBufferAttribute(position,i).applyMatrix4(bones[bone.getY(i)]),weight)
-              p.project(rig.camera)
-              gap=Math.min(gap,(1-Math.abs(p.x))*w/2,(1-p.y)*h/2,(1+p.y)*h/2-room)
-            }
-          }
+          const gap=edgeGap(squirrel,rig.camera,w,h,room)
           assert.ok(gap>9,`${w}×${h} 第 ${t} 秒松鼠距边仅 ${gap} 像素`)
+        }
+      }
+    }
+  }
+})
+
+test('从提耳转出到星亮，知更鸟抓环、拔销与越枝时保留展开的主飞羽',()=>{
+  const plan=planTree(),rig=makeCamera()
+  growFir(plan)
+  const cast=makeCast(new Group(),{},plan)
+  const {robin}=cast.actors
+  // 衰减结束的脚蹬特写之后，固定机位与移动机位都要接住完整的鸟翼。
+  for(const t of [46.13,46.6,46.92,47.18,47.33,47.386,47.44,47.52,47.564,47.67,
+    47.813,47.941,48.062,48.36,48.72,49.28,50.6,50.853,51.04,51.26,51.547,51.96]){
+    cast.update({story:t,time:t,eye:rig.camera.position,aspect:16/9,quality:1})
+    for(const [w,h,room] of storySizes){
+      rig.resize(w,h,room)
+      const front=rig.front()
+      for(const reduced of [false,true]){
+        const shot=storyView(t,front,front,w/h,reduced,h,room)
+        for(const view of [shot,shot.dissolve?.view]){
+          if(!view)continue
+          rig.direct(view)
+          const gap=edgeGap(robin,rig.camera,w,h,room)
+          assert.ok(gap>.012*h,`${w}×${h} 第 ${t} 秒翼尖距边 ${gap} 像素`)
         }
       }
     }
