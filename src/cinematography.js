@@ -282,10 +282,12 @@ export function veilAt(t,yaw,reduced=false) {
 }
 
 // 保持取景宽度不变。窄屏共用接近固定的水平视场，避免同一次移焦同时大幅改变透视。
-function parcelLens(result,aspect,range) {
+function parcelLens(result,aspect,range,stageWidth=0) {
   if(aspect<1.08){
     const half=result.radius*Math.tan(result.fov*rad*.5)
-    const next=clamp(half*aspect/.266,range*.925,Math.min(range*1.96,6.5))
+    // 场边观众比盒口更宽。先按全景选定水平视场，近景退到全景时不会突然触及退镜上限。
+    const tangent=Math.max(.266,stageWidth/(2*6.45))
+    const next=clamp(half*aspect/tangent,range*.925,Math.min(range*1.96,6.5))
     const distance=mix(next,result.radius,smooth(.79,1.08,aspect))
     result.focus=Math.max(.12,result.focus+distance-result.radius)
     result.radius=distance
@@ -303,7 +305,7 @@ function miniature(pack,view,aspect,wide=1.4) {
   const target=root.localToWorld(aim.clone())
   const result=frame(aspect,target,radius*scale,yaw+body.rotation.y,pitch,fov,width*scale,.844,focus*scale,6.5)
   if(aspect<.94)result.aim.y-=.018*scale
-  return parcelLens(result,aspect,radius*scale)
+  return parcelLens(result,aspect,radius*scale,(view.stageWidth??0)*scale)
 }
 
 // 观众转到动物一侧时顺势升高，越过耳朵和尾巴再看向轨道或穹顶。

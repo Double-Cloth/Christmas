@@ -212,17 +212,12 @@ const reveal=[
   [7.6,.031,.085,.054,2.578,.086,.508,30],
 ]
 
-// 触球后看着球入网即开始后退，留出雪兔与松鼠落脚的空间。
-const shooting=[
-  [0,.031,.085,.054,2.578,.086,.508,30],
-  [.723,.036,.165,.039,1.827,-.046,.412,29],
-  [1.046,.016,.174,.017,1.708,-.084,.37,29],
-  [1.562,.009,.191,-.061,1.976,-.037,.376,29],
-  [1.941,-.024,.127,-.092,2.573,.023,.411,30],
-  [2.403,-.012,.009,-.022,3.017,.046,.441,31],
-  [2.605,-.014,.027,-.028,3.007,.059,.45,31],
-  [3.6,.031,.085,.054,2.578,.086,.508,30],
-]
+// 记下场边两位小观众的站位和雪面高度。白盒较高，红盒的相对脚距和松鼠尾幅最大。
+const sidelines={
+  green:[.159,.051,4.201],
+  ivory:[.104,-.142,3.926],
+  red:[.221,.083,4.594],
+}
 
 function strike(frame) {
   const {state,action,elapsed}=frame
@@ -253,8 +248,8 @@ export function makeCleats(ctx) {
   const wrap=tissue(root,width,depth)
   const targets=[
     {action:'kick',node:ball.ball,radius:.061,label:'用右脚射门'},
-    {action:'left',node:boots[0].pick,radius:.128,label:'用左脚射门'},
-    {action:'right',node:boots[1].pick,radius:.128,label:'用右脚射门'},
+    {action:'left',node:boots[0].pick,surface:boots[0].root,padded:true,radius:.128,label:'用左脚射门'},
+    {action:'right',node:boots[1].pick,surface:boots[1].root,padded:true,radius:.128,label:'用右脚射门'},
     {action:'replay',node:field.bar,radius:.081,label:'慢动作回看射门'},
   ]
   function onAction(action,state) {
@@ -271,25 +266,31 @@ export function makeCleats(ctx) {
   }
   function view(frame){
     const {foot,t}=strike(frame)
-    const small=ctx.slot==='red'
-    if(frame.reduced)return {
-      aim:v(.119,small?.128:.036,0),radius:small?3.78:3.447,
-      yaw:.04,pitch:.459,fov:31,wide:small?3.558:3.236,
-    }
+    const [x,y,radius]=sidelines[ctx.slot]??sidelines.green
+    const aim=v(x,y,.024)
+    const yaw=.041,pitch=.451,fov=30,wide=radius*.845
+    if(frame.reduced)return {aim,radius,yaw,pitch,fov,wide,stageWidth:wide}
     if(t<0){
-      const wide=1.26-.243*pulse(frame.show,1.042,2.391,4.846,6.613)+1.067*smooth(5.164,7.436,frame.show)
-      return {...shot(frame.show,reveal),wide}
+      const o=shot(frame.show,reveal)
+      const step=smooth(5.27,7.234,frame.show)
+      const ratio=(radius/2.578)**step
+      o.radius*=ratio
+      o.focus*=ratio
+      o.aim.lerp(aim,step)
+      o.yaw=mix(o.yaw,yaw,step)
+      o.pitch=mix(o.pitch,pitch,step)
+      const start=1.26-.243*pulse(frame.show,1.042,2.391,4.846,6.613)
+      o.wide=start*(wide/start)**smooth(5.064,7.234,frame.show)
+      o.stageWidth=wide*mix(.84,1,smooth(1.39,5.382,frame.show))
+      return o
     }
-    const o=shot(t,shooting)
-    const cheer=pulse(t,.94,2.172,2.55,3.6)
-    const width=2.327-1.032*pulse(t,0,.993,2.091,3.6)
-    o.wide=width*((small?3.538:3.19)/width)**cheer
-    o.radius+=cheer*(small?.787:.432)
-    if(foot<0)o.aim.x=mix(o.aim.x,-o.aim.x,pulse(t,0,.61,2.13,3.42))
-    o.aim.x+=cheer*(small?.186:.118)
-    if(small)o.aim.y+=cheer*.187
-    if(foot<0)o.yaw=mix(o.yaw,-o.yaw,pulse(t,0,1.04,2.41,3.6))
-    return o
+    // 在触球处停住片刻，球到网时退回同一个中景。落地以后保留双脚、尾尖和回球轨道。
+    const hit=pulse(t,0,.956,1.006,1.953)
+    const follow=smooth(1.03,1.926,t)
+    aim.lerp(v(foot*.026,.174,.053-.163*follow),hit)
+    const factor=(2.084/radius)**hit
+    return {aim,radius:radius*factor,yaw:mix(yaw,-foot*.077,hit),
+      pitch:mix(pitch,.362,hit),fov,wide:wide*factor,stageWidth:wide}
   }
   return {
     primary:'kick',targets,onAction,update,view,

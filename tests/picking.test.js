@@ -93,6 +93,23 @@ test('按真实相纸轮廓翻换，重叠时点击露出的纸角，取景窗�
   assert.equal(pick(),'shutter')
 })
 
+test('突出的鞋尖与远处鞋帮同属一只鞋，触摸余量仍受不透明遮挡与动作锁限制',()=>{
+  const {green,story,targets,block,pick,open}=stage()
+  open()
+  const shoe=group(green.root,v(0,.21,.31)),anchor=group(shoe)
+  const toe=block(shoe,.19,.14,.13,.06,0,.24)
+  targets.push({node:anchor,surface:shoe,padded:true,radius:.053,action:'left'})
+  assert.equal(pick(anchor,false),'left')
+  assert.equal(pick(group(toe,v(.086,0,0)),false),'left')
+  assert.equal(pick(anchor,true,-21),'left')
+  const lid=block(green.body,.44,.44,.025,0,.21,.76)
+  assert.equal(pick(anchor,true,-21),'inside')
+  assert.equal(pick(anchor,false),'inside')
+  lid.visible=false
+  assert.ok(story.operate('engine'))
+  assert.equal(pick(toe),'inside')
+})
+
 test('特写中换盒必须命中实体，树枝、角色、开合与动作锁都能阻止穿透',()=>{
   const {red,story,tree,open,pick,rabbit}=stage()
   open()
