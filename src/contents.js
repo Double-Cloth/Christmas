@@ -1,4 +1,5 @@
 import { slots } from './selection.js'
+import { shown } from './shared.js'
 import { makeCameraGift } from './treasures/camera.js'
 import { makeCleats } from './treasures/cleats.js'
 import { makeTrain } from './treasures/train.js'
@@ -99,7 +100,7 @@ export function makeContents(gifts,ctx) {
   function enabled(g,action) {
     if(!g||!action)return false
     const item=models[g.slot]
-    return item.targets.some(t=>t.action===action)&&(item.enabled?.(action,g)??true)
+    return item.targets.some(t=>t.action===action&&shown(t.node))&&(item.enabled?.(action,g)??true)
   }
   // 在旧上下文仍有效时解除几何和纹理的释放监听。保留场景节点和照片的本地像素。
   function releaseBuffers() {

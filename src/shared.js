@@ -36,6 +36,11 @@ export function sequence(seed) {
   }
 }
 
+export function shown(node) {
+  for(let obj=node;obj;obj=obj.parent)if(!obj.visible)return false
+  return true
+}
+
 export function mesh(parent, geometry, material, pos) {
   const obj = new T.Mesh(geometry, material)
   if (pos) obj.position.copy(pos)
