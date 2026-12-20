@@ -101,7 +101,7 @@ export function musicBox() {
   let ctx, studio, enabled=!!settings.music.enabled, paused=false
   let joined=false, failed=false, attackAt=0, change=null
   let mode='',version=-1,section=-1,bed,show,origin=0,level=1
-  let hit=null, scene=null, rebuilding=false
+  let hit=null, scene=null, rebuilding=false, startup=null
   function ready() {
     return enabled&&!paused&&joined&&ctx?.state==='running'
   }
@@ -205,6 +205,12 @@ export function musicBox() {
       hit=feedback
       return
     }
+    if(startup?.late){
+      // 声卡比预排还慢时，画面先行。第一块音频到达后按当前进度接入。
+      if(!ctx.currentTime){hit=feedback;return}
+      startup=null
+      attackAt=studio.output(true)
+    }
     arrangeScene(scene??{mode:'free',time:0,t:0,version:0},feedback)
   }
   function join(){
@@ -216,6 +222,7 @@ export function musicBox() {
     update(scene,hit)
   }
   function silence(){
+    startup=null
     joined=false
     if(!studio)return
     studio.output(false)
@@ -290,8 +297,10 @@ export function musicBox() {
       return
     }
     if(!gesture||paused||ready())return
+    const fresh=!ctx||ctx.state==='closed'
+    const begin=fresh?performance.now():0
     try {
-      if(!ctx||ctx.state==='closed'){
+      if(fresh){
         const Context=globalThis.AudioContext??globalThis.webkitAudioContext
         ctx=new Context()
         change?.resolve()
@@ -305,11 +314,47 @@ export function musicBox() {
       failed=true
       return
     }
-    return reconcile(true)
+    const pending=reconcile(true)
+    if(fresh&&scene&&(scene.mode==='free'||scene.t===0)){
+      // 打开系统输出设备可能同步占去一段时间。只扣除这一次实测开销，不裁掉后续慢帧。
+      startup={blocked:(performance.now()-begin)*.001,wait:0,version:scene.mode==='free'?null:scene.version}
+    }
+    return pending
+  }
+  function sceneStep(dt){
+    const start=startup
+    if(!start||start.late)return dt
+    if(!ready()||scene.paused||scene.scrubbing||start.version!=null&&start.version!==scene.version){
+      startup=null
+      return dt
+    }
+    // 浏览器可能先交付一帧构造之前的时间戳。本次开销可跨帧抵完，不能重复扣除。
+    const blocked=Math.min(start.blocked,dt)
+    start.blocked-=blocked
+    dt-=blocked
+    if(start.blocked>0)return dt
+    start.wait+=dt
+    const entering=scene.t===0&&['story','gift','character','wish'].includes(scene.mode)
+    const clock=ctx.currentTime
+    // running 有时先于第一块音频。此期间已经绘制首姿并接受操作，演出从首块起步。
+    // 自由观赏、复位和早退不等声卡。等待最多一个预排窗口，设备失效也不阻塞动画。
+    if(!clock&&start.wait>=lookAhead){
+      start.late=true
+      seek()
+      return dt
+    }
+    if(clock>0||!entering&&scene.mode!=='free'){
+      startup=null
+      return entering&&clock>0?Math.min(dt,clock):dt
+    }
+    if(!entering)return dt
+    start.version=scene.version
+    return 0
   }
   function pause(hidden) {
     if(paused===hidden)return
     paused=hidden
+    if(hidden&&!startup?.late)startup=null
     if(!studio||!enabled||ctx.state==='closed'||!joined&&!hidden)return
     // 暂停冻结当前余振。只有主动定位和模式切换才重建声音。
     return reconcile()
@@ -323,7 +368,7 @@ export function musicBox() {
     studio.play(studio.bell,Math.max(attackAt,ctx.currentTime),[0,'chime',.72,0,90])
   }
   return {
-    set,update,pause,chime,stopChime,seek,
+    set,update,sceneStep,pause,chime,stopChime,seek,
     get enabled(){return enabled},
     get status(){
       if(!enabled)return 'muted'

@@ -596,7 +596,7 @@ export function controls(canvas,rig,tree,plan,ornaments,cast,gifts,contents,hous
     wall+=dt
     s.reduced=rig.reducedMotion
     const oldMode=s.mode
-    story.tick(dt)
+    story.tick(audio.sceneStep(dt))
     if(oldMode!==s.mode){
       nextOrbit=s.time+8
       if(oldMode==='story'){
