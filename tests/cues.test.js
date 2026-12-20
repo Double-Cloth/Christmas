@@ -2,7 +2,8 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { Group } from 'three'
 import { planTree } from '../src/layout.js'
-import { seedBed, seedRoot, snowAt, snowRise } from '../src/clearing.js'
+import { seedBed, seedRoot, snowAt, snowRise, terrain } from '../src/clearing.js'
+import { sampleSeconds } from '../src/beats.js'
 import { makeCone } from '../src/pinecone.js'
 import { growFir, trunkHeight } from '../src/branches.js'
 import { makeMemory } from '../src/memory.js'
@@ -32,6 +33,88 @@ test('雪兔拍盒和老人叩盖只压动对应的礼盒，挖松果时没有�
       assert.equal(tap('santa',t,2,null),0)
     }
   }
+})
+
+test('五个角色的回应对齐拍盖、离枝、收爪、开喙及前蹄落雪',()=>{
+  const cast=makeCast(new Group(),{},plan)
+  const {rabbit,robin,deer,santa}=cast.actors
+  function act(id,variant=0,box='green'){
+    const action={id,variant,box}
+    const rows=soundCues({mode:'character',action})
+    const at=(t,aspect=16/9)=>cast.update({story:null,time:t,aspect,seed:7177,quality:1,action:{...action,t}})
+    return {at,hits:name=>times(rows,name)}
+  }
+  const tap=act('rabbit')
+  for(const aspect of [16/9,390/844]){
+    const height=t=>{
+      const p=tap.at(t,aspect).rabbit
+      return p.y-terrain(p.x,p.z)
+    }
+    assert.deepEqual(tap.hits('snow'),[1.154,2.063])
+    for(const t of tap.hits('snow')){
+      assert.ok(height(t-.01)>.01)
+      near(height(t),0)
+    }
+    const paw=t=>{
+      tap.at(t,aspect)
+      return rabbit.arms[0].end.getWorldPosition(v()).y
+    }
+    const [t]=tap.hits('pat')
+    near(lidTap({id:'rabbit',t},0),1)
+    assert.ok(paw(t)<paw(t-.05)&&paw(t)<paw(t+.05))
+  }
+  const dig=act('rabbit',1)
+  assert.deepEqual(dig.hits('pat'),[])
+  const [acorn]=dig.hits('wood')
+  dig.at(acorn)
+  near(rabbit.cone.scale.x,1)
+  dig.at(acorn-.01)
+  assert.ok(rabbit.cone.scale.x<1)
+
+  const mouse=act('squirrel')
+  const branches=mouse.hits('leaf').slice(1)
+  assert.equal(branches.length,4)
+  for(const [i,t] of branches.entries()){
+    near(mouse.at(t).perchStep.air,0)
+    assert.ok(mouse.at(t+(i%2?-.01:.01)).perchStep.air>0)
+  }
+  const bird=act('robin')
+  const [touch]=bird.hits('leaf')
+  assert.equal(bird.at(touch-.001).robinRest,undefined)
+  assert.equal(bird.at(touch).robinRest.id,'nest')
+  const beak=t=>{bird.at(t);return robin.lower.rotation.x}
+  const trills=bird.hits('bird')
+  assert.equal(trills.length,2)
+  for(const start of trills){
+    const peak=start+sampleSeconds('character',.048)
+    assert.ok(beak(peak)>.44&&beak(peak)>beak(peak-.023)&&beak(peak)>beak(peak+.023))
+  }
+
+  const scratch=act('deer')
+  const toe=t=>{
+    scratch.at(t)
+    const hoof=deer.legs.find(l=>l.side<0&&l.fore).hoof
+    const p=hoof.localToWorld(v(0,-.067,.021))
+    return p.y-terrain(p.x,p.z)
+  }
+  assert.equal(scratch.hits('hoof').length,2)
+  for(const [i,t] of scratch.hits('hoof').entries()){
+    const raised=[.889,1.459][i]
+    assert.ok(raised<t&&toe(raised)>.1)
+    assert.ok(Math.abs(toe(t))<.012&&toe(t-.19)>toe(t))
+  }
+  assert.deepEqual(scratch.hits('breath'),[1.934])
+  assert.deepEqual(act('deer',1).hits('powder'),[])
+  for(const slot of ['green','ivory','red']){
+    const giver=act('santa',2,slot)
+    const d=t=>{
+      const b=giver.at(t)
+      return santa.arms[b.knockHand].grip.getWorldPosition(v()).distanceTo(b.lid)
+    }
+    assert.deepEqual(giver.hits('knock'),[2.74,3.17])
+    for(const t of giver.hits('knock'))assert.ok(d(t)<d(t-.05)&&d(t)<d(t+.05))
+  }
+  assert.deepEqual(act('santa',2,null).hits('knock'),[])
 })
 
 test('轻响来自种子两次触雪，退跳声在其间，压窝和裂雪分别对齐最低点与破口',()=>{
