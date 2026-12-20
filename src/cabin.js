@@ -274,7 +274,7 @@ export function cabin(parent,miniature,doorAngle={value:0}) {
   group(doorway,v(.75,.887,1.022)).name='门灯'
   group(doorway,hinge).name='门轴'
   frame.userData.pose=(time,open=0)=>{
-    const t=time==null||time<40?80:time
+    const t=time==null||time<5?80:time
     const walls=smooth(42.716,43.307,t)
     wall.visible=walls>0
     wall.scale.y=.03+.97*walls

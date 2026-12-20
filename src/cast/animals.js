@@ -7,7 +7,7 @@ import { homeBeat } from '../beats.js'
 import { gifts } from '../layout.js'
 import { along, arc, goldBeat, hold, parcelBeat, path, pose } from './blocking.js'
 import { basketSteps, braceFeet, footTarget, forkSteps, leapFeet, plant, stirrupSteps } from './footing.js'
-import { rigging } from './hoist.js'
+import { rigging, socketArm } from './hoist.js'
 import { pressHandle, pushHandle } from './reel.js'
 import { braceGreen, palmGreen } from './receive.js'
 import { facePalm, findCone, touchRabbit } from './forage.js'
@@ -82,7 +82,7 @@ export function animateRabbit(a,f,b) {
   const cheer=hold(28.825,29.046,29.353,29.568,t)
   const clapBeat=clapTime.reduce((hit,at)=>hit+hold(at-.081,at-.005,at+.006,at+.088,t),0)
   const spindle=hold(33.625,33.88,38.633,38.79,t)
-  const globe=hold(39.771,40.03,45.684,45.921,t)
+  const globe=hold(39.752,socketArm.grasp,45.684,45.921,t)
   const lift=hold(45.644,45.781,47.708,47.965,t)
   const heave=lift*(b.rig?.crank??0)
   const brace=t>=39.84&&t<=47.811
@@ -121,6 +121,10 @@ export function animateRabbit(a,f,b) {
   a.head.rotation.y-=1.043*retreat
   a.body.rotation.y-=.216*retreat
   a.body.rotation.z+=.172*retreat
+  // 球已经坐在摇臂上。沿侧后方落脚，下巴先收起，再探出两掌托住球底。
+  const collect=hold(39.442,39.635,39.706,40.024,t)
+  a.body.rotation.x-=.239*collect
+  a.head.position.z-=.029*collect
   if(spindle){
     a.body.rotation.x+=.106*spindle
     a.body.position.y-=.029*spindle*jump
@@ -262,7 +266,7 @@ export function animateRabbit(a,f,b) {
     rest.y+=.069*loose
     rest.x+=(.087*loose+(.046+.029*jump)*helping)*side
     rest.y-=.047*jump*helping
-    rest.z+=.014*loose
+    rest.z+=.014*loose-.038*collect
     if(b.rail){
       rest.z-=.064*b.rail
       rest.y+=.031*b.rail
@@ -292,7 +296,7 @@ export function animateRabbit(a,f,b) {
       contact=spindle
     }
     if(globe){
-      target=along(b.globe,b.rabbitYaw,.101*side,-.147,-.34)
+      target=along(b.globe,b.rabbitYaw,.101*side,-.147,-.34168)
       contact=globe
     }
     if(lift) {
@@ -623,9 +627,10 @@ export function animateSquirrel(a,f,b) {
     if(globe){
       const yaw=Math.atan2(b.globe.x-b.squirrel.x,b.globe.z-b.squirrel.z)
       const height=clamp(.309+b.squirrel.y-b.globe.y,-.171,-.047)
-      const reach=Math.sqrt(.375**2-.093**2-height**2)
+      const reach=Math.sqrt(.374**2-.093**2-height**2)
       // 吊钩接力以后先把掌心收向胸前，避开刚卸重的球摆。
-      const letGo=.013*smooth(rigging.release,47.728,t)
+      const u=clamp((t-rigging.release)/.035)
+      const letGo=.013*mix(smooth(0,1,u),u*(2-u),.25)
       target=along(b.globe,yaw,.093*side,height,-reach-letGo)
       a.arms[i].upper.position.z+=.029*globe
       contact=globe

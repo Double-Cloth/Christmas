@@ -1,7 +1,7 @@
 import { clamp, mix, polar, smooth, TAU, v } from '../shared.js'
 import { gifts, span } from '../layout.js'
 import { climb, climbCrown, forks, station } from './climb.js'
-import { hoist } from './hoist.js'
+import { hoist, offerBall, socketArm } from './hoist.js'
 import { axleAt, escort, runners, sled } from './reel.js'
 import { guideStar } from './star.js'
 import { portage, uncover } from './carry.js'
@@ -342,6 +342,12 @@ export function blocking(plan,t=80,aspect=16/9) {
     rabbit.copy(rabbitHop.position)
     rabbitYaw=rabbitHop.yaw
   }
+  const offer=offerBall(t,threadBeat.uncover)
+  if(t>=threadBeat.uncover&&t<39.46){
+    const {spindle,length,offer:seat}=socketArm
+    const p=along(spindle,offer.angle,0,seat.y-spindle.y,length)
+    work.globe.lerpVectors(spindle,p,offer.open)
+  }
   const rig=t>=39.46&&t<48.52?hoist(t,plan.ornaments[0]):null
   if(rig) {
     const w=hold(39.46,39.84,47.811,48.52,t)
@@ -361,6 +367,6 @@ export function blocking(plan,t=80,aspect=16/9) {
     squirrel.copy(perch.position)
     squirrelYaw=perch.yaw
   }else if(t>=58.21&&!parcel)perch=station('home')
-  return {...work,...air,boxes,basket,lift,rig,perchStep:perch,parcel,squirrelHop,spool,rabbit,rabbitYaw,tow,rabbitHop,squirrel,squirrelYaw,
+  return {...work,...air,boxes,basket,lift,offer,rig,perchStep:perch,parcel,squirrelHop,spool,rabbit,rabbitYaw,tow,rabbitHop,squirrel,squirrelYaw,
     santa,santaYaw,deer,deerYaw}
 }

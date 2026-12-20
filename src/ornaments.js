@@ -1,7 +1,7 @@
 import * as T from 'three'
 import { bow, etching, joinParts, ring, sphere, starPoint, tube, polygon } from './craft.js'
 import { attribute, common, group, mesh, surface, TAU, v, shader, clamp, smooth, up, random, uniforms } from './shared.js'
-import { GOLD, RED, ICE, goldBeat, goldLoad, hold } from './cast/blocking.js'
+import { GOLD, RED, ICE, threadBeat, goldBeat, goldLoad, hold } from './cast/blocking.js'
 import { globeLoad, hanger, rigging } from './cast/hoist.js'
 import { hookScale, hookDrop, hookWind } from './cast/climb.js'
 import { cradle, guideStar, starBeat, unfold } from './cast/star.js'
@@ -349,9 +349,10 @@ export function makeOrnaments(scene,plan,m) {
     trinket.visible=t>=38.4
     for(const e of entries) {
       const {item,pivot,index:i}=e
-      const start=i===GOLD?5:i===RED?16:i===ICE?37.65:i===3?31.16:i===0?39.81:e.install-.46
-      pivot.visible=t>=start
+      const start=i===GOLD?5:i===RED?16:i===ICE?37.65:i===3?31.16:i===0?threadBeat.uncover:e.install-.46
+      pivot.visible=i===0?t>start:t>=start
       if(!pivot.visible)continue
+      if(i===0)pivot.scale.setScalar(work?.offer?.open??1)
       if(i===RED)pivot.scale.setScalar(work?.redScale??1)
       const hit=reduced?99:Math.max(0,time-e.since)
       if(item.type==='bow'){

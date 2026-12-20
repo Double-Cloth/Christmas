@@ -1,7 +1,7 @@
 import * as T from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { up, v } from '../shared.js'
-import { catchLine, drive, fulcrum, globeLoad, hanger, rigging, wait } from './hoist.js'
+import { catchLine, drive, fulcrum, globeLoad, hanger, rigging, socketArm, wait } from './hoist.js'
 import { cradle, starBeat, swing, unfold } from './star.js'
 import { hold } from './track.js'
 import { METAL, WOOD, WOOL, workshop } from './sculpt.js'
@@ -50,6 +50,53 @@ function clasp(s,site) {
     return [.008*Math.cos(a),.008*Math.sin(a),.088*u,.0016]
   }),{sides:6,rings:76})
   return {socket,latch,lift,spring}
+}
+
+// 转臂的支柱插入雪面，铜销承受回簧力矩。绒圈内沿按多边形内切圆贴合玻璃。
+function turntable(s,radius) {
+  const {spindle,length,axis,offer,rim}=socketArm
+  const base=s.joint(s.base,...spindle)
+  const beam=s.joint(base,0,axis-spindle.y,0)
+  const rimHeight=offer.y-axis-Math.sqrt(radius**2-rim**2)
+  const cup=s.joint(beam,0,rimHeight,length)
+  const lathe=(node,color,kind,profile,sides=20,z=0)=>{
+    s.part(node,new T.LatheGeometry(profile.map(p=>new T.Vector2(...p)),sides),color,kind,{pos:[0,0,z]})
+  }
+  const rise=axis-spindle.y
+  lathe(base,mahogany,WOOD,[
+    [.105,-.049],[.105,.024],[.089,.031],[.055,.039],[.043,rise-.039],
+    [.018,rise-.039],[.018,rise+.041],[0,rise+.041],
+  ])
+  s.band(base,brass,METAL,.102,.008,[0,.023,0],{rot:flat,sides:20})
+  lathe(beam,brass,METAL,[
+    [.019,-.037],[.055,-.037],[.055,-.024],[.051,-.021],[.051,.026],[.055,.029],
+    [.055,.036],[.039,.041],[.019,.041],[.019,-.037],
+  ])
+  lathe(base,gilt,METAL,[
+    [0,rise+.041],[.016,rise+.041],[.016,rise+.042],[.028,rise+.042],
+    [.028,rise+.047],[.021,rise+.053],[0,rise+.055],
+  ],14)
+  s.string(beam,'#8c4a28',WOOD,[
+    [0,0,.031,.039,.026],[.013,.003,.115,.043,.028],[.039,.014,length*.39,.03,.021],
+    [.027,.019,length*.716,.027,.019],[0,0,length-.062,.028,.018],[0,0,length-.026,.023,.015],
+  ],{sides:10,rings:15})
+  s.string(beam,gilt,METAL,[
+    [0,.023,.031,.004],[.013,.029,.115,.004],[.039,.034,length*.39,.004],
+    [.027,.037,length*.716,.004],[0,.017,length-.062,.004],[0,.012,length-.027,.004],
+  ],{sides:6,rings:16,detail:true})
+  // 托圈由一节小柱塞上下滑动。放低后仍在铜套里，不靠缩放改变木头长度。
+  lathe(beam,brass,METAL,[
+    [0,-.043],[.031,-.043],[.034,-.035],[.034,.019],[.0165,.019],[.0165,-.041],[0,-.041],
+  ],16,length)
+  lathe(cup,'#965127',WOOD,[
+    [0,-.104],[.015,-.104],[.015,-.046],[.048,-.038],[.136,-.029],[.146,-.012],
+    [.125,-.009],[.09,-.024],[.051,-.032],[0,-.032],
+  ],24)
+  const contact=rim/Math.cos(Math.PI/32)
+  lathe(cup,'#a52523',WOOL,[
+    [contact,-.014],[.146,-.013],[.148,-.003],[.14,.0027],[contact,0],[.122,-.009],[contact,-.014],
+  ],32)
+  return {base,beam,cup,rimHeight}
 }
 
 export function winch(root,strip,actor,site) {
@@ -174,6 +221,7 @@ export function winch(root,strip,actor,site) {
   const stopper=s.joint(s.base)
   s.lens(stopper,'#722514',WOOD,[0,0,0],[.0107,.0145,.0107])
   s.band(stopper,gilt,METAL,.0097,.0013,[0,0,0],{rot:flat,sides:14})
+  const offer=turntable(s,site.radius)
   const rig=s.finish()
   const packed=wait.distanceTo(fulcrum)
   const {exit,knot}=catchLine(80,site)
@@ -185,6 +233,10 @@ export function winch(root,strip,actor,site) {
     const open=unfold(t)
     rig.root.visible=open>0
     if(!open)return
+    offer.base.scale.setScalar(b.offer.open)
+    offer.base.position.y=socketArm.spindle.y-.386*b.offer.stow
+    offer.beam.rotation.y=b.offer.angle
+    offer.cup.position.y=offer.rimHeight-b.offer.drop
     bar.position.copy(pin).lerp(hoist?.top??wait,open)
     bar.rotation.y=yoke.rotation.y=hoist?.yaw??4.712
     for(const body of [bar,yoke,post,lift,socket,...mounts])body.scale.setScalar(open)
@@ -240,5 +292,5 @@ export function winch(root,strip,actor,site) {
     q.x-=.052*(1-hoist.tension)*line.reach
     return strip.add([handle,q,z],cord,cord,'#c9924c',hoist.haul.side)
   }
-  return {bar,yoke,eyes,rig,tray,tab,update,rolls,lift,latch,socket,mounts,spring,driver,stopper}
+  return {bar,yoke,eyes,rig,offer,tray,tab,update,rolls,lift,latch,socket,mounts,spring,driver,stopper}
 }

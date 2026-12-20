@@ -233,7 +233,8 @@ export function makeKeepsake(hero,m) {
   shell.renderOrder=4
   const window=group(house,v(-.381,.739,.969))
   function update(story,ending,effects) {
-    const t=story==null||story<40?80:story
+    // 只有序章和自由浏览已经归家。装挂前的球壳是空的，雪地和小屋按原节拍逐件长出。
+    const t=story==null||story<5?80:story
     const ground=smooth(42.181,42.969,t)
     landscape.visible=ground>0
     landscape.scale.set(.36+.64*ground,.28+.72*ground,.36+.64*ground)
