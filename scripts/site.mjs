@@ -1,5 +1,6 @@
 // 验证网页实际引用及字节内容。清单只随正式构建生成，不改变 Vite 的离线路径。
-import { createHash } from 'node:crypto'
+import { createHash, randomInt } from 'node:crypto'
+import { once } from 'node:events'
 import { appendFile, readFile, readdir, writeFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import { basename, join, relative, sep } from 'node:path'
@@ -163,6 +164,20 @@ export async function checkDeployment(url,commit,hash,attempts=6) {
   }
 }
 
+// 部分系统分给 listen(0) 的端口会被 Fetch 拒绝。只在 IANA 动态端口范围内
+// 尝试绑定本机，遇到占用或系统保留才重试，网页内容和请求错误仍直接报错。
+export async function listenLocal(server){
+  for(let attempt=1;;attempt++){
+    try{
+      server.listen(randomInt(49152,65536),'127.0.0.1')
+      await once(server,'listening')
+      return
+    }catch(error){
+      if(attempt===12||!['EADDRINUSE','EACCES'].includes(error.code))throw error
+    }
+  }
+}
+
 export async function assemble(root,commit,repository) {
   const source=await collect(root)
   references(source)
@@ -178,10 +193,7 @@ export async function assemble(root,commit,repository) {
     res.writeHead(content?200:404)
     res.end(content)
   })
-  await new Promise((resolve,reject)=>{
-    server.once('error',reject)
-    server.listen(0,'127.0.0.1',resolve)
-  })
+  await listenLocal(server)
   try {
     const base='http://127.0.0.1:'+server.address().port+prefix
     await checkDeployment(base,commit,hash,1)
