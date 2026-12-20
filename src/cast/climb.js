@@ -1,4 +1,4 @@
-import { clamp, mix, smooth, v } from '../shared.js'
+import { clamp, mix, polar, smooth, uniforms, v } from '../shared.js'
 import { along, arc, ground, hold } from './track.js'
 
 // 坐标指双脚之间、枝杈完全承重后的高度。左右小枝沿前掌伸出，脚掌与木料共用中心线。
@@ -103,6 +103,22 @@ export function transfer(t,first,steps) {
   return station(from)
 }
 
+// 木梢向外上挑。挂环先越过枝尖，再沿木梢落入分叉，细吊杆长短固定。
+export const hookScale=.241,hookDrop=.0011
+
+// 与树皮顶点取同一处风偏。入环后两端一起动，避免侧风把木梢拉出环孔。
+export function hookWind({anchor:{x,y,z}}) {
+  const wind=uniforms.uWind.value*.39*smooth(.18,1.81,Math.hypot(x,z))
+  return v(1,.3,-.35).multiplyScalar(wind*(.65+.35*Math.sin(z*2+y*3.7+uniforms.uTime.value*1.9-x*.53)))
+}
+
+function hangByHand(item,center,grip,offset) {
+  const span=item.drop-item.radius*1.414-hookDrop-.093*hookScale
+  center.copy(grip)
+  center.y+=span-Math.sqrt(span*span-offset*offset)
+  return grip.clone().add(polar(offset,item.angle,item.drop-hookDrop))
+}
+
 export function climb(t,work,plan) {
   const stage=transfer(t,'low',route)
   const {position,yaw}=stage
@@ -114,11 +130,16 @@ export function climb(t,work,plan) {
     work.bow.z-=.122*open
     work.bow.lerp(plan.ornaments[3].point,smooth(32.336,33.409,t))
   }
-  if(t>=35.6&&t<36.95){
-    const seat=hold(36.229,36.708,36.761,36.95,t)
-    const p=along(position,yaw,.036*(1-smooth(35.63,36.461,t)),.273+.068*seat,.288+.021*seat)
-    work.red.copy(p.lerp(plan.ornaments[14].point,smooth(36.744,36.95,t)))
-  }
+  if(t>=35.45&&t<36.95){
+    const item=plan.ornaments[14]
+    const pass=hold(35.934,36.411,36.651,36.95,t)
+    const high=hold(36.379,36.623,36.651,36.95,t)
+    const grip=along(position,yaw,.034*(1-smooth(35.633,35.949,t)),.261,.303)
+    const p=item.point.clone().add(polar(.116*pass,item.angle,.1096*high-.074*(1-smooth(36.27,36.625,t))))
+    grip.lerp(p,smooth(35.667,35.965,t))
+    grip.addScaledVector(hookWind(item),smooth(36.118,36.421,t))
+    work.redLoop=hangByHand(item,work.red,grip,.109*pass)
+  }else if(t>=36.95&&t<37.16)work.red.add(hookWind(plan.ornaments[14]))
   if(t>=37.65&&t<39.35){
     const p=along(position,yaw,.024*stage.air,mix(.29,.323,stage.air),.305)
     work.ice.copy(p.lerp(plan.ornaments[4].point,smooth(39.162,39.35,t)))
