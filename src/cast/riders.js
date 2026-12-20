@@ -461,7 +461,7 @@ export function animateSanta(a,f,b,deer) {
   const wiggle=Math.sin(TAU*(t-75.666)/.886)*wave
   const photo=b.photo??0,snap=b.snap??0
   const boxes=[hold(62.827,63.262,66.049,66.577,t),hold(66.745,67.291,69.639,70.032,t),
-    hold(70.123,70.73,72.11,72.403,t)]
+    hold(70.123,70.73,72.124,72.403,t)]
   const take=hold(62.748,63.014,63.274,64.156,t)+hold(66.717,66.994,67.337,67.979,t)
     +hold(70.07,70.394,70.616,71.217,t)
   const carry=boxes[0]+boxes[1]+boxes[2]
@@ -630,9 +630,14 @@ export function animateSanta(a,f,b,deer) {
       const lift=supportBox(a,arm,k,b,t,i)
       aim=lift.aim
       f=k===2&&i===1?amount*(1-smooth(72.124,72.247,t)):amount
-      rx=lift.angle.x
-      ry=lift.angle.y
-      rz=lift.angle.z
+      // 手还没托住短柄时先转腕，松开时沿同一路径回正。避免切换目标时腕部跳动。
+      const weight=smooth(0,.795,amount)
+      const rest=new T.Quaternion().setFromEuler(new T.Euler(rx,ry,rz,'YXZ'))
+      const target=new T.Quaternion().setFromEuler(lift.angle)
+      const angle=new T.Euler().setFromQuaternion(rest.slerp(target,weight),'YXZ')
+      rx=angle.x
+      ry=angle.y
+      rz=angle.z
       arm.finger.rotation.x=-.309*lift.grip
     }
     if(i===0&&finger){

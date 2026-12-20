@@ -59,7 +59,8 @@ export function supportBox(a,arm,index,b,t,i) {
     .multiply(new T.Quaternion().setFromEuler(new T.Euler(tilt,.091*hand,0,'YXZ')))
   const angle=localPalm(a,turn,-1.129,-.133*hand,.187*hand,carry)
   const offset=.0947+.0057*low-.0042*high
-  const approach=1-smooth(uncover[index]+.246,uncover[index]+handoff[index]-.051,t)
+  // 红盒的交接时间最短，手背早一些穿过提耳下方，给肘部留下展开的空间。
+  const approach=1-smooth(uncover[index]+(index===2?.174:.246),uncover[index]+handoff[index]-.051,t)
   const x=side*(spec.w*.5+.0806+(.181+.401*approach)*(1-grip))
   const aim=along(box,yaw,x,bar.y-offset-.092*4*grip*(1-grip),hand*side*(bar.z-.026))
   aim.y=mix(arm.upper.getWorldPosition(v()).y-.313,aim.y,carry)
