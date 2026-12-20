@@ -257,3 +257,53 @@ test('三盒相机从初展到重拍、翻片与复开逐帧检查两路机位�
   }
   assert.equal(reads,6)
 })
+
+test('纸雕从封蜡到开门、热茶和阅读全程连贯，减少动态时敲门不改变机位',()=>{
+  const {gifts,contents,rig}=studio()
+  const story=makeStory({pool:['letter'],seed:777},7177),{s}=story
+  contents.prepare(s.round)
+  for(const slot of slots){
+    story.free()
+    story.open(slot)
+    const gift=s.gift,pack=gifts.boxes[slot],item=contents.models[slot]
+    const hz=120,views=sizes.map(([w,h])=>{
+      rig.resize(w,h)
+      return {base:rig.freeView(),aspect:w/h}
+    })
+    for(const action of [null,'door','cups']){
+      if(action)assert.ok(story.operate(action))
+      const duration=action?gift.locked:performances.letter.show
+      const count=Math.round(playSeconds('gift',duration)*hz)
+      for(let i=0;i<=count;i++){
+        const t=i===count?duration:duration*i/count
+        gift.show=action?performances.letter.show+t:t
+        gift.age=untying+gift.show
+        gift.elapsed=action?t:0
+        const frame={gift,story:null,time:playSeconds('gift',gift.age),round:s.round,reduced:false}
+        gifts.update(frame)
+        contents.update(frame)
+        for(const screen of views){
+          const {aspect,base}=screen
+          const shot=giftView(gift,pack,item,base,aspect)
+          if(screen.last)compare(screen.last,shot,hz,'回信'+slot,t)
+          screen.last=shot
+          const stable=giftView(gift,pack,item,base,aspect,true)
+          if(screen.still)assert.deepEqual(stable,screen.still)
+          screen.still=stable
+          if(!action||action==='door'&&t<2.127||i%7&&i<count)continue
+          const [w,h]=item.paperSize
+          for(const view of [shot,stable]){
+            rig.camera.aspect=aspect
+            rig.camera.updateProjectionMatrix()
+            rig.direct(view)
+            for(const x of [-w/2,w/2])for(const y of [-h/2,h/2]){
+              const p=item.paper.localToWorld(v(x,y,.002)).project(rig.camera)
+              assert.ok(Math.max(Math.abs(p.x),Math.abs(p.y))<.946&&Math.abs(p.z)<1,
+                `${slot} ${aspect} 第 ${t} 秒纸页角 ${p.toArray()}`)
+            }
+          }
+        }
+      }
+    }
+  }
+})
