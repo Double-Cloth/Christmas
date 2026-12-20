@@ -5,6 +5,7 @@ import { captionFor, letterOpacity } from '../src/titles.js'
 import { actors, makeStory } from '../src/story.js'
 import { giftIds, performances } from '../src/selection.js'
 import { homeBeat, playSeconds, untying } from '../src/beats.js'
+import { photoLayout } from '../src/treasures/atelierPhoto.js'
 
 const original=settings.captions
 
@@ -135,5 +136,43 @@ test('回信在完整呈现和动作收尾之间退出不计完成，走完动�
     assert.deepEqual(story.s.round.order,leave?[]:['green'])
     story.tick(5)
     assert.deepEqual(story.s.round.order,leave?[]:['green'])
+  }
+})
+
+function measure(char,size){
+  const width=(char==='i'?.28:char==='W'?1.2:1)*size
+  return {width,actualBoundingBoxLeft:-.05*width,actualBoundingBoxRight:(char==='。'?.31:.97)*width}
+}
+
+test('相纸按墨迹宽度居中，保留换行、空行、扩展汉字和带重音的字母',()=>{
+  assert.equal(photoLayout('',assert.fail),null)
+  const sample='龘靳澄。\n\n𠮷野 Wi\u0301'
+  const layout=photoLayout(sample,measure)
+  assert.equal(layout.rows.length,3)
+  assert.equal(layout.rows[1].length,0)
+  assert.equal(layout.rows[2].length,5)
+  assert.equal(layout.rows.map(row=>row.map(mark=>mark.char).join('')).join('\n'),sample)
+  for(const row of [layout.rows[0],layout.rows[2]]){
+    const left=row[0].x-row[0].metric.actualBoundingBoxLeft
+    const right=row.at(-1).x+row.at(-1).metric.actualBoundingBoxRight
+    assert.ok(Math.abs(left+right)<1e-7)
+  }
+  assert.equal(photoLayout('喜',measure).rows.length,1)
+  assert.equal(photoLayout('i'.repeat(16),measure).rows.length,1)
+  assert.ok(photoLayout('W'.repeat(16),measure).rows.length>1)
+  const greeting=photoLayout('归来的旅人，请把这片星空带回家。\n冬日初雪 · 十二月廿五日',measure)
+  assert.deepEqual(greeting.rows.map(row=>row.map(mark=>mark.char).join('')),
+    ['归来的旅人，','请把这片星空带回家。','冬日初雪 · 十二月廿五日'])
+})
+
+test('长题字保持顺序、自动折行并给下划线、金边和星纹留白',()=>{
+  const short=photoLayout(original.photo,measure)
+  assert.equal(short.rows.length,1)
+  for(const text of ['冬日的雪，落在归家的路上。'.repeat(20), '一二三四五六七八九十。', '新年好！'.repeat(92)]){
+    const {rows,width,height,scale}=photoLayout(text,measure)
+    assert.equal(rows.flat().map(mark=>mark.char).join(''),text)
+    assert.ok(rows.every(row=>!/[。！]/u.test(row[0].char)))
+    assert.ok(width*scale<=810&&height*scale<=514)
+    assert.ok(rows.length>1)
   }
 })
