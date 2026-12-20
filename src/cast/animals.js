@@ -10,7 +10,7 @@ import { basketSteps, braceFeet, footTarget, forkSteps, leapFeet, plant, stirrup
 import { rigging } from './hoist.js'
 import { starBeat } from './star.js'
 import { perchRobin, robinFeet } from './perch.js'
-import { forks, handhold, perchWidth } from './climb.js'
+import { descentSeat, forks, handhold, perchWidth } from './climb.js'
 
 function paws(a,index,target,rest,contact=0,palm=0,limit=1.175,hint=null) {
   const arm=a.arms[index],side=index*2-1
@@ -250,7 +250,7 @@ const balance=[
   [36.887,.972,.183,1.117],[37.267,.53,.391,.896],[37.677,-.35,.322,.312],
   [38.136,.265,.254,.384],[38.61,.275,.442,.723],[39.291,.587,.309,1.1],
   [39.604,.64,.516,.859],[40.042,1.111,.733,1.911],[40.463,.22,.315,2.283],
-  [40.892,.681,.467,1.507],[41.457,1.057,.306,1.393],[42.42,1.33,.23,1.408],
+  [40.892,.372,.452,1.507],[41.457,1.057,.306,1.393],[42.42,1.33,.23,1.408],
   [43.843,1.416,.165,1.181],[44.493,1.332,.727,1.298],[44.783,1.378,.627,1.328],[44.989,1.434,.321,1.534],
   [45.476,1.326,.265,1.305],[46.16,1.351,.29,1.531],[46.489,1.222,.157,1.769],[46.88,1.257,.636,1.539],
   [47.213,1.242,.635,1.539],[47.451,.701,.316,1.826],[47.598,.86,.144,1.578],
@@ -321,6 +321,8 @@ export function animateSquirrel(a,f,b) {
   const recover=hold(69.696,69.963,70.362,70.684,t)
   const perk=hold(53.64,53.912,54.863,55.681,t)
   const route=b.perchStep
+  const seat=descentSeat(t)
+  a.base.position.y+=seat
   const stride=climb+run, gait=clock*21.754
   const cozy=idle*(1-smooth(.31,.93,Math.sin(clock*.94)))
   const photo=b.photo??0
@@ -328,7 +330,7 @@ export function animateSquirrel(a,f,b) {
   a.cone.scale.setScalar(Math.max(.0001,cozy))
   a.cone.rotation.y=clock*.92
   const bearing=Math.max(ice,red,globe,star)
-  a.head.position.z-=.024*ice+.067*globe+.064*grab+.021*peek
+  a.head.position.z-=.024*ice+.067*hold(41.042,41.235,rigging.release,47.928,t)+.064*grab+.021*peek
   a.head.position.y+=.024*peek
   a.body.rotation.set(.061+.38*stride*(1-.966*bearing)+.318*tumble+.011*ice-.047*globe-.253*star+.12*tug+.156*grab-.117*peek-.119*recover,
     .062*Math.sin(gait)*stride+.071*bow-.127*idle,
@@ -459,7 +461,7 @@ export function animateSquirrel(a,f,b) {
   for(const [i] of a.arms.entries()){
     const side=i*2-1
     const rest=v(side*(.069-.024*cozy),.131+.051*cozy+.097*stride*Math.sin(gait+i*Math.PI),.155+.044*climb)
-    rest.y+=.19*tailLift+.042*(b.snap??0)
+    rest.y+=.19*tailLift+.042*(b.snap??0)-Math.min(0,seat)
     rest.x+=.054*side*tailLift
     let target,contact=0
     if(grab){
