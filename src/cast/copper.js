@@ -1,5 +1,7 @@
 import * as T from 'three'
-import { v } from '../shared.js'
+import { common, mesh, shader, smooth, TAU, up, v } from '../shared.js'
+import { worldVertex } from '../materials.js'
+import { along, hold, threadBeat } from './blocking.js'
 
 // 木梢有锥度，灯罩按长轴外接球留出余量。每个短线段只查附近的半米格。
 function wireGuide(plan) {
@@ -12,7 +14,7 @@ function wireGuide(plan) {
   }
   function add(a,b,r,tip,kind,id){
     const shape={a,b,r,tip,kind,id}
-    const m=Math.max(r,tip)+.005
+    const m=Math.max(r,tip)+(kind==='bow'?.031:kind==='ball'?.027:kind==='cup'?.008:.005)
     shape.bounds=new T.Box3().setFromPoints([a,b]).expandByScalar(m)
     visit(a,b,m,i=>{
       if(!sectors.has(i))sectors.set(i,[])
@@ -45,13 +47,19 @@ function wireGuide(plan) {
     })
     return close
   }
-  function steer(a,b,near,left,right,until=299){
+  function steer(a,b,near,left,right,loose=false,sweep=null){
     const len=ray.direction.subVectors(b,a).length()
     if(len<1e-7)return 0
     let count=0
     for(const o of near){
-      const {kind,id,r,tip}=o
-      if((kind==='bulb'||kind==='cup')&&id>until)continue
+      const {kind,r,tip,bounds}=o
+      if(bounds){
+        const {min,max}=bounds
+        if((a.x<min.x&&b.x<min.x)||(a.x>max.x&&b.x>max.x)||
+           (a.z<min.z&&b.z<min.z)||(a.z>max.z&&b.z>max.z)||
+           (a.y<min.y&&b.y<min.y)||(a.y>max.y&&b.y>max.y))continue
+      }
+      const pad=loose?(kind==='ball'?.022:kind==='cup'?.0025:kind==='bow'?.026:0):0
       ray.origin.copy(a)
       const size=ray.direction.subVectors(b,a).length()
       if(size<1e-7)break
@@ -70,13 +78,19 @@ function wireGuide(plan) {
         if(o.a!==o.b)line.closestPointToPoint(b,true,q)
       }
       const dist=d.subVectors(p,q).length()
-      if(dist>Math.max(r,tip)+.005)continue
+      if(dist>Math.max(r,tip)+.005+pad)continue
       const k=r===tip?0:line.closestPointToPointParameter(q,true)
-      const gap=dist-(r+(tip-r)*k+.0045)
+      const gap=dist-(r+(tip-r)*k+.0045+pad)
       if(gap>=0||dist<1e-9)continue
+      if(sweep&&loose&&Math.max(r,tip)>.031){
+        sweep(d.multiplyScalar(-gap/dist),along,Math.max(r,tip))
+        count++
+        continue
+      }
       const u=left?1-along:0,w=right?along:0
-      if(u+w<.116)continue
-      const step=Math.min(.039,-gap/(u*u+w*w))
+      const constrained=loose&&!left&&kind==='wood'
+      if(u+w<(constrained?.003:.116))continue
+      const step=Math.min(constrained?.027/w:.039,-gap/(u*u+w*w))
       d.multiplyScalar(step/dist)
       a.addScaledVector(d,u)
       b.addScaledVector(d,w)
@@ -84,7 +98,38 @@ function wireGuide(plan) {
     }
     return count
   }
-  return {gather,steer}
+  // 活动阶段加上工具支架和绒结的体积。首个夹线点就位前只登记一次。
+  let guarded=false
+  function guard(rails) {
+    if(!rails||guarded)return
+    guarded=true
+    for(const {a,b,r}of rails)add(a,b,r,r,'rail')
+    for(const [id,{type,point,radius:r,angle,anchor}]of plan.ornaments.entries()){
+      if(type!=='bow'&&anchor){
+        const collar=point.clone().addScaledVector(up,r*1.37)
+        add(point,collar,.32*r,.271*r,'rim')
+        add(collar,anchor,.026,.021,'hanger')
+      }
+      if(type==='ice'){
+        const middle=point.clone().addScaledVector(up,-.8*r)
+        const top=point.clone().addScaledVector(up,2.93*r)
+        const end=point.clone().addScaledVector(up,-3.09*r)
+        add(middle,top,r+.021,.044,'ice')
+        add(middle,end,r+.025,.021,'ice')
+      }
+      if(type!=='bow')continue
+      const yaw=id===3?.17:angle
+      for(const side of [-1,1]){
+        const at=(x,y,z)=>along(point,yaw,side*r*x,r*y,r*z)
+        add(at(.063,.018,.046),at(.366,.084,.044),.152*r,.252*r,'bow')
+        const bottom=r<1.05?.683:1
+        const loop=at(.294,-.401*bottom,.198)
+        add(point,loop,.115*r,.153*r,'bow')
+        add(loop,at(side<0?.265:.46,(side<0?-.713:-1.012)*bottom,0),.155*r,.181*r,'bow')
+      }
+    }
+  }
+  return {gather,steer,guard}
 }
 
 const seats=7
@@ -164,4 +209,248 @@ export function strandFor(plan){
     return p.subVectors(wire[i+1]??wire[i],wire[i]).normalize().add(incoming).normalize()
   }
   return {guide,wire,path,steps}
+}
+
+// 一端绕在木轴上，中间托住已安装的灯座，另一端随喙尖移动。
+// 拆成两个小管面，已经挂好的部分继续用整树的静态铜线。
+export function copperLead(g,plan,route) {
+  const rings=6,radius=.00335
+  const foot=plan.ascent.curves[0].getPoints(16)
+  const feed=foot.map(p=>p.clone()),tail=Array.from({length:50},()=>v())
+  const size=(feed.length+tail.length+1)*rings*3
+  const position=new T.BufferAttribute(new Float32Array(size),3).setUsage(T.DynamicDrawUsage)
+  const normal=new T.BufferAttribute(new Float32Array(size),3).setUsage(T.DynamicDrawUsage)
+  const geo=new T.BufferGeometry()
+  geo.setAttribute('position',position)
+  geo.setAttribute('normal',normal)
+  const index=[],section=[]
+  for(let k=0;k<rings;k++)section.push([Math.cos(TAU*k/rings),Math.sin(TAU*k/rings)])
+  for(let i=1;i<=feed.length+tail.length;i++) {
+    if(i===feed.length||i===feed.length+2)continue
+    for(let k=0;k<rings;k++){
+      const j=(i-1)*rings,a=j+k,b=j+(k+1)%rings
+      index.push(a,b,a+rings,b,b+rings,a+rings)
+    }
+  }
+  geo.setIndex(index)
+  const unwinding={value:1}
+  const strand=mesh(g,geo,shader(worldVertex,common+/* glsl */`
+    varying vec3 n;
+    uniform float unwinding;
+    void main(){
+      float a=sat(dot(normalize(n),moon));
+      vec3 copper=mix(vec3(.029,.014,.006),vec3(.389,.163,.052),unwinding);
+      gl_FragColor=vec4(copper*(.51+2.1*a),1.);
+    }
+  `,{unwinding}))
+  strand.frustumCulled=false
+  // 沿弧段平行移动截面。刚碰到灯座时，相邻两个环可能暂时重合。
+  const axis=v(),x=v(),y=v(),n=v(),forward=v(),back=v()
+  function tube(points,offset,start=0,stop=points.length-1){
+    axis.copy(up)
+    x.set(1,0,0)
+    for(let i=start;i<=stop;i++){
+      const p=points[i]
+      forward.subVectors(i<stop?points[i+1]:p,p).normalize()
+      back.subVectors(p,i>start?points[i-1]:p).normalize()
+      n.addVectors(forward,back)
+      if(n.lengthSq()>1e-12)axis.copy(n).normalize()
+      if(Math.abs(x.dot(axis))>.999)x.set(0,1,0)
+      if(Math.abs(x.dot(axis))>.999)x.set(0,0,1)
+      y.crossVectors(axis,x).normalize()
+      x.crossVectors(y,axis)
+      for(let k=0;k<rings;k++) {
+        const j=(offset+i)*rings+k,[c,s]=section[k]
+        n.copy(x).multiplyScalar(c).addScaledVector(y,s)
+        normal.setXYZ(j,n.x,n.y,n.z)
+        n.multiplyScalar(radius).add(p)
+        position.setXYZ(j,n.x,n.y,n.z)
+      }
+    }
+  }
+
+  const restLine=Array.from({length:tail.length},()=>v())
+  const touch=[],mid=v(),guideDelta=v()
+  function deflect(points,start,end,elastic,extra=[]){
+    let moved=false
+    for(let i=start;i<=end;i++)restLine[i].copy(points[i])
+    function contact(i){
+      touch[i]=route.guide.gather(points[i-1],points[i],.109)
+      for(const o of extra){
+        if(o.bounds.distanceToPoint(points[i])<.339)touch[i].push(o)
+      }
+    }
+    for(let i=start+1;i<=end;i++)contact(i)
+    // 移动中的线先整段偏转，再逐个小段求接触点，避免从绒结中央硬切过去。
+    const density=(end-start)/Math.max(.12,points[start].distanceTo(points[end]))
+    for(let k=0;k<3;k++){
+      let changed=0
+      for(let i=start+1;i<=end;i++)if(touch[i].length){
+        changed+=route.guide.steer(points[i-1],points[i],touch[i],i>start+1,i<end||elastic,true,(d,f,r)=>{
+          const anchor=i-1+f,spread=Math.max(4,density*(.14+1.81*r))
+          const lo=Math.max(start+1,Math.ceil(anchor-spread)),hi=Math.min(end-1,anchor+spread)
+          for(let j=lo;j<=hi;j++) {
+            const ease=1-smooth(0,spread,Math.abs(j-anchor))
+            points[j].addScaledVector(d,ease)
+          }
+        })
+      }
+      if(!changed)break
+      moved=true
+    }
+    if(moved){
+      for(let i=start+1;i<=end;i++)contact(i)
+    }
+    for(let pass=0;pass<22;pass++){
+      if(pass===13)for(let i=start+1;i<=end;i++){
+        contact(i)
+        touch[i].sort((a,b)=>(a.kind==='wood')-(b.kind==='wood'))
+      }
+      if(pass&&pass<9){
+        for(let k=start+1;k<end;k++){
+          mid.addVectors(points[k+1],points[k-1]).sub(restLine[k+1]).sub(restLine[k-1])
+          mid.multiplyScalar(.5).add(restLine[k])
+          points[k].lerp(mid,.438)
+        }
+      }
+      let adjusted=0
+      for(let i=start+1;i<=end;i++) {
+        if(!touch[i].length)continue
+        adjusted+=route.guide.steer(points[i-1],points[i],touch[i],i>start+1,i<end||elastic,true)
+      }
+      if(!adjusted&&(!pass||pass>=9))break
+    }
+  }
+  const {uncover,grasp,first,last,rest}=threadBeat
+  const target=v(),guide=v()
+  let fixed=false
+  function update(t,work,edge){
+    const done=t<5||t>=rest
+    strand.visible=done||t>=uncover&&!!work?.reel
+    if(!strand.visible||done&&fixed)return
+    fixed=done
+    if(done) {
+      for(let i=0;i<feed.length;i++)feed[i].copy(foot[i])
+    }else{
+      const {center,slot,yaw,tip,scale}=work.reel
+      route.guide.guard(work.reel.rails)
+      target.copy(t<grasp?tip:work.bird)
+      const place=smooth(grasp+.161,first,t),settle=smooth(40.016,rest,t)
+      const lamp=foot.at(-1)
+      // 从线筒正切放线。木轴沉入雪中后，留下通往第一盏灯的引线。
+      guide.copy(target).lerp(lamp,place).sub(center)
+      const r=.144*scale,front=guide.x*Math.sin(yaw)+guide.z*Math.cos(yaw)
+      const a=Math.atan2(front,guide.y)+Math.acos(Math.min(1,r/Math.hypot(front,guide.y)))
+      const lip=along(center,yaw,slot,r*Math.cos(a),r*Math.sin(a))
+      const elbow=feed.at(-1).lerpVectors(lip,target,.55).lerp(lamp,place)
+      const loose=.081*lip.distanceTo(elbow)
+      const lateral=(elbow.x-lip.x)*Math.cos(yaw)-(elbow.z-lip.z)*Math.sin(yaw)
+      for(let i=0;i<feed.length-1;i++){
+        const p=feed[i],q=i/(feed.length-1)
+        p.lerpVectors(lip,elbow,q)
+        const lead=1-smooth(.183,.333,p.distanceTo(lip))
+        p.x-=Math.cos(yaw)*lateral*q*lead
+        p.z+=Math.sin(yaw)*lateral*q*lead
+        p.y-=loose*Math.sin(Math.PI*q)**2
+        if(settle){
+          const ease=smooth(.293,1,settle)
+          const lift=.18*Math.sin(settle*Math.PI)*(1-q)**4
+          p.lerp(foot[i],ease)
+          p.y+=lift
+        }
+      }
+
+      deflect(feed,0,feed.length-1,t<first-.031)
+      // 已挂管段和喙尖之间再补最后一小截，避免出线量跳过一个整段。
+      if(t<first){
+        tail[0].copy(elbow)
+        tail[1].copy(elbow)
+      }else{
+        tail[0].copy(route.wire[edge])
+        route.path.getPointAt(work.wire,tail[1])
+      }
+      const start=tail[1]
+      if(t>last){
+        // 松开后线头还有一小段随飞的惯性，先离喙，再下垂收紧至顶端灯座。
+        const settle=smooth(last,rest,t)
+        target.lerp(work.reel.release,smooth(last+.073,last+.187,t)).lerp(start,settle)
+        target.y-=.147*Math.sin(Math.PI*settle)
+      }
+      const length=start.distanceTo(target),angle=work.robinYaw
+      const tighten=smooth(.038,.31,length)
+      const dip=tighten*Math.min(.328,.158*length)*(.94+.06*Math.cos(10.7*t))
+      const pull=tighten*Math.min(.127,.126*length)
+      // 红球上方抬线，绕过脚蹬后压低穿过两层短杈；到梢头，绕开冰晶再越过树冠。
+      const scarlet=hold(36.381,36.563,36.616,36.747,t)
+      const pulley=hold(37.374,37.49,37.55,37.631,t)
+      const lower=hold(37.552,37.69,37.747,37.876,t)
+      const ribbon=hold(37.631,37.684,37.714,37.779,t)
+      const crown=hold(39.387,39.488,39.561,39.677,t)
+      const height=.259*hold(35.247,35.325,35.576,35.774,t)-.474*hold(35.709,35.857,36.334,36.509,t)
+        +.312*scarlet+.079*hold(36.664,36.731,36.769,36.885,t)-.495*hold(36.926,37.169,37.307,37.471,t)
+        -.239*pulley-.343*lower-.121*hold(37.636,37.655,37.748,37.815,t)+.215*ribbon
+        +.266*hold(37.77,37.894,38.09,38.367,t)-.121*hold(38.434,38.504,38.593,38.662,t)
+        +.269*hold(38.813,39.093,39.59,39.798,t)+.183*hold(39.292,39.36,39.472,39.638,t)
+        +.55*crown+.096*hold(39.66,39.747,39.773,39.8,t)
+      const sway=.273*hold(36.471,36.552,36.607,36.652,t)-.197*hold(36.653,36.688,36.719,36.747,t)
+        +.334*pulley+.367*lower+.247*ribbon-.455*hold(38.401,38.505,38.533,38.612,t)
+        -.196*hold(38.505,38.575,38.61,38.691,t)-.066*crown
+      for(let i=2;i<tail.length;i++){
+        const p=tail[i],q=(i-1)/(tail.length-2),bow=Math.sin(Math.PI*q)
+        p.lerpVectors(start,target,q)
+        p.y+=(height-dip)*bow
+        p.x+=sway*bow*Math.sin(angle)
+        p.z+=sway*bow*Math.cos(angle)
+        p.x+=pull*bow*q*Math.sin(angle)
+        p.z+=pull*bow*q*Math.cos(angle)
+      }
+      const end=tail.length-1
+      const pass=smooth(grasp-.059,grasp,t)*(1-smooth(last,last+.047,t))
+      if(pass&&work.gripAxis){
+        const knots=Math.min(end-1,Math.max(3,Math.ceil(.123*(end-1)/length)))
+        const free=tail[end-knots],turn=Math.min(.063,.52*free.distanceTo(target))
+        for(let i=1;i<knots;i++){
+          const k=i/knots
+          guideDelta.lerpVectors(target,free,k*k).addScaledVector(work.gripAxis,2*k*(1-k)*turn)
+          tail[end-i].lerp(guideDelta,pass)
+        }
+      }
+      const crystal=work.ice,tipA=crystal.clone(),tipB=crystal.clone()
+      tipA.y-=.102
+      tipB.y+=.338
+      const extra=[
+        {a:work.red,b:work.red,r:.105,tip:.105},
+        {a:tipA,b:tipB,r:.125,tip:.036},
+        {a:tipA,b:crystal.clone().addScaledVector(up,-.359),r:.128,tip:.023},
+      ]
+      const {shoulder,brow}=work.reel
+      if(shoulder)extra.push({a:shoulder,b:brow,r:.224,tip:.205})
+      for(const o of extra)o.bounds=new T.Box3().setFromPoints([o.a,o.b]).expandByScalar(Math.max(o.r,o.tip)+.005)
+      if(length>.465)deflect(tail,1,end,false,extra)
+      // 夹线套紧靠木梢时，线头先沿套筒的实际出口滑出，再随喙尖向外。
+      const join=Math.round(work.wire*(plan.lights.length-1))
+      if(join===97||join===141){
+        const a=route.wire[join*seats],out=route.wire[join*seats+1]
+        if(join===141&&edge===join*seats-1){
+          // 这根横套两侧紧贴分叉。进线先走到夹套中心，再沿另一侧的出口滑走。
+          tail[2].lerpVectors(a,out,.036)
+          for(let i=3;i<6;i++)tail[i].lerpVectors(out,tail[6],(i-3)/3)
+        }else{
+          const weight=1-smooth(.006,.042,start.distanceTo(a))
+          guide.subVectors(out,a).setLength(.043).add(start)
+          for(let i=2;i<6;i++){
+            guideDelta.lerpVectors(guide,tail[6],(i-2)*.25)
+            tail[i].lerp(guideDelta,weight)
+          }
+        }
+      }
+      tube(tail,feed.length,0,1)
+      tube(tail,feed.length+1,1)
+    }
+    unwinding.value=done?0:1-smooth(last,rest,t)
+    tube(feed,0)
+    geo.setDrawRange(0,done?(feed.length-1)*rings*6:index.length)
+    position.needsUpdate=normal.needsUpdate=true
+  }
+  return {strand,feed,tail,update}
 }

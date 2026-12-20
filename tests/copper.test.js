@@ -5,7 +5,8 @@ import { growFir } from '../src/branches.js'
 import { makeCast } from '../src/cast/index.js'
 import { makeLights } from '../src/illumination.js'
 import { planTree, stringLights } from '../src/layout.js'
-import { v } from '../src/shared.js'
+import { uniforms, v } from '../src/shared.js'
+import { threadBeat } from '../src/cast/blocking.js'
 
 const plan=planTree(),tree=growFir(plan)
 Object.assign(plan,stringLights(plan,tree.twigs))
@@ -151,4 +152,89 @@ test('第六十九跨的铜管从红球吊绳外侧经过，给球绳的残余�
     if(p.distanceTo(a)>b.distanceTo(a))line.closestPointToPoint(p.copy(b),true,q)
     assert.ok(p.distanceTo(q)>radius+.009*r+.002+.022,'绕线过于贴近红球吊绳')
   }
+})
+
+function threadAt(story){
+  const b=run(story)
+  uniforms.uStory.value=story
+  lights.update(-1,true,false,b)
+  return b
+}
+
+test('知更鸟落喙、沿四圈灯线放线、松喙离开，木轴与夹线点不滑脱',()=>{
+  const {grasp,first,last,rest}=threadBeat
+  const {feed,tail,strand}=lights.lead
+  const {spool}=cast.bench
+  const {robin}=cast.actors
+  const near=(a,b,note)=>assert.ok(a.distanceTo(b)<1e-8,note)
+  let prev
+  for(let i=0;i<=(rest-33.4)*120;i++){
+    const t=33.4+i/120,b=threadAt(t)
+    const {wire,reel}=b
+    if(t<threadBeat.uncover){
+      assert.equal(strand.visible,false)
+      continue
+    }
+    assert.equal(strand.visible,true)
+    const edge=Math.floor(wire*steps)
+    assert.equal(lights.wire.geometry.drawRange.count,edge*30)
+    if(t<=40.016){
+      const at=spool.root.worldToLocal(feed[0].clone())
+      assert.ok(Math.abs(at.x-reel.slot)<1e-9,'放线点偏离绕线槽 '+t)
+      assert.ok(Math.abs(Math.hypot(at.y,at.z)-.144*reel.scale)<1e-9,'线圈半径错误 '+t)
+    }
+    if(t<first){
+      near(feed.at(-1),tail[0],'木轴与活动线分离 '+t)
+      near(tail[0],tail[1],'未扣住第一盏时接头错开 '+t)
+    }else{
+      near(feed.at(-1),plan.lights[0].base,'地面引线脱离第一盏 '+t)
+      near(tail[0],path.getPointAt(edge/steps),'活动管没有接在已挂好的管端 '+t)
+      near(tail[1],path.getPointAt(wire),'活动线偏离安装进度 '+t)
+    }
+    if(t>=grasp&&t<=last){
+      near(tail.at(-1),robin.bill.getWorldPosition(v()),'铜线端点离开喙尖 '+t)
+      near(robin.beak.worldToLocal(tail.at(-1).clone()),v(0,-.0089,.0543),'夹线位置滑出上下喙 '+t)
+    }
+    if(t<grasp)near(tail.at(-1),reel.tip,'未衔线时线头漂移 '+t)
+    const yaw=robin.root.rotation.y
+    const body=robin.body.getWorldPosition(v())
+    const velocity=prev&&body.clone().sub(prev.body).multiplyScalar(120)
+    if(prev){
+      const d=yaw-prev.yaw
+      const rate=Math.abs(Math.atan2(Math.sin(d),Math.cos(d)))*120
+      assert.ok(rate<11.2,'转身过急 '+t)
+      assert.ok(velocity.length()<24,'衔线时身体跳位 '+t)
+      if(prev.velocity)assert.ok(velocity.distanceTo(prev.velocity)*120<202,'切向速度不连续 '+t)
+      assert.ok(wire>=prev.wire&&reel.scale<=prev.size&&reel.spin>=prev.spin)
+    }
+    prev={yaw,body,wire,size:reel.scale,spin:reel.spin,velocity}
+  }
+})
+
+test('铜管松开后落回接线处，倒采跨越收放线边界时几何与批次一致',()=>{
+  const {feed,tail,strand}=lights.lead
+  const {geometry:g}=strand,vertex=g.attributes.position
+  const active=t=>{
+    threadAt(t)
+    return [...vertex.array]
+  }
+  const mid=active(37.708)
+  const count=g.drawRange.count
+  threadAt(threadBeat.rest)
+  const foot=plan.ascent.curves[0].getPoints(feed.length-1)
+  assert.ok(g.drawRange.count<count)
+  for(const [i,p] of feed.entries())assert.ok(p.distanceTo(foot[i])<1e-12)
+  assert.equal(lights.bulbs.geometry.instanceCount,300)
+  threadAt(18)
+  assert.equal(strand.visible,false)
+  threadAt(threadBeat.grasp)
+  assert.equal(g.drawRange.count,count)
+  assert.equal(lights.bulbs.geometry.instanceCount,0)
+  assert.deepEqual(active(37.708),mid)
+  assert.equal(g.attributes.position,vertex)
+  threadAt(threadBeat.last)
+  const release=tail.at(-1).clone()
+  threadAt(40.108)
+  assert.ok(tail.at(-1).distanceTo(tail[1])<.014)
+  assert.ok(tail.at(-1).distanceTo(release)>.92)
 })

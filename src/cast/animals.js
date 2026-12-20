@@ -719,7 +719,12 @@ export function animateRobin(a,f,b,deer) {
   a.head.rotation.set(-.143*flying+.179*idle-.269*sky-.189*trill,
     -.778*idle+.397*look+.836*sky+.83*hear-.24*whale,-.124*idle-.037*trill+.429*whale+.274*look)
   a.tail.rotation.set(-.153+.139*idle+.177*Math.sin(clock*8.88)*flying-.211*fall,-bank*flying,.156*idle)
-  a.lower.rotation.x=.45*trill+.094*flying+.09*idle
+  const catchWire=hold(34.566,34.65,39.8,39.957,t)
+  a.lower.rotation.x=.45*trill+.094*flying+.09*idle+.032*catchWire
+    +.194*arc(34.464,34.65,t)+.165*arc(39.8,40.035,t)
+  // 喙尖夹住铜线时，把受力点送到上下喙接触面的正中。
+  a.bill.position.y-=.0039*catchWire
+  a.bill.position.z-=.0047*catchWire
   if(t>46.637&&t<52.273){
     // 先看向提耳再转身。抵住重量时颈部稍向下，起飞和卸力时先张开下喙。
     const {catch:grasp,enter,clear,release}=starBeat
@@ -753,6 +758,7 @@ export function animateRobin(a,f,b,deer) {
   if(t>33.15&&t<41.67||t>45.89&&t<52.8) {
     const q=hold(33.15,33.397,41.493,41.67,t)+hold(45.89,46.237,52.45,52.8,t)
     a.root.position.addScaledVector(b.bird.clone().sub(a.bill.getWorldPosition(v())),q)
+    if(catchWire)b.gripAxis=v(1,0,0).transformDirection(a.beak.matrixWorld)
   }
   robinFeet(a,b,flying,brake)
 }

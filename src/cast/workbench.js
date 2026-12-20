@@ -2,11 +2,12 @@ import * as T from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { color, common, mesh, mix, sequence, shader, smooth, TAU, up, v } from '../shared.js'
 import { trunkTime } from '../branches.js'
-import { along, hold, liftFrame } from './blocking.js'
+import { along, hold, liftFrame, threadBeat } from './blocking.js'
 import { bank, carrier, cup, drawbar } from './tow.js'
 import { forks, handhold, loaded, perchRadius, perchWidth } from './climb.js'
 import { rigging, saddle } from './hoist.js'
 import { winch } from './winch.js'
+import { cradle, swing } from './star.js'
 import { boughs, talon } from './perch.js'
 import { capLift, parcelLift } from './pressure.js'
 import { HIDE, METAL, POWDER, WOOD, WOOL, workshop } from './sculpt.js'
@@ -17,7 +18,7 @@ function coil(s,parent,size,type) {
   const wrap=wood?'#9a5427':'#7d1e33'
   const kind=wood?METAL:WOOL
   const core=s.joint(parent)
-  // 线轴横躺。转角跟随放线长度；两侧保留木纹、铜钉和穿轴孔。
+  // 线轴横躺。转角跟随放线长度，两侧保留木纹、铜钉和穿轴孔。
   const shape=s.joint(core)
   shape.rotation.z=Math.PI*.5
   shape.scale.setScalar(size)
@@ -39,18 +40,19 @@ function coil(s,parent,size,type) {
     s.band(shape,gilt,METAL,.048,.009,[0,.161*side,0],{rot:[Math.PI*.5,0,0]})
     s.lens(shape,'#502717',HIDE,[0,.162*side,0],[.034,.011,.034])
   }
-  s.loft(shape,wrap,kind,[
+  const drum=wood?s.joint(shape):shape
+  s.loft(drum,wrap,kind,[
     [-.109,.05,.05],[-.107,.133,.133],[-.101,.14,.14],
     [.098,.14,.14],[.107,.133,.133],[.109,.05,.05],
   ],{sides:37})
   if(wood)for(let i=0;i<17;i++){
-    s.band(shape,i%3?wrap:'#c47638',METAL,.14,.006,[0,(i-8)*.01247,0],{rot:[Math.PI*.5+.017*Math.cos(i),0,0]})
+    s.band(drum,i%3?wrap:'#c47638',METAL,.14,.006,[0,(i-8)*.01247,0],{rot:[Math.PI*.5+.017*Math.cos(i),0,0]})
   }else for(const side of sides) {
     s.band(shape,gilt,METAL,.137,.004,[0,.1*side,0],{rot:[Math.PI*.5,0,0]})
     for(let i=0;i<4;i++)s.band(shape,i%2?'#ab4457':'#7d1e26',WOOL,.129-i*.018,.008,[0,.112*side,0],
       {rot:[Math.PI*.5,0,0]})
   }
-  return core
+  return {root:core,drum}
 }
 
 function basket(s,parent) {
@@ -87,7 +89,7 @@ function basket(s,parent) {
     s.lens(bin,gilt,METAL,[x,y+r,z],[r*.196,r*.199,r*.196],{sides:10})
     s.band(bin,gilt,METAL,r*.143,.003,[x,y+r*1.251,z])
   }
-  const roll=coil(s,bin,.436,'ribbon')
+  const roll=coil(s,bin,.436,'ribbon').root
   roll.position.set(-.239,.161,0)
   roll.rotation.y=Math.PI*.5
   for(const side of sides){
@@ -206,12 +208,13 @@ function roosts(root,plan) {
   const stem=sequence(19)
   let frost=sequence(1147)
   const shells=(plan?.ornaments??[]).filter(item=>item.type!=='bow')
-  const beds=[],sprigs=[]
+  const beds=[],sprigs=[],rails=[]
   const grain=(c,p,u,t)=>c.multiplyScalar(.78+.17*Math.cos(TAU*u*4+t*2)+.19*Math.sin(TAU*u*9-t*4))
   let s=workshop(root,'roosts'),count=1
   // 每簇针从同一段侧木抽出。每针两个三角面，共享原枝的蒙皮与绘制批次。
   function spray(twig,bind,p,q,scale,roof) {
     const axis=q.clone().sub(p).normalize()
+    rails.push({a:p,b:q.clone().addScaledVector(axis,.083*scale),r:.076*scale})
     const edge=v().crossVectors(axis,up).normalize()
     const shade=(c,_,u,t)=>c.multiplyScalar((.69+t*.52)*(.86+.23*u))
     const tint=['#164535','#265c43','#174632','#346349']
@@ -264,6 +267,9 @@ function roosts(root,plan) {
     const wood=Array.from({length:11},(_,i)=>[...curve.getPoint(i/10),
       bearingWeight?mix(.044,.026,i/10):mix(.031,bird?.021:.006,i/10)])
     s.string(twig,'#3e3026',WOOD,wood,{sides:10,rings:15,plume:.073,folds:5,bind,tint:grain})
+    // 线头在已经长出的脚杈外侧滑过。沿实际枝弧登记短木段，不影响装饰的随机序列。
+    const roots=wood.map(row=>v(...row))
+    for(let i=1;i<wood.length;i++)rails.push({a:roots[i-1],b:roots[i],r:wood[i-1][3]+.035})
     const k=Math.max(14,Math.floor(origin.distanceTo(bird?z:end)*53))
     for(let i=0;i<k;i++) {
       const u=random(.14,.974),p=curve.getPoint(u),f=curve.getTangent(u)
@@ -276,6 +282,7 @@ function roosts(root,plan) {
       if(id==='ice1'||id==='red')q.lerp(p,.431)
       if(id==='down1')q.lerp(p,.47*smooth(.7,.93,u))
       if(bird)q.y=Math.min(q.y,end.y-.043)
+      rails.push({a:p,b:q,r:.011})
       s.string(twig,i%3?'#163128':'#29533b',WOOD,[
         [...p,.005],[...p.clone().lerp(q,.62),.006],[...q,.0003],
       ],{sides:3,rings:3,bind:()=>bind(u)})
@@ -307,6 +314,14 @@ function roosts(root,plan) {
           tip.lerp(stem,.664)
           tip.y=Math.max(end.y-.019,tip.y)
         }
+        rails.push({a:stem,b:tip,r:.043})
+        // 第二条横向攀枝的扇形针尖伸到主梢两侧，另给宽端留出横向弧度。
+        if(id==='climb2'){
+          const axis=tip.clone().sub(stem).normalize()
+          const edge=v().crossVectors(axis,up).normalize()
+          const fan=tip.clone().addScaledVector(axis,.065*size)
+          rails.push({a:fan.clone().addScaledVector(edge,.108*size),b:fan.addScaledVector(edge,-.108*size),r:.066*size})
+        }
         const fixed=()=>bind(u)
         s.string(twig,'#3b342a',WOOD,[[...stem,.012],[...tip,.002]],{bind:fixed,sides:5,rings:2})
         spray(twig,fixed,stem,tip,size*(dock?.418:lamp?.59:1-.385*droop),roof-.103*droop)
@@ -336,6 +351,7 @@ function roosts(root,plan) {
     if(bird){
       const {at,yaw}=boughs[bird],r=talon.radius
       const axis=x=>along(at,yaw,x,talon.sag-r,talon.offset)
+      rails.push({a:axis(-.136),b:axis(.203),r:.046})
       const rows=[[-.131,.002],[-.111,.018],[-.084,r],[-.064,r],[-.041,r],[0,r],
         [.041,r],[.064,r],[.084,r],[.121,.017],[.173,.001]]
       s.string(tip,'#553a25',WOOD,rows.map(([x,r])=>[...axis(x),r]),{sides:16,rings:30,side:up,tint:grain})
@@ -348,6 +364,7 @@ function roosts(root,plan) {
     const bed=loaded(id,0)
     const {back,below,radius}=handhold
     const cross=x=>along(bed,yaw,x,below,back)
+    rails.push({a:cross(-.123),b:cross(.123),r:.066})
     // 横生的短杈由爪心向下扣住。木芯向两边收细后分叉，前掌落在两支平行的着力段。
     s.string(tip,'#3e2b1e',WOOD,[[-.119,.002],[-.097,.017],[-.081,radius],[-.049,radius],
       [0,.029],[.049,radius],[.081,radius],[.104,.016],[.123,.001]].map(([x,r])=>[...cross(x),r]),
@@ -355,6 +372,7 @@ function roosts(root,plan) {
     for(const side of sides){
       const bearing=yaw+side*.103
       const axle=along(bed,yaw,side*perchWidth,-perchRadius,0)
+      rails.push({a:axle,b:along(axle,bearing,0,0,folded?.149:.283),r:.066})
       const point=(u,r=perchRadius)=>[...along(axle,bearing,0,0,u),r]
       const fan=stem(.039,.084),h=stem(.001,.028),length=stem(.255,.312)
       const rows=[[...cross(side*perchWidth),.022],point(-.035,.027),point(.001),point(.034),point(.073),
@@ -418,6 +436,14 @@ function roosts(root,plan) {
   branch([-1.478,3.926,1.957],rigging.guide,.026,true)
   branch([-1.45,4.637,1.868],saddle,.064)
   branch([-.688,3.775,2.113],rigging.pin,.101)
+  // 牵线期间绞盘已就位，金星仍停在导轮外侧、收拢的摇臂上。
+  rails.push({a:rigging.guide,b:rigging.anchor,r:.11})
+  rails.push({a:rigging.pin,b:rigging.anchor,r:.145})
+  rails.push({a:rigging.pin.clone().add(v(0,-.147,-.401)),b:rigging.pin.clone().add(v(0,-.147,.401)),r:.119})
+  rails.push({a:rigging.pin.clone().add(v(0,0,-.548)),b:rigging.pin.clone().add(v(0,0,.548)),r:.131})
+  const tray=cradle.center.clone().sub(cradle.pivot).applyAxisAngle(up,swing(threadBeat.first)).add(cradle.pivot)
+  tray.y-=cradle.depth
+  rails.push({a:cradle.pivot,b:tray,r:.132})
   beds.push(s.finish())
   function update(f,b) {
     const t=f.story==null||f.story<5?24:f.story
@@ -437,7 +463,7 @@ function roosts(root,plan) {
     }
     for(const rig of beds)rig.update(f.eye,f.quality)
   }
-  return {update,sprigs,beds}
+  return {update,sprigs,beds,rails}
 }
 
 const stitchVertex=/* glsl */`
@@ -555,7 +581,7 @@ function reins(strip,t,d,s) {
 
 export function makeWorkbench(root,plan,actors) {
   const s=workshop(root,'workbench')
-  const bin=basket(s,s.base),spool=coil(s,s.base,1,'wire'),roll=coil(s,s.base,.624,'ribbon')
+  const bin=basket(s,s.base),spool=coil(s,s.base,1,'wire'),roll=coil(s,s.base,.624,'ribbon').root
   const lift=steplift(s,bin)
   const levers=handles(s,bin)
   const rockerSeat=rocker(s,bin)
@@ -576,11 +602,16 @@ export function makeWorkbench(root,plan,actors) {
       rockerSeat.update(t)
       for(const lever of levers)lever.rotation.z=-(b.tow?.angle??(t<25.55?.349:-1.432))
       lift.update(b)
-      const pushing=hold(33.42,33.683,39.243,40.063,t)
-      spool.position.copy(b.spool)
-      spool.position.y+=.17-.401*(1-pushing)
-      spool.rotation.x=-t*6.68
-      spool.rotation.y=-.131
+      const {center,yaw,scale,spin,roll:turn}=b.reel
+      if(t>=threadBeat.uncover&&t<threadBeat.rest){
+        b.reel.rails=roost.rails
+        b.reel.shoulder=m.body.getWorldPosition(v())
+        b.reel.brow=m.head.getWorldPosition(v())
+      }
+      spool.root.position.copy(center)
+      spool.root.rotation.set(turn,yaw,0,'YXZ')
+      spool.drum.rotation.y=spin+turn
+      spool.drum.scale.set(scale,1,scale)
       const unreel=smooth(30.991,31.246,t)
       const handle=m.arms[0].end.getWorldPosition(v()).lerp(m.arms[1].end.getWorldPosition(v()),.5)
       const shoulder=m.body.localToWorld(v(-.156,.132,-.072))
@@ -626,5 +657,5 @@ export function makeWorkbench(root,plan,actors) {
     if(t>=53.061&&t<=62.173)reins(strip,t,d,santa)
     strip.commit()
   }
-  return {update,bin,lift,levers,rockerSeat,roost,pulley,cords:strip}
+  return {update,bin,lift,levers,rockerSeat,roost,pulley,spool,cords:strip}
 }

@@ -1,9 +1,9 @@
 import * as T from 'three'
-import { common, group, instances, mesh, shader, uniforms, up, v } from './shared.js'
+import { common, group, instances, mesh, shader, uniforms } from './shared.js'
 import { makeMagic } from './magic.js'
 import { sphere } from './craft.js'
-import { strandFor } from './cast/copper.js'
 import { worldVertex } from './materials.js'
+import { copperLead, strandFor } from './cast/copper.js'
 
 const lampVertex=common + /* glsl */ `
   attribute vec4 bulb, flicker, stem;
@@ -121,14 +121,7 @@ export function makeLights(scene,plan) {
   halos.renderOrder=8
 
   const magic=makeMagic(g,plan)
-  const leadGeo=new T.BufferGeometry()
-  const leadPoints=new T.BufferAttribute(new Float32Array(49*3),3)
-  leadPoints.setUsage(T.DynamicDrawUsage)
-  leadGeo.setAttribute('position',leadPoints)
-  const lead=new T.Line(leadGeo,new T.LineBasicMaterial({color:0xad7340}))
-  lead.frustumCulled=false
-  g.add(lead)
-  const start=v(),p=v()
+  const lead=copperLead(g,plan,route)
   function update(t,effects=true,reduced=false,blocking=null,quality=1) {
     magic.update(t,effects,reduced,quality)
     const story=uniforms.uStory.value
@@ -139,25 +132,11 @@ export function makeLights(scene,plan) {
     wire.geometry.setDrawRange(0,last*5*6)
     for(const part of [bulbs,socket,glass])part.geometry.instanceCount=count
     halos.visible=effects&&(!memory||story>=51.51)
-    lead.visible=memory&&story>=34.26&&story<39.81&&!!blocking
-    if(lead.visible){
-      if(f===0)start.copy(blocking.spool).addScaledVector(up,.28)
-      else route.path.getPointAt(last/route.steps,start)
-      const radius=start.distanceTo(blocking.bird)
-      for(let i=0;i<49;i++){
-        const q=i/48
-        p.lerpVectors(start,blocking.bird,q)
-        const dip=Math.sin(Math.PI*q)
-        p.y-=Math.min(.46,radius*.2)*dip*(1+.19*Math.cos(story*14.))
-        p.z+=.045*dip*Math.sin(q*7+story*7.)
-        leadPoints.setXYZ(i,p.x,p.y,p.z)
-      }
-      leadPoints.needsUpdate=true
-    }
+    lead.update(story,blocking,last)
     if(t>=1.2&&t<3.21) {
       const spark=uniforms.uSpark.value
       if(spark.y>=0)uniforms.uGlint.value.set(spark.x,spark.y,spark.z,1.13)
     }
   }
-  return {g,update,wire,bulbs,socket,halos,magic}
+  return {g,update,wire,bulbs,socket,halos,magic,lead}
 }
