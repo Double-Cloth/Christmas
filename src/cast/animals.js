@@ -634,7 +634,7 @@ export function animateRobin(a,f,b,deer) {
   }
   a.head.rotation.set(-.143*flying+.179*idle-.269*sky-.189*trill,
     -.778*idle+.397*look+.836*sky+.83*hear-.24*whale,-.124*idle-.037*trill+.429*whale+.274*look)
-  a.tail.rotation.set(-.15+.244*idle+.177*Math.sin(clock*8.88)*flying-.211*fall,-bank*flying,.156*idle)
+  a.tail.rotation.set(-.153+.139*idle+.177*Math.sin(clock*8.88)*flying-.211*fall,-bank*flying,.156*idle)
   a.lower.rotation.x=.45*trill+.094*flying+.09*idle
   if(t>46.637&&t<52.273){
     // 先看向提耳再转身。抵住重量时颈部稍向下，起飞和卸力时先张开下喙。
@@ -649,7 +649,10 @@ export function animateRobin(a,f,b,deer) {
     a.body.rotation.x-=.345*rise+.189*hold(grasp,enter,clear,48.366,t)
     a.lower.rotation.x+=.256*arc(grasp-.164,grasp,t)+.278*arc(release-.012,release+.189,t)
   }
-  for(const [i,{wing,tip}] of a.wings.entries()){
+  // 并拢的尾羽先在减速时展开，再随脚趾收紧回到身后。滑翔比振翅多留一点舵面。
+  const fan=.058+.043*flying+.127*brake+.021*glide
+  for(const [i,feather] of a.fan.entries())feather.rotation.y=(3-i)*fan
+  for(const [i,{wing,tip,primaries,second}] of a.wings.entries()){
     const side=i*2-1
     const angle=clock*TAU*6.36+.447*Math.sin(clock*2.82)
     const reach=clamp(flying+.148*idle+.23*flutter)
@@ -658,8 +661,10 @@ export function animateRobin(a,f,b,deer) {
     const delay=speed*Math.sin(angle-.8)
     wing.rotation.set(mix(-Math.PI*.55,-.183,reach),
       side*mix(1.41,.069,reach),side*(.113+flap*.91+.053*glide),'YXZ')
-    tip.rotation.set(-.081*reach,side*mix(-1,.137,reach),
-      side*(-.129+.32*delay-.091*glide),'YXZ')
+    tip.rotation.set(-.081*reach,side*mix(-.251,.137,reach),
+      side*(mix(.257,-.129,reach)+.32*delay-.091*glide),'YXZ')
+    second.rotation.y=-side*.724*(1-reach)
+    for(const [j,joint] of primaries.entries())joint.rotation.y=-side*j*.257*(1-reach)
   }
   if(t>33.15&&t<41.67||t>45.89&&t<52.8) {
     const q=hold(33.15,33.397,41.493,41.67,t)+hold(45.89,46.237,52.45,52.8,t)

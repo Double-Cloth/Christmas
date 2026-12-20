@@ -382,14 +382,16 @@ export function makeCritter(parent,rabbit) {
 
 function makeTalon(s,body,side) {
   const foot=hinge(s,body,[side*talon.width,-.052,.018],.039,.049)
-  const amber='#b17442',umber='#6d4029'
+  const amber='#b17442',umber=color('#593828')
   s.loft(foot.upper,'#866347',FUR,[
     [.013,.012,.014],[-.012,.015,.015],[-.032,.009,.01],[-.044,.006,.006],
   ],{sides:11})
   s.loft(foot.lower,amber,HIDE,[
-    [.006,.006,.006],[-.003,.0066,.007],[-.021,.0044,.005],[-.042,.0047,.0051],[-.051,.006,.006],
+    [.006,.006,.006],[-.003,.0066,.007],[-.021,.0044,.005],[-.042,.0047,.0051],[-.0494,.0049,.0049],
   ],{sides:9})
-  s.lens(foot.end,amber,HIDE,[0,0,0],[.011,.006,.008],{sides:12})
+  for(const y of [-.031,-.036,-.041])s.band(foot.lower,'#b87d48',HIDE,.0047,.00059,
+    [0,y,0],{rot:[Math.PI*.5,0,0],sides:9,detail:true})
+  s.lens(foot.end,amber,HIDE,[0,0,0],[.011,talon.pad,.008],{sides:12})
   for(const side of sides){
     const root=s.joint(foot.end)
     const tip=s.joint(root,0,-.009,.0201*side)
@@ -398,20 +400,133 @@ function makeTalon(s,body,side) {
     for(const i of side===1?[-1,0,1]:[0]){
       const x=i*.0134
       s.string(root,amber,HIDE,[
-        [0,0,0,.0057],[x*.411,-.0014,.009*side,.0047],[x*.827,-.0051,.0156*side,.0043],
-        [x,-.0097,.0201*side,.0041],
-      ],{sides:8,rings:8})
-      s.string(tip,'#995531',HIDE,[
-        [x,.001,0,.0042],[x*1.148,-.0064,.0047*side,.004],[x*1.29,-.015,.0072*side,.0035],
+        [0,0,0,.0053],[x*.411,-.0012,.009*side,.0044],[x*.722,-.0033,.013*side,.0048],
+        [x*.911,-.0061,.017*side,.0038],[x,-.0097,.0201*side,.0043],
+      ],{sides:8,rings:10})
+      s.string(tip,'#a86235',HIDE,[
+        [x,.001,0,.0042],[x*1.148,-.0064,.0047*side,.0037],
+        [x*1.255,-.012,.0065*side,.0041],[x*1.29,-.015,.0072*side,.0033],
         [x*1.33,-.0217,.0066*side,.0029],
-      ],{sides:8,rings:8})
-      s.string(tip,umber,HIDE,[
+      ],{sides:8,rings:9})
+      s.string(tip,'#73452e',HIDE,[
         [x*1.33,-.0191,.0068*side,.0035],[x*1.354,-.026,.005*side,.0028],
         [x*1.391,-.031,.0018*side,.0016],[x*1.361,-.035,-.0028*side,.0001],
-      ],{sides:7,rings:7})
+      ],{sides:8,rings:8,tint:(c,p,u,t)=>c.lerp(umber,smooth(.071,.482,t))})
     }
   }
   return foot
+}
+
+// 腹、喉、头顶是一张连续的梨形截面。颈环借用头的转轴，静止时仍用胸口的坐标。
+function plumage(s,body,head) {
+  const neck=s.joint(head,0,-head.position.y,-head.position.z)
+  const throat=color('#ff933d'),rust=color('#cc5724'),cream=color('#f5e6c8'),smoke=color('#81725e')
+  const feather=(a,y)=>.0036*Math.sin(a*18+78*y)+.0027*Math.sin(31*a-16*y)
+  s.loft(body,'#574337',FUR,[
+    [-.086,.002,.006,.018],[-.079,.043,.068,.013],[-.058,.081,.128,.002],
+    [-.024,.099,.163,-.002],[.013,.104,.17,.002],[.044,.099,.15,.02],
+    [.067,.091,.115,.054],[.087,.085,.093,.08],[.106,.081,.083,.085],
+    [.128,.072,.074,.083],[.151,.056,.058,.081],[.168,.032,.034,.08],[.175,.001,.001,.079],
+  ],{sides:52,rings:42,plume:.007,focus:.19,
+    bind:(t,u,p)=>[body,neck,smooth(-.102,.181,p.y+.522*p.z)],
+    relief(p,u) {
+      const a=u*TAU-.19*Math.sin(u*TAU)
+      const down=smooth(-.065,.004,p.y)*(1-smooth(.068,.102,p.y))
+      p.z+=down*(.0032+.36*feather(a,p.y))*Math.cos(a)
+      return p
+    },
+    tint(c,p,u) {
+      const a=u*TAU-.19*Math.sin(u*TAU),tuft=feather(a,p.y)
+      const face=smooth(.042,.113,p.y)
+      const chin=smooth(-.059,-.031,p.y-.267*Math.abs(p.x)+tuft)
+      const eye=1-smooth(.088,.132,p.y-.103*Math.abs(p.x)+tuft)
+      const bib=smooth(.066,.132,p.z-.116*Math.abs(p.x)+1.62*tuft)*chin*eye
+      c.lerp(smoke,smooth(.116,.172,p.y)*.624)
+      c.lerp(cream,(1-smooth(-.056,.038,p.y))*smooth(-.106,-.018,p.z))
+      c.lerp(rust,bib)
+      c.lerp(throat,bib*(.923-.374*face+.068*Math.sin(a*17+p.y*122)))
+    },
+  })
+}
+
+function robinFace(s,head) {
+  const beak=s.joint(head,0,-.004,.081)
+  const lower=s.joint(beak,0,-.0096,0)
+  const bill=s.joint(beak,0,-.005,.059)
+  const tip=color('#201716')
+  s.string(beak,'#543321',HIDE,[
+    [0,-.001,-.005,.02,.014],[0,.001,.011,.017,.012],[0,0,.027,.012,.008],
+    [0,-.002,.047,.006,.004],[0,-.005,.06,.0005,.0006],
+  ],{sides:16,rings:13,relief:p=>{if(p.y<-.006)p.y=-.006+(p.y+.006)*.126;return p},
+    tint:(c,p,u,t)=>c.lerp(tip,.249+.681*t)})
+  s.string(lower,'#b47548',HIDE,[
+    [0,.001,-.004,.015,.006],[0,.001,.017,.013,.006],[0,.002,.035,.009,.004],
+    [0,.004,.046,.005,.002],[0,.0041,.056,.0004,.0004],
+  ],{sides:13,rings:11,tint:(c,p,u,t)=>c.lerp(tip,.885*t*t)})
+  const eyes=[]
+  for(const side of sides) {
+    s.lens(beak,'#271a16',HIDE,[.0098*side,.0102,.014],[.0021,.0016,.0042],
+      {rot:[.12,side*-.21,side*-.57],sides:8,detail:true})
+    // 绒羽眼圈在眼睑下方，眨眼时眼缘不跟着角膜移动。
+    const x=.052*side,z=.059
+    const surround={pos:[x,.013,z],rot:[-.119,.763*side,0,'YXZ'],detail:true,sides:7,rings:12}
+    s.string(head,'#633922',FUR,[
+      [-.017,.004,.001,.0003],[-.011,.014,.001,.0029],
+      [0,.017,.001,.0032],[.012,.014,.001,.0027],[.018,.004,.001,.0002],
+    ],surround)
+    s.string(head,'#d4a46a',FUR,[
+      [-.017,.002,.002,.0002],[-.011,-.013,.004,.0013],
+      [0,-.017,.003,.0018],[.012,-.013,.004,.0015],[.018,.001,.002,.0002],
+    ],surround)
+    eyes.push(eye(s,head,.052,.013,z,.015,.814,side,'#785039'))
+  }
+  return {beak,bill,lower,eyes}
+}
+
+// 羽片两侧有一道浅麦色羽缘。主飞羽成对相叠，次飞羽绕腕下收，覆羽跨住翼根。
+function flightFeathers(s,body,side) {
+  const wing=s.joint(body,side*.078,.045,.041)
+  const tip=s.joint(wing,side*.088,.004,-.015)
+  const primaries=Array.from({length:4},()=>s.joint(tip))
+  const second=s.joint(wing,side*.013,0,-.027)
+  const rim=color('#c3a26f')
+  const tint=(c,p,u,t)=>c.lerp(rim,.126*Math.sin(TAU*u)**6+.117*smooth(.826,.987,t))
+  s.lens(wing,'#78563b',FUR,[side*.037,0,-.029],[.072,.027,.057],
+    {rot:[.136,-side*.196,.013],sides:19})
+  const tips=[[.126,-.041],[.138,-.064],[.134,-.087],[.119,-.109],[.094,-.131],
+    [.069,-.151],[.044,-.156],[.018,-.153]]
+  for(const [j,[span,z]] of tips.entries()) {
+    const x=side*span,y=.004-.0021*j
+    s.string(primaries[j>>1],j%2?'#544236':'#453a33',FUR,[
+      [0,y*.5,-.008*j,.01,.005],[x*.38,y+.007,z*.381,.019,.006],
+      [x*.784,y+.005,z*.766,.017,.005],[x*.953,y,z*.928,.01,.003],
+      [x,y-.003,z,.0004,.0003],
+    ],{side:v(side*-z,0,Math.abs(x)).normalize(),sides:8,rings:10,tint})
+  }
+  for(let j=0;j<6;j++) {
+    const dx=side*(.091-.013*j),dz=-.123+.006*j
+    s.string(second,j%2?'#705544':'#634935',FUR,[
+      [side*.012,0,0,.009,.007],[dx*.807,.004,dz*.455,.016,.007],
+      [dx*.99,.002,dz*.816,.014,.004],[dx,-.004,dz,.0007,.0003],
+    ],{sides:8,rings:8,tint})
+    const reach=side*(.115-.013*j),span=-.037-.015*j
+    s.string(wing,j%2?'#7e6047':'#71513d',FUR,[
+      [side*.008,.013,-j*.006,.012,.006],[side*.039,.023,-.009-j*.008,.014,.007],
+      [reach*.894,.017,span*.79,.015,.005],[reach,.009,span,.0005,.0003],
+    ],{side:v(0,0,1),sides:7,rings:7,tint,detail:true})
+    const h=-.023-.0004*j
+    s.string(wing,j%2?'#916749':'#866243',FUR,[
+      [side*-.003,h*.567,-.007*j,.01,.006],[side*.046,h,-.013*j,.014,.009],
+      [side*(.093-.004*j),h+.001,-.011-.016*j,.014,.006],
+      [side*(.118-.007*j-.003*Math.cos(j*3)),h+.002,-.022-.016*j,.0007,.0005],
+    ],{side:v(0,0,1),sides:8,rings:8,tint})
+    s.string(wing,j%2?'#936a4a':'#9d7250',FUR,[
+      [side*.004,-.015,-.007*j,.009,.004],[side*.031,-.029,-.011*j,.012,.005],
+      [side*(.058-.002*j),-.029,-.007-.011*j,.009,.004],
+      [side*(.071-.003*j),-.026,-.013-.013*j,.0005,.0003],
+    ],{side:v(0,0,1),sides:7,rings:7,tint,detail:true})
+  }
+  return {wing,tip,primaries,second}
 }
 
 export function makeRobin(parent) {
@@ -419,65 +534,24 @@ export function makeRobin(parent) {
   const body=s.joint(s.base,0,.125,.002)
   const head=s.joint(body,0,.089,.083)
   const tail=s.joint(body,0,.014,-.106)
-  const wings=[],eyes=[],legs=[]
-  const throat=color('#fc8533'), breast=color('#efb87f'), belly=color('#efe4ca')
-  s.loft(body,'#6a513b',FUR,[
-    [-.087,.008,.013,.021],[-.064,.074,.113,.01],[-.023,.096,.165,-.004],[.014,.099,.158,.001],
-    [.067,.081,.117,.018],[.103,.046,.063,.047],[.118,.004,.003,.052],
-  ],{sides:32,tint:(c,p,u,t)=>{
-    const chest=smooth(.011,.108,p.z-p.y*.16)
-    c.lerp(belly,smooth(.074,-.057,p.y)*.91)
-    c.lerp(breast,smooth(.018,.137,p.z)*.7)
-    c.lerp(throat,chest*smooth(-.075,-.021,p.y))
-  }})
-  s.loft(head,'#644f3c',FUR,[
-    [-.081,.001,.002,.024],[-.064,.053,.064,.017],[-.034,.078,.078,.013],[.000,.084,.084,.006],
-    [.030,.078,.076,.002],[.056,.062,.063,-.001],[.076,.039,.041,-.002],[.086,.001,.001,-.002],
-  ],{sides:30,tint:(c,p,u,t)=>{
-    c.lerp(throat,smooth(.29,.882,Math.cos(u*TAU))*(1-smooth(.014,.042,p.y)))
-  }})
-  const beak=s.joint(head,0,-.004,.081)
-  s.string(beak,'#412c23',HIDE,[[0,0,0,.018,.013],[0,-.001,.026,.012,.009],
-    [0,-.006,.06,.0004,.0004]],{sides:14,rings:8})
-  const lower=s.joint(beak,0,-.011,0)
-  s.string(lower,'#ab7142',HIDE,[[0,0,0,.013,.006],[0,0,.023,.012,.007],[0,.004,.052,.001,.001]],{sides:10})
-  const bill=groupTip(s,beak,0,-.005,.059)
+  plumage(s,body,head)
+  const face=robinFace(s,head)
+  const fan=[]
   for(let i=-3;i<=3;i++){
-    const spread=i*.019
-    s.string(tail,i%2?'#635545':'#443728',FUR,[
-      [spread*.21,0,0,.009,.004],[spread*.6,.009,-.093,.014,.009],
-      [spread,.033,-.168+.009*Math.abs(i),.013,.004],[spread,.039,-.196+.012*Math.abs(i),.001,.001],
-    ],{sides:8,rings:9})
+    const feather=s.joint(tail,i*.005,-.002*Math.abs(i))
+    const z=-.195+.008*Math.abs(i)
+    fan.push(feather)
+    s.string(feather,i%2?'#635243':'#493c32',FUR,[
+      [0,0,0,.01,.005],[0,.011,z*.496,.019,.008],
+      [0,.033,z*.896,.016,.005],[0,.038,z*.974,.009,.003],
+      [0,.039,z,.0008,.0003],
+    ],{sides:8,rings:10})
   }
-  for(const side of sides) {
-    eyes.push(eye(s,head,.054,.013,.059,.015,.814,side,'#8b5437'))
-    const wing=s.joint(body,side*.078,.045,.041)
-    const tip=s.joint(wing,side*.088,.004,-.015)
-    wings.push({wing,tip})
-    s.lens(wing,'#70533c',FUR,[side*.041,0,-.041],[.076,.024,.061],{rot:[.136,-side*.196,.013],sides:16})
-    for(let j=0;j<9;j++){
-      const x=side*(.138-.011*j)
-      const z=.017-j*.014
-      s.string(tip,j%2?'#4f4037':'#645341',FUR,[
-        [0,.008,z*.31,.012,.01],[x*.47,.019-j*.002,z-.044,.016,.011],
-        [x*.894,.014-j*.003,z-.098,.013,.006],[x,.003-j*.003,z-.104,.001,.001],
-      ],{side:v(0,0,1),rings:9,sides:8})
-      s.string(wing,j%2?'#9c7552':'#886543',FUR,[
-        [side*.001,-.016,z*.49,.009,.007],[side*.044,-.022+j*.0003,z*.674,.011,.006],
-        [side*(.093-j*.004),-.021+j*.001,z-.01,.012,.005],
-        [side*(.123-j*.003),-.019+j*.0008,z-.018,.001,.001],
-      ],{side:v(0,0,1),sides:7,rings:7,detail:j%2===1})
-    }
-    legs.push(makeTalon(s,body,side))
-  }
+  const wings=sides.map(side=>flightFeathers(s,body,side))
+  const legs=sides.map(side=>makeTalon(s,body,side))
   s.volume(body,.105,0,0,0)
   s.volume(head,.082,0,.002,.004)
   s.target(body,.147,0,.031,0)
-  return {...s.finish(),body,head,eyes,wings,legs,tail,beak,bill,lower}
-}
-
-function groupTip(s,parent,x,y,z) {
-  const tip=s.joint(parent,x,y,z)
-  return tip
+  return {...s.finish(),body,head,...face,wings,legs,tail,fan}
 }
 
