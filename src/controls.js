@@ -558,10 +558,12 @@ export function controls(canvas,rig,tree,plan,ornaments,cast,gifts,contents,hous
     const edge=getComputedStyle(byId('read'))
     const left=parseFloat(edge.left),top=parseFloat(edge.top)
     const available=tools.left-left-12
-    const compact=innerWidth<=740&&!(innerWidth>innerHeight&&innerHeight<=460)
+    const rule=getComputedStyle(player)
+    const compact=!!rule.getPropertyValue('--separate')
+    const wide=compact||!!rule.getPropertyValue('--wide')
     const secondRow=compact||available<258
     player.classList.remove('stacked')
-    player.classList.toggle('raised',secondRow)
+    player.classList.toggle('raised',!wide&&secondRow)
     player.classList.toggle('tight',(secondRow?tools.right-left:available)<302)
     if(!player.hidden){
       // 浏览器可强制放大时码和「跳过」。先借用整行，仍然放不下才把时间排在滑杆上方。
@@ -573,7 +575,9 @@ export function controls(canvas,rig,tree,plan,ornaments,cast,gifts,contents,hous
     const main=!player.hidden?player:!back.hidden?back:play
     if(main!==player)main.classList.toggle('raised',main.offsetWidth>available)
     const bounds=main.getBoundingClientRect()
-    const rail=parseFloat(getComputedStyle(player).bottom)+Math.max(tools.height,main.offsetHeight)
+    const lift=secondRow||!player.hidden&&(wide||player.classList.contains('raised'))
+    const step=tools.height+parseFloat(getComputedStyle(player.parentNode).rowGap)
+    const rail=innerHeight-tools.bottom+(lift?step:0)+Math.max(tools.height,main.offsetHeight)
     room=Math.ceil(Math.max(innerHeight-tools.top,rail)+6)
     words.layout({tools,bounds,left,top:Math.max(top,choiceBottom())})
     return room
