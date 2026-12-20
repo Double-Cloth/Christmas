@@ -7,7 +7,7 @@ import { materials } from './materials.js'
 import { makeLights } from './illumination.js'
 import { distantHouse } from './cabin.js'
 import { makeGifts } from './gifts.js'
-import { makeStory } from './story.js'
+import { makeStory, untying } from './story.js'
 import { makeCast } from './cast/index.js'
 import { actorView, endingView, giftView, storyView, veilAt, wishView } from './cinematography.js'
 import { makeHomeward } from './homeward.js'
@@ -88,11 +88,21 @@ async function start() {
   const air=makeAtmosphere(scene,house,plan,ornaments.entries,ui.picker.banks)
   let quality=1,seed=null,options={},warmed=null
   let stillVersion=-1,stillHover,stillMotion,resizePending=false
+  let viewWidth=0,viewHeight=0
+  function fitProjection() {
+    viewWidth=innerWidth
+    viewHeight=innerHeight
+    rig.resize(viewWidth,viewHeight,ui.measure())
+  }
+  function aimGift(g,entry,reduced) {
+    const exit=g.close&&!review?rig.freeView():entry
+    rig.direct(giftView(g,gifts.boxes[g.slot],contents.models[g.slot],entry,camera.aspect,reduced,exit,innerHeight))
+  }
   function resize() {
     if(innerWidth<1||innerHeight<1)return
     resizePending=false
     stillVersion=-1
-    rig.resize(innerWidth,innerHeight,ui.measure())
+    fitProjection()
     film.resize(innerWidth,innerHeight,quality)
   }
   const invalidate=film.shadows.invalidate
@@ -169,11 +179,7 @@ async function start() {
     if(s.gift) {
       gifts.update(f)
       contents.update(f)
-      if(!manual){
-        const g=s.gift
-        const exit=g.close&&!review?rig.freeView():entry
-        rig.direct(giftView(g,gifts.boxes[g.slot],contents.models[g.slot],entry,aspect,reduced,exit,innerHeight))
-      }
+      if(!manual)aimGift(s.gift,entry,reduced)
     }else contents.update(f)
     // 尾声里演员看着星星，星星落在门灯上。先更新吊点和屋门，再取本帧的世界位置。
     if(ending!=null){
@@ -330,11 +336,22 @@ async function start() {
   document.body.classList.add('ready')
   hint.classList.toggle('show',!review)
   window.desktop?.ready()
+  function fitScene() {
+    fitProjection()
+    // resize 先重算自由机位。礼物已开盖时立刻还原当前特写，否则下一帧前会沿树下远景拾取。
+    if(!review&&!ui.manual&&s.mode==='gift'&&s.gift.age>=untying)aimGift(s.gift,rig.freeView(),s.reduced)
+    ui.syncUI(review&&!options.hud)
+  }
+  function beforePick() {
+    // 旋转屏幕或切换全屏后，首个按下或松开可能比 resize 更早到达。
+    if(!lost&&innerWidth>0&&innerHeight>0&&(viewWidth!==innerWidth||viewHeight!==innerHeight))fitScene()
+  }
+  canvas.addEventListener('pointerdown',beforePick,true)
+  canvas.addEventListener('pointerup',beforePick,true)
   window.addEventListener('resize',()=>{
     if(innerWidth<1||innerHeight<1||lost)return
     // 拖动窗口时立即修正投影，停手后才重新分配整套离屏缓冲。
-    rig.resize(innerWidth,innerHeight,ui.measure())
-    ui.syncUI(review&&!options.hud)
+    fitScene()
     clearTimeout(resizing)
     resizing=setTimeout(()=>{
       resizing=0
