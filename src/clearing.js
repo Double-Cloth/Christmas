@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { gifts } from './layout.js'
 import { common, mesh, random, shader, smooth, surface, v } from './shared.js'
 
 const skyVertex = /* glsl */ `
@@ -53,7 +54,17 @@ export function terrain(x, z) {
   const trough=Math.exp(-((x*.68)**2+((z-2.43)*.59)**2))
   const apron=Math.exp(-Math.pow((d-3.93)/1.56,2))*(.134+.153*hummock)*(1.-trough*.86)
   const snowdrift=smooth(4,10,Math.abs(x))*(1.-smooth(12,29,d))*(.61+noise(x*.39,z*.56)*.57+.31*Math.sin(x*.68+z*1.33))
-  return base+bank+close*(1.-.64*trough)+apron+snowdrift+.308*Math.exp(-d*d*1.99)-.015
+  let powder=0
+  if(d<4.52)for(const box of gifts){
+    const u=x-box.x, w=z-box.z
+    const c=Math.cos(box.yaw), s=Math.sin(box.yaw)
+    const a=Math.abs(c*u-s*w)-box.w*.5
+    const b=Math.abs(s*u+c*w)-box.d*.5
+    const edge=Math.hypot(Math.max(0,a),Math.max(0,b))+Math.min(Math.max(a,b),0)
+    const drift=.067+.028*noise(x*4.3,z*4.1)+.016*noise(x*9.,z*9.)
+    powder=Math.max(powder,drift*Math.exp(-((edge+.046)**2)/.035))
+  }
+  return base+bank+close*(1.-.64*trough)+apron+snowdrift+powder+.308*Math.exp(-d*d*1.99)-.015
 }
 
 const snowVertex = /* glsl */ `
@@ -103,24 +114,21 @@ const snowFragment = common + /* glsl */ `
     c+=ice*(spec*.38+step(.968,crystal)*(.091+.65*spec))*moonShadow*l;
     float ao=1.-.62*exp(-sq(d/1.18));
     ao*=1.-.75*exp(-sq(d/.37));
-    float contact=boxFade(vec2(-1.88,1.22),vec2(.78,.52),-.265,.43)
-       +boxFade(vec2(1.38,1.10),vec2(.60,.54),.24,.41)
-       +boxFade(vec2(2.30,1.80),vec2(.49,.42),.31,.27);
-    ao*=1.-.91*sat(contact);
+    float contact=${gifts.map(({x,z,w,d,yaw})=>
+      `boxFade(vec2(${x},${z}),vec2(${w/2},${d/2}),${yaw},.386)`
+    ).join(' + ')};
+    ao*=1.-.874*sat(contact);
     vec2 lamp=p.xz-vec2(0.,1.84);
     float warm=.31*exp(-dot(lamp,lamp)*.29)+.24*exp(-sq((d-2.38)/.68));
     warm+=.15*exp(-sq((d-.66)/.68))+.09*exp(-sq((p.z-2.14)/.7)-sq(p.x*.233));
     warm*=.28+1.62*sat(dot(n,normalize(vec3(-p.x,1.15,1.4-p.z))));
     warm*=.26+.71*ripple+.72*snow;
     warm*=bulbPower(.032,.78);
-    float wave=uWish-1.4;
-    if(uStill<.5 && wave>-.12 && wave<1.1) {
-      float rad=length(p.xz-vec2(0.,2.08));
-      warm+=.86*exp(-sq((rad-wave*5.)/.50))*exp(-3.*max(0.,wave))*smoothstep(-.12,0.,wave);
-    }
+    warm+=.97*landing(p);
     vec2 st=(p.xz-vec2(0.,2.08))*vec2(.91,-.88);
     warm+=starShape(st)*smoothstep(4.5,4.91,uWish)*(1.-smoothstep(5.05,5.96,uWish))*.9;
-    c+=fire*warm*(.64+grain*.73+step(.913,crystal)*.43);
+    c+=fire*warm*(.536+grain*.81+step(.943,crystal)*.73);
+    c+=vec3(.59,.76,.94)*step(.991,crystal)*(.062+warm*.88)*(.44+.76*spec);
     c*=ao*uSnow;
     c=mix(c,vec3(.011,.023,.052)*uSky,.8*smoothstep(5.,12.,p.z));
     gl_FragColor=vec4(mist(c,p),1.);

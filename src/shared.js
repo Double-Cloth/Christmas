@@ -129,6 +129,12 @@ export const common = /* glsl */ `
   vec3 breeze(vec3 p, float t) {
     return vec3(1.,.3,-.35)*uWind*t*(.65+.35*sin(p.z*2.+p.y*3.7+uTime*1.9));
   }
+  float landing(vec3 p) {
+    float t=uWish-1.4;
+    if(uStill>.5 || t<-.12 || t>1.12)return 0.;
+    float r=length(p.xz-vec2(0.,2.08));
+    return exp(-sq((r-t*5.)/.51))*exp(-2.68*max(0.,t))*smoothstep(-.12,0.,t);
+  }
   float bulbPower(float s, float outer) {
     if (uStill>.5 && uWish>=0.)return uLight*(1.-.14*sin(uWish*1.0471976));
     if (uWish<0. || uWish>4.65) return uLight;

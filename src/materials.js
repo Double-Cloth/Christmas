@@ -180,7 +180,14 @@ const textile = reflection + /* glsl */ `
       float ground=sat(dot(N,normalize(vec3(.1,-1.,.23))));
       C=uGold*(.034+.195*upper+.056*bounce+.27*rim+.59*lobe1)
         +room(R,.247)*uGold*.48+uGold*lobe2;
-      C+=fire*bulbPower(.048,.73)*(.061+.126*ground+.29*finale())*(.42+.58*upper);
+      C+=fire*bulbPower(.048,.73)*(.047+.153*ground+.17*finale())*(.42+.58*upper);
+    }
+    if(p.y<1.36) {
+      vec3 bounceDir=normalize(vec3(.18,.39,2.07)-p);
+      float shine=.13+.87*sat(dot(N,bounceDir));
+      float glow=.67*landing(p)+.235*bulbPower(.027,.73);
+      C+=(satin>.5?vec3(1.,.56,.21):vec3(.34,.041,.023))*glow*shine;
+      C*=.33+.67*smoothstep(-.057,.19,p.y);
     }
     C*=.68+.41*fiber+.23*noise2(st*vec2(29.,316.));
     gl_FragColor=vec4(C,1.);
