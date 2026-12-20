@@ -1,0 +1,9 @@
+/圣诞树网页制作提示词.txt
+/node_modules/
+/dist/
+/release/
+/output/
+/.vite/
+*.log
+.DS_Store
+Thumbs.db
