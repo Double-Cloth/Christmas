@@ -247,7 +247,7 @@ export function makeCleats(ctx) {
   const ball=rollBall(ctx,m)
   const wrap=tissue(root,width,depth)
   const targets=[
-    {action:'kick',node:ball.ball,radius:.061,label:'用右脚射门'},
+    {action:'kick',node:ball.ball,radius:.061,label:'点足球（右脚）'},
     {action:'left',node:boots[0].pick,surface:boots[0].root,padded:true,radius:.128,label:'用左脚射门'},
     {action:'right',node:boots[1].pick,surface:boots[1].root,padded:true,radius:.128,label:'用右脚射门'},
     {action:'replay',node:field.bar,radius:.081,label:'慢动作回看射门'},

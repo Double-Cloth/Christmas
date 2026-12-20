@@ -139,6 +139,19 @@ test('蓝鲸跃起保留蓄势停顿、45 度破浪与 20 度侧滚，头先入�
   assert.deepEqual(at(5.8),whalePose({...frame(7),time:12.8}))
 })
 
+test('键盘探索能区分足球、左右鞋和回看，选项所说的脚与实际射门脚一致',()=>{
+  const model=makeCleats(miniature())
+  const labels=new Map(model.targets.map(({action,label})=>[action,label]))
+  assert.equal(new Set(labels.values()).size,labels.size)
+  assert.match(labels.get('kick'),/足球/)
+  assert.match(labels.get('replay'),/回看/)
+  for(const action of ['kick','left','right']){
+    const state={}
+    model.onAction(action,state)
+    assert.ok(labels.get(action).includes(state.foot===1?'右脚':'左脚'))
+  }
+})
+
 test('左脚慢回放保留上一脚轨迹、球面相位和支撑点',()=>{
   const model=makeCleats(miniature())
   const state={}
