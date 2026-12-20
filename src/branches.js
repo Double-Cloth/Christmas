@@ -33,6 +33,7 @@ export function trunkTime(y) {
 
 function trunk(y) {
   const seated=smooth(8.57,8.98,y)
+  if(seated===1)return v(.003,y,0)
   return v(mix(.037*Math.sin(y*1.66),.003,seated),y,.022*Math.sin(y*1.37)*(1.-seated))
 }
 export function trunkPoint(y) {
@@ -179,6 +180,11 @@ export function growFir(plan) {
     const y=i*.235
     stick(trunk(y),trunk(y+.235),radius(y),radius(y+.235),trunkTime(y),trunkTime(y+.235),wood[i-1])
   }
+  // 套筒承托段的直径保持不变，仅将最后四分之一段收成芽尖。
+  const leader=wood.at(-1)
+  leader.shoulder=leader.tip
+  leader.taper=.75
+  leader.tip=.0038
   const levels=[1.32,1.93,2.54,3.13,3.78,4.38,4.98,5.6,6.24,6.88,7.42,7.98,8.48]
   for(const [k,y] of levels.entries()) {
     layer=k+1

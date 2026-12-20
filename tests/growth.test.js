@@ -8,7 +8,7 @@ import { makeFir } from '../src/fir.js'
 import { makeCone } from '../src/pinecone.js'
 import { fallenNeedles, makeClearing, seedBed, seedRoot, snowAt, snowRise, terrain } from '../src/clearing.js'
 import { eyeOf, storyView } from '../src/cinematography.js'
-import { mix, uniforms, v } from '../src/shared.js'
+import { mix, smooth, uniforms, v } from '../src/shared.js'
 import { planTree, stringLights } from '../src/layout.js'
 
 const plan=planTree()
@@ -109,6 +109,24 @@ test('顶芽连续拔节并沿原轴收尖，39 个木段共用同一高度与�
     assert.ok(trunkHeight(t-dt)<y&&trunkHeight(t+dt)>y)
     const left=(y-trunkHeight(t-dt))/dt,right=(trunkHeight(t+dt)-y)/dt
     assert.ok(Math.abs(left-right)<.0001)
+  }
+})
+
+test('顶梢保留套筒的承托段，只在端部收成尖芽，轴线仍在内孔范围',()=>{
+  const tip=wood[38]
+  assert.ok(tip.taper>=.75&&tip.tip<.005)
+  assert.equal(tip.b.x,.003)
+  assert.equal(tip.b.z,0)
+  const radius=y=>.193*(1-y/9.82)**1.12+.019
+  let previous=Infinity
+  for(let i=0;i<=16;i++){
+    const u=i/16,p=tip.a.clone().lerp(tip.b,u)
+    const original=mix(radius(tip.a.y),radius(tip.b.y),u)
+    const r=mix(mix(tip.r,tip.shoulder,u),tip.tip,smooth(tip.taper,1,u))
+    if(u<=tip.taper)assert.equal(r,original)
+    assert.ok(r<=original&&r<previous)
+    assert.ok(r+Math.hypot(p.x-.003,p.z)<.034)
+    previous=r
   }
 })
 
