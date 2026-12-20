@@ -7,6 +7,7 @@ import { along, arc, blocking, ground, hold, path, pose } from './blocking.js'
 import { hornRest } from './perch.js'
 import { forks, transfer } from './climb.js'
 import { hopRoute, lidTap, listeningSteps, listeningTime, listenTime } from './track.js'
+import { greetRabbit } from './forage.js'
 
 const cup=angle=>Math.atan2(Math.sin(angle),Math.cos(angle))
 function place(b,id,to,yaw,a=1,lift=0) {
@@ -59,19 +60,7 @@ function freeScene(b,frame,plan) {
   const {id,t,variant=0}=act
   const fade=reduced?.165:1
   if(id==='rabbit') {
-    const first=smooth(.565,1.154,t),second=smooth(1.323,2.063,t)
-    const back=1-smooth(2.939,3.471,t)
-    const amount=variant?0:(.328*first+.672*second)*back
-    const tap=variant?0:hold(2.185,2.502,2.931,3.449,t)
-    const hop=arc(.565,1.154,t)*.206+arc(1.323,2.063,t)*.285
-    const portrait=frame.aspect<.77
-    const target=portrait?along(b.boxes[0],gifts[0].yaw,-.442,0,.731):along(b.boxes[0],gifts[0].yaw,-1.033,0,.061)
-    const drift=fade*(first-second)*back
-    const clear=amount*(1-tap)*.137
-    const x=mix(b.rabbit.x,target.x,amount)-(portrait?.083:.193)*drift-(portrait?.29:1)*clear
-    const z=mix(b.rabbit.z,target.z,amount)+(variant?.174:.081)*drift+(portrait?1:.174)*clear
-    b.rabbit.set(x,terrain(x,z)+fade*hop+.046*tap,z)
-    b.rabbitYaw+=(portrait?1.481:1.023)*amount
+    greetRabbit(b,frame)
   }else if(id==='squirrel'){
     const perch=transfer(t,'home',[
       [.617,1.175,'mirror',.387*(.56+.44*fade),.008,.43],

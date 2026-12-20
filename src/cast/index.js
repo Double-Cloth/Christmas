@@ -49,6 +49,11 @@ function watch(a,f,b) {
     glance(a,b.listen.center,b.listen.lean,.254*b.listen.lean,.489)
   }else if(b.listener&&a.name==='rabbit'){
     glance(a,b.listener.aim,b.listener.weight,.587*b.listener.weight,.782)
+  }else if(b.forage&&a.name==='rabbit'){
+    const {t,variant}=f.action
+    const follow=age=>variant?hold(1.773,2.226,3.149,3.407,age):hold(1.944,2.368,2.867,3.236,age)
+    const turn=(variant||f.aspect>=.77)?.843:.588
+    glance(a,b.forage,follow(t+.086),turn*follow(t),variant?.747:1.076)
   }else if(b.engine&&a.name==='rabbit'){
     glance(a,b.engine.aim,b.engine.weight,.482*b.engine.weight,.711)
   }else if(f.ending!=null&&f.spark){
