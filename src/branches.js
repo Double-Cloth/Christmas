@@ -45,7 +45,7 @@ export function trunkPoint(y) {
 export function growFir(plan) {
   const rand = random(112), flurry = random(562)
   const twigs = [], wood = [], snow = [], sources = [], branches=[], leaders=[]
-  const delays=random(7323)
+  const delays=random(7323),turns=[]
   const cable=v(-1.171,1.734,2.901),landing=v(-.785,2.712,2.55)
   let layer=0, branch=null
   const green = (a,b,gauge,twist,hue,begin,end,parent,at=0,free=false) => {
@@ -126,14 +126,7 @@ export function growFir(plan) {
     // 绞盘上方的侧枝顺着脚蹬外缘伸展。确定各自的针数和雪量后整簇转向，避免后续随机序列错位。
     if(!cut&&b.distanceToSquared(landing)<.225**2){
       const turn=a.z<landing.z-.211?-.67:.669
-      const cluster=new Set([bend,b])
-      for(let i=leaf;i<twigs.length;i++)cluster.add(twigs[i].a).add(twigs[i].b)
-      for(let i=bank;i<snow.length;i++){
-        cluster.add(snow[i].center)
-        snow[i].dir.applyAxisAngle(up,turn)
-      }
-      cluster.delete(a)
-      for(const p of cluster)p.sub(a).applyAxisAngle(up,turn).add(a)
+      turns.push({a,bend,b,leaf,bank,turn,last:twigs.length,cap:snow.length})
     }
   }
   function limb(root,angle,length,height,scale,age,offset) {
@@ -289,6 +282,18 @@ export function growFir(plan) {
     if(a!==parent.a&&a!==parent.b)a.lerpVectors(parent.a,parent.b,at)
     twig.center.lerpVectors(a,b,.49)
   }
+  // 以回接后的木枝实根为轴，针梢和托雪的相对位置随枝转动。
+  for(const {a,bend,b,leaf,bank,turn,last,cap} of turns){
+    const cluster=new Set([bend,b])
+    for(let i=leaf;i<last;i++)cluster.add(twigs[i].a).add(twigs[i].b).add(twigs[i].center)
+    for(let i=bank;i<cap;i++){
+      cluster.add(snow[i].center)
+      snow[i].dir.applyAxisAngle(up,turn)
+    }
+    cluster.delete(a)
+    for(const p of cluster)p.sub(a).applyAxisAngle(up,turn).add(a)
+  }
+
   const supports=[...branches,...leaders]
   laySnow(supports,snow)
   combShoots(plan,twigs,snow)

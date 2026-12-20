@@ -6,7 +6,7 @@ import { attribute, common, group, polar, random, shader, TAU, uniforms } from '
 function lightVolume(lights) {
   const w=48,h=60
   const voxels=new Uint8Array(w*h*w)
-  for (const {pos} of lights) {
+  for (const {center:pos} of lights) {
     const x=pos.x*6+w/2,y=pos.y*6,z=pos.z*6+w/2
     for(let i=-4;i<=4;i++) for(let j=-4;j<=4;j++) for(let k=-4;k<=4;k++){
       const a=Math.floor(x)+i, b=Math.floor(y)+j, c=Math.floor(z)+k

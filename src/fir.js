@@ -310,7 +310,7 @@ function batch(parent,model,material,items,occlusion,plan,type) {
     }
     else traits.push(obj.r,obj.tip,obj.shoulder??0,obj.taper??0)
     const bulb=plan.nearest(p)
-    if(bulb) lamps.push(...bulb.pos,bulb.t)
+    if(bulb) lamps.push(...bulb.center,bulb.t)
     else lamps.push(0,-1,0,0)
     day.push(...occlusion(p))
   }

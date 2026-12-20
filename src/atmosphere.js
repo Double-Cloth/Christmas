@@ -80,8 +80,8 @@ export function makeAtmosphere(scene,house,plan,entries,banks) {
         q.copy(f.work.robin)
         let best=Infinity,target
         for(const bulb of plan.lights){
-          const d=q.distanceToSquared(bulb.pos)
-          if(d<best){target=bulb.pos;best=d}
+          const d=q.distanceToSquared(bulb.center)
+          if(d<best){target=bulb.center;best=d}
         }
         const power=rise(action.t,.177,.61,4.09,4.57)
         p.lerpVectors(q,target,.681)

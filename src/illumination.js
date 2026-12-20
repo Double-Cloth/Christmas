@@ -5,7 +5,7 @@ import { sphere } from './craft.js'
 import { worldVertex } from './materials.js'
 
 const lampVertex=common + /* glsl */ `
-  attribute vec4 bulb, flicker;
+  attribute vec4 bulb, flicker, stem;
   varying float intensity;
   varying vec3 n, eye;
   void main(){
@@ -15,10 +15,14 @@ const lampVertex=common + /* glsl */ `
     float size=mix(.89,1.17,fract(flicker.x*3.));
     vec3 q=position*size;
     #ifdef HOLDER
-      q.y-=.035;
+      // 以灯座下端为夹线点，向上延长铜套，灯泡的大小和灯座下端都保持不变。
+      q.y-=.029*1.28*size+.004+stem.w*(.5-position.y/.037);
     #endif
-    vec3 p=place+q;
-    n=normal;
+    vec3 axis=stem.xyz;
+    vec3 x=normalize(cross(axis,abs(axis.z)>.93?vec3(1.,0.,0.):vec3(0.,0.,1.)));
+    mat3 basis=mat3(x,axis,cross(x,axis));
+    vec3 p=place+basis*q;
+    n=basis*normal;
     eye=cameraPosition-p;
     gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
   }
@@ -98,18 +102,20 @@ export function makeLights(scene,plan) {
         gl_FragColor=vec4(vec3(.029,.014,.006)*(.51+2.1*a),1.);
       }
     `))
-  const bulb=[],flicker=[]
-  for(const {pos,t,phase,power,speed,outer} of plan.lights) {
-    bulb.push(...pos,t)
+  const bulb=[],flicker=[],stem=[]
+  for(const {t,phase,power,speed,outer,center,axis,extension} of plan.lights) {
+    stem.push(...axis,extension)
+    bulb.push(...center,t)
     flicker.push(phase,speed,outer,power)
   }
-  const fields={bulb:[bulb,4],flicker:[flicker,4]}
+  const fields={bulb:[bulb,4],flicker:[flicker,4],stem:[stem,4]}
   const bulbs=instances(g,sphere(.0215,9).scale(1,1.18,1),shader(lampVertex,lampFragment),fields)
   const glass=instances(g,sphere(.029,10).scale(1,1.28,1),shader(lampVertex,lampFragment,{},
     {defines:{GLASS:1},transparent:true,depthWrite:false}),fields)
   glass.renderOrder=1
   const socket=instances(g,new T.CylinderGeometry(.016,.013,.037,7),
     shader(lampVertex,lampFragment,{}, {defines:{HOLDER:1}}),fields)
+  stem.push(0,1,0,0)
   bulb.push(0,9.442,0,1)
   flicker.push(0,0,1,1)
   const halos=instances(g,new T.PlaneGeometry(1,1),shader(haloVertex,haloFragment,{},additive),fields)
