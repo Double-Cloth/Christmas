@@ -541,12 +541,20 @@ export function controls(canvas,rig,tree,plan,ornaments,cast,gifts,contents,hous
     const available=tools.left-left-12
     const compact=innerWidth<=740&&!(innerWidth>innerHeight&&innerHeight<=460)
     const secondRow=compact||available<258
+    player.classList.remove('stacked')
     player.classList.toggle('raised',secondRow)
     player.classList.toggle('tight',(secondRow?tools.right-left:available)<302)
+    if(!player.hidden){
+      // 浏览器可强制放大时码和「跳过」。先借用整行，仍然放不下才把时间排在滑杆上方。
+      const last=byId('skip')
+      const full=()=>last.offsetLeft+last.offsetWidth>player.clientWidth-3
+      if(!secondRow&&full())player.classList.add('raised')
+      if(full())player.classList.add('stacked')
+    }
     const main=!player.hidden?player:!back.hidden?back:play
     if(main!==player)main.classList.toggle('raised',main.offsetWidth>available)
     const bounds=main.getBoundingClientRect()
-    const rail=parseFloat(getComputedStyle(player).bottom)+tools.height
+    const rail=parseFloat(getComputedStyle(player).bottom)+Math.max(tools.height,main.offsetHeight)
     room=Math.ceil(Math.max(innerHeight-tools.top,rail)+6)
     words.layout({tools,bounds,left,top})
     return room
