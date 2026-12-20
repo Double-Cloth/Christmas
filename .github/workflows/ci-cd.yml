@@ -1,0 +1,43 @@
+name: 星落圣诞夜检查与发布
+
+on:
+  push:
+  pull_request:
+
+permissions: {}
+
+# 生产运行连同构建和最后的发布一起排队，分支、标签及 PR 检查互不等待。
+concurrency:
+  group: ${{ github.event_name == 'push' && !github.event.deleted && !github.event.forced && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && 'production' || format('check-{0}', github.run_id) }}
+  queue: max
+  cancel-in-progress: false
+
+env:
+  NODE_VERSION: '26.13.0'
+
+jobs:
+  ci:
+    name: 自动检查与网页构建
+    if: >-
+      (github.event_name == 'push' && !github.event.deleted) ||
+      (github.event_name == 'pull_request' && github.base_ref == github.event.repository.default_branch)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - run: npm ci --include=dev --include=optional
+      - run: npm test
+      - run: npm run build
+      - name: 解析资源并从本地仓库子路径核对网页清单
+        id: site
+        run: node scripts/site.mjs assemble
