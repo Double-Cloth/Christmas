@@ -754,6 +754,92 @@ function stageGift(id) {
   return {packs,round,contents}
 }
 
+test('听琴踏台先升轴再翻平，松鼠正反 60 Hz 跳上实板，以指腹触窗后收回手肘',()=>{
+  const {packs,round,contents}=stageGift('musicBox')
+  const hand=squirrel.arms[0],palm=vertices(squirrel,hand.end)
+  const ray=new Raycaster(v(),v(0,-1,0)),temp=v()
+  for(const [slot,pack] of Object.entries(packs.boxes)){
+    const board=pack.root.getObjectByName('听琴踏台'),panel=board.children[0]
+    const floor=pack.root.getObjectByName('丝绒底台')
+    const at=(show,close=0)=>{
+      const gift={id:'musicBox',slot,show,age:show+untying,action:null,elapsed:0,serial:0,close,state:{}}
+      const frame={story:null,time:show,round,gift,aspect:16/9,quality:1}
+      packs.update(frame)
+      contents.update(frame)
+      pack.body.updateWorldMatrix(true,true)
+      return cast.update(frame)
+    }
+    function boardTravel(){
+      const p=panel.geometry.attributes.position
+      for(let i=0;i<p.count;i++){
+        temp.fromBufferAttribute(p,i).applyQuaternion(board.quaternion).add(board.position)
+        assert.ok(Math.abs(temp.z)<pack.depth*.5&&temp.y>-pack.height)
+        if(temp.x>pack.width*.5)assert.ok(temp.y>.0015/pack.scale)
+        if(temp.y<=.014)assert.ok(temp.x>.46)
+      }
+    }
+    for(let i=0;i<=92;i++){
+      at(i/30)
+      boardTravel()
+      at(6.8,i/92)
+      boardTravel()
+    }
+    for(const direction of [1,-1]){
+      const last=[null,null]
+      let prior,elbow,contacts=0
+      for(let tick=0;tick<=228;tick++){
+        const t=3+(direction===1?tick:228-tick)/60
+        const b=at(t)
+        const wrist=hand.end.getWorldQuaternion(hand.end.quaternion.clone())
+        const joint=world(hand.lower)
+        if(t>4.91&&t<6.29&&prior){
+          assert.ok(wrist.angleTo(prior)<.136)
+          assert.ok(joint.distanceTo(elbow)<.037)
+        }
+        prior=wrist
+        elbow=joint
+        for(const [i,leg] of squirrel.legs.entries()){
+          const foot=leg.end.localToWorld(leg.pad.clone())
+          const mark=b.squirrelFeet[i]
+          near(foot,mark.point,.001)
+          assert.equal(leg.upper.userData.stretch,1)
+          if(!mark.weight){
+            assert.equal(mark.kind,'air')
+            last[i]=null
+            continue
+          }
+          if(last[i])near(last[i],foot,.001)
+          last[i]=foot
+          if(mark.kind==='snow')near(foot,v(foot.x,terrain(foot.x,foot.z),foot.z),.001)
+          if(mark.kind!=='deck')continue
+          assert.equal(board.rotation.z,0)
+          ray.ray.origin.copy(foot).y+=.03
+          const first=ray.intersectObjects([panel,floor],true)[0]
+          assert.ok(first&&Math.abs(first.distance-.03)<.002)
+        }
+        if(!b.listen.touch)continue
+        assert.equal(hand.upper.userData.stretch,1)
+        const center=b.listen.center
+        let distance=Infinity
+        for(const u of palm){
+          temp.copy(u).applyMatrix4(hand.end.matrixWorld)
+          if(temp.y<center.y)continue
+          pack.root.worldToLocal(temp)
+          const layer=Math.min(7,Math.max(0,Math.floor(Math.atan2(temp.y-.311,temp.x)*16/Math.PI)))
+          const r=.263-.0007*(7-layer)
+          distance=Math.min(distance,(Math.hypot(temp.x,temp.y-.311,temp.z)-r)*pack.scale)
+        }
+        assert.ok(distance>-.001)
+        if(b.listen.touch===1){
+          assert.ok(distance<.001)
+          contacts++
+        }
+      }
+      assert.ok(contacts>=21)
+    }
+  }
+})
+
 test('球鞋场边正反 60 Hz 绕过后盖、落脚不滑，左右射门都跟球起跳再落回雪面',()=>{
   const {packs,round,contents}=stageGift('cleats')
   const actors=[rabbit,squirrel]

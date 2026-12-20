@@ -3,6 +3,7 @@ import { clamp, group, mesh, mix, polar, random, shader, smooth, TAU, v } from '
 import { reflection, worldVertex } from '../materials.js'
 import { align, bench, cutout, half, halo, hollow, motes, outline, press, rad, star, xAxis, zAxis } from './heritage.js'
 import { performances } from '../selection.js'
+import { arc, listenTime } from '../cast/track.js'
 import { figure, lantern, tinyFir } from './heritageFigures.js'
 
 // 「留灯」的四个两秒小节。凸点、簧片和 Web Audio 共用绝对击弦时刻。
@@ -363,6 +364,42 @@ function plinth(deck,b) {
   }
 }
 
+// 一侧木踏板竖放在底台与内衬之间。双耳轴升到止口上方才翻平，反向时等松鼠离开。
+function listeningBoard(parent,width,b) {
+  const guide=group(parent)
+  const hinge=group(parent,v(.47,0,-.041))
+  const plank=group(hinge,v(0,.004,0))
+  guide.name='踏台滑槽'
+  hinge.name='听琴踏台'
+  const span=.234,depth=.484
+  b.block(plank,'bronze',span*.5,-.0047,0,span,.006,depth,.002)
+  b.block(plank,'bark',span*.5,-.001,0,span-.007,.002,depth-.007,.0008)
+  for(let i=1;i<7;i++)b.block(plank,'fir',span*.5,.00004,depth*(i/7-.5),span-.014,.00054,.0016)
+  for(const side of [-1,1]){
+    const z=.255*side-.041,wall=width*.5-.477
+    for(const flank of [-1,1])b.block(guide,'bronze',.47+flank*.0067,-.14,z,.005,.31,.013,.0015)
+    for(const y of [-.278,-.024])b.block(guide,'brass',.477+wall*.5,y,z,wall,.024,.014,.002)
+    b.block(guide,'gold',.47,.0157,z,.019,.0036,.013,.001)
+    b.disc(hinge,'gold',0,0,.24*side,.0035,.051,face,16)
+    b.block(plank,'gold',.117,.00004,side*.231,.216,.0006,.002)
+    b.block(plank,'brass',.117+side*.107,.00004,0,.002,.0006,.464)
+    for(const x of [.013,.221])b.disc(plank,'polish',x,.00022,side*.22,.0038,.00086,null,12)
+  }
+  press(guide)
+  press(hinge)
+  const shadow=halo(hinge,.093,.0054,0,.313,.299)
+  return (show,close)=>{
+    const stage=Math.min(2.968,Math.max(show,0))*(1-smooth(.572,.982,close))
+    guide.position.y=-.029*(1-smooth(.577,1.214,stage))
+    hinge.position.y=.01-.289*(1-smooth(1.286,2.159,stage))
+    hinge.rotation.z=half*(1-smooth(2.175,2.953,stage))
+    const t=listenTime(show,close)
+    shadow.alpha.value=.79*smooth(4.64,4.832,t)*(1-.536*arc(6.308,6.633,t))
+    shadow.obj.position.z=.067-.129*smooth(6.308,6.633,t)
+    shadow.obj.visible=shadow.alpha.value>.001
+  }
+}
+
 function platform(parent,b) {
   const base=group(parent)
   const plate=group(base)
@@ -687,6 +724,7 @@ function projection(ctx) {
 export function makeMusicBox(ctx) {
   const {root}=ctx,b=bench(root)
   const {base,deck,set}=platform(root,b)
+  const board=listeningBoard(root,ctx.width,b)
   const rotate=gears(base,b),play=barrel(base,b)
   const key=windingKey(base,b)
   const globe=crystal(root,b,base,deck)
@@ -716,6 +754,7 @@ export function makeMusicBox(ctx) {
     const spin=(trial+.522*Math.sin(run*5/3)*settle)*(reduced?.23:1)-hug*.044
     const drive=1.26*smooth(.13,1.46,t)+trial*1.34+angle(age)*2.4*settle
     set(t,lift,spin,settle===0?trial:sweep)
+    board(show,close)
     rotate(drive,lift)
     play(t,age,settle)
     key.turn(t,age,winding,hover,close)

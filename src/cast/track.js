@@ -30,6 +30,7 @@ export const arc=(a,b,t)=>{
 export const hold=(a,b,c,d,t)=>smooth(a,b,t)*(1-smooth(c,d,t))
 export const along=(p,angle,x,y,z)=>v(p.x+x*Math.cos(angle)+z*Math.sin(angle),p.y+y,p.z+z*Math.cos(angle)-x*Math.sin(angle))
 export const ground=(x,z,offset=0)=>v(x,terrain(x,z)+offset,z)
+export const listenTime=(show,close=0)=>mix(Math.min(6.764,show),2.901,clamp(close/.958))
 
 // 每跳由上一处支点起飞，到达下一处后停稳再蹬地。转向只发生在腾空期间。
 export function hopRoute(t,origin,heading,steps,kind='snow') {
