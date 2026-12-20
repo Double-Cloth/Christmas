@@ -148,8 +148,17 @@ async function start() {
         rig.direct(giftView(g,gifts.boxes[g.slot],contents.models[g.slot],origin,aspect,reduced))
       }
     }else contents.update(f)
+    // 尾声里演员看着星星，星星落在门灯上。先更新吊点和屋门，再取本帧的世界位置。
+    if(ending!=null){
+      ornaments.update(time,-1,reduced)
+      keepsake.update(t,ending,effects)
+      f.lamp=keepsake.lamp.getWorldPosition(new T.Vector3())
+    }
     f.spark=homeward.update(f)
-    if(ending!=null&&!manual)rig.direct(endingView(ending,entry,rig.front(),aspect,f.spark,reduced))
+    if(ending!=null&&!manual){
+      const globe=keepsake.globe.getWorldPosition(new T.Vector3())
+      rig.direct(endingView(ending,entry,rig.front(),aspect,globe,reduced))
+    }
     const work=cast.update(f)
     f.work=work
     if(s.action&&!manual)rig.direct(actorView(s.action,work,entry,aspect,reduced,rig.freeView()))
@@ -160,17 +169,20 @@ async function start() {
       rig.direct({...current,...view,aim,focus:view.focus??view.radius??current.focus})
     }
     if(!s.gift)gifts.update(f)
-    keepsake.update(t,ending,effects)
     if(t!=null) {
       uniforms.uHome.value=t<5?smooth(2.871,4.377,t):t>74?smooth(75.7,77.63,t)*(1-smooth(77.73,78.8,t)):smooth(44.084,45.433,t)*(1-smooth(48.3,48.7,t))
       uniforms.uHearth.value=smooth(40.87,42.324,t)*(1-smooth(45.273,46.842,t))+
         smooth(75.136,76.622,t)*(1-smooth(77.214,78.612,t))
     }else if(ending==null){
-      uniforms.uHome.value=user.homeLight
-      uniforms.uHearth.value=user.homeLight*.53
+      const welcome=s.tip==='welcome'?1-smooth(3.4,7.2,s.tipAge):0
+      uniforms.uHome.value=Math.max(welcome,user.homeLight)
+      uniforms.uHearth.value=Math.max(welcome,user.homeLight*.53)
     }
     if(s.action?.id==='squirrel')ornaments.entries[20].since=time-s.action.t+1.46
-    ornaments.update(time,user.hover??-1,reduced,t,work)
+    if(ending==null){
+      ornaments.update(time,user.hover??-1,reduced,t,work)
+      keepsake.update(t,ending,effects)
+    }else ornaments.star.position.copy(work.star)
     cast.reflect?.(ornaments.entries[20].body)
     memory.update(f)
     air.update(f)
@@ -309,7 +321,7 @@ async function start() {
       }else resizePending=true
     },review?0:105)
   })
-  const app={rig,scene,film,uniforms,fir,forest,plan,ornaments,lights,keepsake,house,gifts,contents,
+  const app={rig,scene,film,uniforms,fir,forest,plan,ornaments,lights,keepsake,house,homeward,gifts,contents,
     mats,cast,story,ui,clearing,get quality(){return quality}}
   if(review) {
     // 仅定帧允许指定正式渲染器的三档画质。下次省略时恢复原尺寸，不改机位和轮次。

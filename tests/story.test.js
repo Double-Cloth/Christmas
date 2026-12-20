@@ -147,7 +147,7 @@ test('六款×三盒可重开，任意顺序与同款互不串进度，提前退
         assert.equal(s.mode,i===2?'ending':'free')
       }
       assert.deepEqual(s.round.order,order)
-      film.tick(8)
+      film.tick(13)
       for(const slot of slots) {
         film.open(slot)
         assert.equal(s.gift.state.chosen,slot)
@@ -180,14 +180,14 @@ test('在解除操作锁的第一帧收盒，六款均亮起，三份必有尾�
     }
     assert.deepEqual(s.round.order,slots)
     assert.equal(s.mode,'ending')
-    film.tick(8)
+    film.tick(13)
     assert.equal(s.mode,'free')
   }
 })
 
 test('故事、星愿和尾声在标定帧归位，动作尚差一毫秒就收盒不计完成',()=>{
   for(const rate of [24,30,60,90,120,144]){
-    for(const [mode,length] of [['story',100],['wish',18],['ending',8]]){
+    for(const [mode,length] of [['story',100],['wish',18],['ending',13]]){
       const film=makeStory({seed:0})
       film.enter(mode)
       for(let i=0;i<length*rate-1;i++)film.tick(1/rate)

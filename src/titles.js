@@ -3,6 +3,7 @@ import { clamp, smooth } from './shared.js'
 import { settings } from './settings.js'
 import { actors } from './story.js'
 import { performances } from './selection.js'
+import { homeBeat } from './beats.js'
 
 const copy=settings.captions
 const actorLine=act=>act.id==='santa'?copy.santa[act.variant]:copy[act.id]
@@ -72,6 +73,7 @@ export function titles(rig,picker,contents) {
     }
     const final=text===copy.finale
     caption.classList.toggle('final-line',final)
+    caption.classList.toggle('welcome',kind==='welcome')
     caption.classList.toggle('note',note)
     caption.classList.add('show')
     const key=[text,kind,innerWidth,innerHeight].join('|')
@@ -98,7 +100,7 @@ export function titles(rig,picker,contents) {
     }
     if(kind==='gift'&&!short&&innerWidth<750)y=Math.max(pad,innerHeight*.092)
     if(kind==='gift'&&short)y=10
-    if(kind==='upper')y=short?12:Math.max(pad,innerHeight*.092)
+    if(kind==='upper'||kind==='welcome'&&short)y=short?12:Math.max(pad,innerHeight*.092)
     if(kind==='actor')y=short?12:innerHeight*.106
     if(item!==null){
       const p=picker.target(item)
@@ -115,7 +117,7 @@ export function titles(rig,picker,contents) {
         }
       }
     }
-    if(!final&&(kind==='gift'||kind==='lower')&&innerWidth>878&&x>248&&x+w<panel.left-10){
+    if(!final&&(kind==='gift'||kind==='lower'||kind==='welcome')&&!short&&innerWidth>878&&x>248&&x+w<panel.left-10){
       floor=innerHeight-h-13
       y=innerHeight-h-Math.max(14,innerHeight*.018)
     }
@@ -130,7 +132,7 @@ export function titles(rig,picker,contents) {
       const home=t>=46.316&&t<48.399
       return place(home?copy.home:t>=76.692?copy.finale:null,'story')
     }
-    if(mode==='ending')return place(t>=6.016?copy.welcome:null,'lower')
+    if(mode==='ending')return place(t>=homeBeat.welcome?copy.welcome:null,'welcome')
     if(mode==='gift'){
       const spec=performances[g.id]
       if(!g.action&&g.show>=spec.show-.161)return place(spec.hint,'gift',null,true)
@@ -145,7 +147,7 @@ export function titles(rig,picker,contents) {
     if(mode==='free'){
       if(selected>0)return place(copy.ornaments[selected-1],'lower',selected)
       if(tip==='wish'&&tipAge<3.49)return place(copy.wish)
-      if(tip==='welcome'&&tipAge<3.27)return place(copy.welcome)
+      if(tip==='welcome'&&tipAge<.51)return place(copy.welcome,'welcome')
       if(tip==='finale'&&tipAge<1.983)return place(copy.finale,'story')
       if(tip==='explore'&&tipAge<5.15||tip==='finale'&&tipAge>=2.59&&tipAge<7.63)
         return place(copy.explore,'lower',null,true)

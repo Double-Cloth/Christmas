@@ -316,7 +316,7 @@ const snowFragment = common + /* glsl */ `
     float close=(1.-smoothstep(1.,12.,length(p-cameraPosition)))*smoothstep(5.,10.,d);
     c=mix(c,vec3(.006,.014,.031)*uSky+c*.36,close);
     float cabin=exp(-sq((p.x-12.52)*.57)-sq((p.z+24.64)*.86));
-    c+=fire*cabin*uWindow*(.062+.017*uHome)*(.33+.67*snow);
+    c+=fire*cabin*uWindow*(.062+.017*uHome+.387*uHearth)*(.33+.67*snow);
     gl_FragColor=vec4(mist(c,p),1.);
   }
 `
@@ -331,8 +331,8 @@ for(let i=0;i<=410;i++){
   }
 }
 
-// 按所在三角形插值，保留三处礼物压雪的独立高度。只在创建落针时缓存相邻网格。
-export function needleSampler() {
+// 与实际绘制的三角形同一条对角线。只在创建落针和归家脚印时缓存周围网格。
+export function snowSampler() {
   const grid=new Map()
   function lower(x){
     let left=0,right=ticks.length-1
@@ -352,25 +352,32 @@ export function needleSampler() {
     }
     return grid.get(key)
   }
+  return (x,z,depths,depthsB,depthsC)=>{
+    const i=lower(x),j=lower(z)
+    const f=(x-ticks[i])/(ticks[i+1]-ticks[i]),g=(z-ticks[j])/(ticks[j+1]-ticks[j])
+    const far=f+g>1
+    const A=far?point(i+1,j+1):point(i,j),B=point(i+1,j),C=point(i,j+1)
+    const b=far?1-g:f,c=far?1-f:g,h=1-b-c
+    if(depths)for(let k=0;k<3;k++){
+      depths.push(h*A.drift[k])
+      depthsB.push(b*B.drift[k])
+      depthsC.push(c*C.drift[k])
+    }
+    return h*A.y+b*B.y+c*C.y
+  }
+}
+
+export function needleSampler() {
+  const height=snowSampler()
   return (x,z,a,length,width)=>{
     const depths=[],depthsB=[],depthsC=[],lift=[]
     const geo=surface(8,6,(s,q)=>{
       const radius=width*(.27+.82*Math.sin(.22+2.84*s)),u=(s-.5)*length
       const side=.006*Math.sin(s*Math.PI)+radius*Math.cos(q*TAU)
       const px=x+u*Math.sin(a)+side*Math.cos(a),pz=z+u*Math.cos(a)-side*Math.sin(a)
-      const i=lower(px),j=lower(pz)
-      const f=(px-ticks[i])/(ticks[i+1]-ticks[i]),g=(pz-ticks[j])/(ticks[j+1]-ticks[j])
-      const far=f+g>1
-      const A=far?point(i+1,j+1):point(i,j),B=point(i+1,j),C=point(i,j+1)
-      const b=far?1-g:f,c=far?1-f:g,h=1-b-c
-      for(let k=0;k<3;k++){
-        depths.push(h*A.drift[k])
-        depthsB.push(b*B.drift[k])
-        depthsC.push(c*C.drift[k])
-      }
       const y=radius*(.57+Math.sin(q*TAU))
       lift.push(y)
-      return v(px,h*A.y+b*B.y+c*C.y+y,pz)
+      return v(px,height(px,pz,depths,depthsB,depthsC)+y,pz)
     })
     attribute(geo,'drifts',depths,3)
     attribute(geo,'driftsB',depthsB,3)

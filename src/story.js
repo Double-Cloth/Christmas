@@ -2,10 +2,10 @@ import { clamp } from './shared.js'
 import { settings } from './settings.js'
 import { makeRound, performances, slots } from './selection.js'
 
-import { closingBeat, playSeconds, sampleSeconds, storyDuration, untying, wishBeat } from './beats.js'
+import { closingBeat, homeBeat, playSeconds, sampleSeconds, storyDuration, untying, wishBeat } from './beats.js'
 
 export { storyDuration, untying }
-export const wishDuration=wishBeat.end, endingDuration=8
+export const wishDuration=wishBeat.end, endingDuration=homeBeat.end
 export const actors={ rabbit:3.5, squirrel:4, robin:4.6, deer:4, santa:6.2 }
 const duration={replay:7.2,previous:.72,flip:.66,beacon:2.8,mist:1.9,dome:2.31,figures:3.21,cups:2.86,pine:1.18}
 

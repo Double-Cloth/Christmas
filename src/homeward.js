@@ -3,13 +3,13 @@ import { group, mesh, mix, shader, smooth, TAU, uniforms, v } from './shared.js'
 import { etching, joinParts, ring, sphere, tube, starPoint } from './craft.js'
 import { worldVertex } from './materials.js'
 import { starDust } from './sparks.js'
-import { terrain } from './clearing.js'
-import { hold, path } from './cast/blocking.js'
+import { snowSampler, terrain } from './clearing.js'
+import { hold, path } from './cast/track.js'
+import { homeBeat as beat } from './beats.js'
 import { giftIds, slots } from './selection.js'
 
-const home=v(-1.529,2.959,2.513)
 const meet=v(0,.172,2.92)
-const surface=(x,z)=>v(x,terrain(x,z)+.021,z)
+const surface=(x,z)=>v(x,terrain(x,z)+.052,z)
 const lightMaterial=()=>shader(worldVertex,`
   uniform float brightness;
   varying vec3 n,p;
@@ -23,8 +23,9 @@ const lightMaterial=()=>shader(worldVertex,`
 // 所有细线徽记都在立体空间。线身有厚度，面向摄影机轻转时保留金属暗边。
 function emblem(id,material) {
   const shape=new T.Group()
-  const loop=(x,y,r,width=.008)=>mesh(shape,ring(r,width,34),material,v(x,y,0))
+  const loop=(x,y,r,width=.008)=>mesh(shape,ring(r,width*1.16,34),material,v(x,y,0))
   function line(points,r=.008,straight=false) {
+    r*=1.16
     const p=points.map(([x,y,z=0])=>v(x,y,z))
     if(straight){
       const curve=new T.CurvePath()
@@ -75,9 +76,10 @@ function emblem(id,material) {
   return shape.children[0].geometry
 }
 
-export function flightHome(t) {
-  return path(t,[3.747,...meet],[4.077,-.02,.376,2.963],[4.483,-.295,.693,2.936],
-    [4.94,-.791,1.739,3.116],[5.309,-1.688,2.544,3.047],[5.669,-1.648,3.041,2.822],[5.995,...home])
+export function flightHome(t,lamp) {
+  return path(t,[beat.lift,...meet],[4.864,-.041,.406,2.967],[5.174,-.256,.893,3.074],
+    [5.65,-.851,1.934,3.162],[6.048,-1.404,2.71,2.983],
+    [beat.glass,lamp.x-.118,lamp.y+.025,lamp.z+.198],[beat.arrive,...lamp])
 }
 
 export function makeHomeward(scene,gifts) {
@@ -97,32 +99,46 @@ export function makeHomeward(scene,gifts) {
   mesh(star,geo,hot)
   mesh(star,etching(.143),hot,v(0,0,.004))
   const trails={}
+  const height=snowSampler()
   for(const [index,key] of slots.entries()){
     const {x,z,h,d}=gifts.boxes[key].spec
     const mat=lightMaterial()
     const symbol=mesh(root,motifs.camera,mat)
-    const origin=v(x,h+.116,z+.094)
+    const origin=v(x,h+.141,z+.194)
+    // 徽记顺着丝带朝前浮出，在垂枝与挂球前方各留出一块空隙。
+    const rise=v([-1.224,.592,1.631][index],h+[1.079,1.066,.826][index],[3.437,3.21,3.087][index])
     const course=new T.CatmullRomCurve3([
-      origin, v(x*.969,h+.72,z+(index===0?1.82:index===1?1.694:.985)), v(x,h+.449,z+1.129),
-      surface(x,z+d*.5+.201).add(v(0,.054,0)),
-      surface(x*.783,2.81+.096*index),
-      surface(x*.466,3.038-.171*index),
+      origin,v(x*.958,h+.353,z+d*.73),rise,
+      surface(x*.958,z+d*.5+.245),
+      surface(x*.783,[2.616,2.211,2.914][index]),
+      surface(x*.421,[2.862,2.593,3.168][index]),
       meet,
     ])
     const prints=[]
     for(let i=0;i<12;i++){
-      const at=.501+.483*i/12
+      const at=.51+.449*i/11
       const q=course.getPoint(at)
       const tangent=course.getTangent(at)
       const side=i%2===0?1:-1
       q.x+=side*.036*tangent.z
       q.z-=side*.036*tangent.x
-      const dot=group(root,surface(q.x,q.z))
+      const dot=group(root,v(q.x,height(q.x,q.z),q.z))
       dot.rotation.y=Math.atan2(tangent.x,tangent.z)-side*.169
-      const sole=mesh(dot,sphere(.021,9),hot)
-      sole.scale.set(1,.257,1.45)
-      for(let j=-1;j<=1;j++)mesh(dot,sphere(.008,7),hot,v(j*.016,.003,.037-.005*Math.abs(j)))
+      const sole=mesh(dot,sphere(.029,9),hot)
+      sole.scale.set(1,.16,1.29)
+      for(let j=-1;j<=1;j++){
+        const toe=mesh(dot,sphere(.0097,7),hot,v(j*.021,0,.049-.007*Math.abs(j)))
+        toe.scale.y=.42
+      }
       joinParts(dot)
+      // 每个肉垫逐顶点贴合起伏，脚尖与脚跟都跨过雪面，贴地时不留空气层。
+      const p=dot.children[0].geometry.attributes.position
+      for(let n=0;n<p.count;n++){
+        const world=v().fromBufferAttribute(p,n).applyMatrix4(dot.matrixWorld)
+        p.setY(n,p.getY(n)+height(world.x,world.z)-dot.position.y)
+      }
+      dot.children[0].geometry.computeVertexNormals()
+      dot.name=key+'脚印'+i
       prints.push({dot,at})
     }
     trails[key]={origin,mat,symbol,course,prints}
@@ -133,62 +149,62 @@ export function makeHomeward(scene,gifts) {
     const {ending:t,round,reduced}=frame
     root.visible=t!=null
     if(!root.visible)return
+    const lamp=frame.lamp
     for(const [i,slot] of round.order.entries()) {
       const {symbol,mat,course,prints,origin}=trails[slot]
-      const start=.041+i*.451
-      const launch=2+i*.112
-      const reveal=smooth(start,start+.543,t)
-      const merge=smooth(launch,3.83+i*.083,t)
-      const q=reveal/6+merge*5/6
-      const power=hold(start,start+.31,launch+.099,launch+.648,t)
+      const start=beat.marks[i],launch=beat.steps+.054*i
+      const reveal=smooth(start,start+.558,t)
+      const drop=smooth(launch-.271,launch+.186,t)
+      const merge=smooth(launch+.186,beat.lift-.056+.024*i,t)
+      const q=(2*reveal+drop+3*merge)/6
+      const power=hold(start,start+.367,launch-.2,launch+.14,t)
       const guide=course.getPoint(q)
-      if(q>.462&&q<1)guide.y=Math.max(guide.y,terrain(guide.x,guide.z)+.087)
+      if(q>.462)guide.y=Math.max(guide.y,terrain(guide.x,guide.z)+.059)
       symbol.geometry=motifs[round.map[slot]]
-      symbol.visible=power>.01
+      symbol.visible=power>.001
       symbol.position.copy(guide)
-      symbol.rotation.set(-.226,mix(-.151,.087,reveal),Math.sin(t*3+i)*.052)
-      symbol.scale.setScalar(.131+.961*power)
-      mat.uniforms.brightness.value=.627+.319*power
-      dust.add(origin,.57,power*1.241,.032,1)
-      if(t>=start&&t<4.122) {
-        lead.copy(guide)
-        dust.add(guide,.319,power*.24+merge,.149,.29)
-      }
-      for(let j=0;j<33;j++){
-        if(!reveal||t>4.777||reduced)break
-        const r=Math.max(0,q-.0047*j)
-        course.getPoint(r,step)
-        step.y+=.029*Math.sin(4.17*j+t*3)
-        step.z+=.034*Math.cos(1.37*j+t*4)
-        dust.add(step,.048,(1-j/33)*reveal*(1-smooth(3.931,4.689,t)),.126)
+      symbol.rotation.set(-.252,reduced?0:mix(-.122,.064,reveal),reduced?0:Math.sin(t*2.6+i)*.046)
+      symbol.scale.setScalar(.124+.956*power)
+      mat.uniforms.brightness.value=.53+.328*power
+      dust.add(origin,.533,power*.815,.032,1)
+      const spark=hold(start,start+.31,beat.lift-.12,beat.lift+.046,t)
+      dust.add(guide,.236,spark*(.28+.427*merge),.123,.29)
+      if(!reduced&&spark>.001)for(let j=0;j<26;j++){
+        course.getPoint(Math.max(0,q-.005*j),step)
+        step.y+=.015*Math.sin(4.17*j+t*3)
+        step.z+=.022*Math.cos(1.37*j+t*4)
+        dust.add(step,.036,(1-j/26)*spark*.63,.126)
       }
       for(const {dot,at} of prints) {
-        const amount=smooth(at-.027,at+.013,q)*(1-smooth(4.108,5.348,t))
-        dot.visible=amount>.012
+        const amount=smooth(at-.017,at+.008,q)*(1-smooth(beat.lift+.22,beat.lift+1.08,t))
+        dot.visible=amount>.006
         dot.scale.setScalar(amount)
+        dust.add(dot.position,.137,amount*.123,.027)
       }
     }
-    if(t>=3.879)lead.copy(flightHome(t))
-    const together=hold(3.668,4.069,5.633,5.991,t)
+    lead.copy(flightHome(t,lamp))
+    const together=hold(beat.gather,beat.lift+.047,beat.glass-.122,beat.arrive+.038,t)
     star.visible=together>.001
     star.position.copy(lead)
-    star.rotation.y=.47*Math.cos(t*4.1)
-    star.rotation.z=.054*Math.sin(t*6.27)
-    star.scale.setScalar(.062+.938*together)
-    dust.add(lead,.738,together*.79,.084,.1)
-    if(!reduced&&t>=4&&t<6.57)for(let j=0;j<77;j++) {
-      const a=t-.0065*j
-      const p=flightHome(a)
-      p.x+=.084*Math.sin(j*.691+a*5.11)
-      p.z+=.084*Math.cos(j*.691+a*5.11)
-      const amount=hold(3.891,4.119,5.779,6.124,a)
-      dust.add(p,.057*(1+.432*Math.cos(j*11.1)),amount*(1-j/77),.1,j%7===0?.761:0)
+    star.rotation.y=reduced?-.24:-.24+.231*Math.cos(t*3.1)
+    star.rotation.z=reduced?0:.064*Math.sin(t*4.27)
+    star.scale.setScalar((.019+.981*together)*(1-.79*smooth(5.47,beat.arrive-.17,t)))
+    hot.uniforms.brightness.value=.737+.197*together
+    dust.add(lead,.51*(1-.82*smooth(5.63,beat.arrive,t)),together*.56,.084,.1)
+    if(!reduced&&t>=beat.lift&&t<beat.arrive+.39)for(let j=0;j<54;j++) {
+      const a=t-.0063*j
+      const p=flightHome(a,lamp)
+      const r=.047*(1-smooth(beat.glass-.35,beat.arrive,a))
+      p.x+=r*Math.sin(j*.691+a*5.11)
+      p.z+=r*Math.cos(j*1.37+a*5.11)
+      const amount=hold(beat.lift,beat.lift+.2,beat.glass-.22,beat.arrive-.14,a)
+      dust.add(p,.031*(1+.39*Math.cos(j*11.1)),amount*(1-j/54)*.68,.1,j%7===0?.59:0)
     }
     dust.flush()
-    uniforms.uGlint.value.set(lead.x,lead.y,lead.z,hold(0,.369,5.674,6.128,t))
-    uniforms.uHearth.value=hold(5.837,6.276,6.479,7.867,t)
-    uniforms.uHome.value=hold(5.121,5.981,6.181,6.644,t)+hold(6.479,6.899,7.107,7.928,t)
+    uniforms.uGlint.value.set(lead.x,lead.y,lead.z,hold(beat.gather,beat.lift,beat.glass,beat.arrive+.08,t)*.63)
+    uniforms.uHome.value=smooth(beat.arrive-.167,beat.latch+.47,t)
+    uniforms.uHearth.value=.21*smooth(beat.reply,beat.lit,t)+.79*smooth(beat.distance,beat.closed,t)
     return lead
   }
-  return {root,update}
+  return {root,update,trails}
 }

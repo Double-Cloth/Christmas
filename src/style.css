@@ -40,6 +40,13 @@ p {
 }
 #caption.show { opacity: 1; }
 #caption span { display: inline-block; max-width: 100%; }
+#caption.welcome {
+  text-shadow: 0 1px 3px #030e20, 0 0 9px #051327;
+}
+#caption.welcome::before {
+  content: ""; position: absolute; inset: -1.14em -27%; z-index: -1;
+  background: radial-gradient(ellipse closest-side, #06101fb8, #06101f9c 49%, transparent);
+}
 #caption.final-line { text-align: left; line-height: 1.93; }
 #caption.final-line span { display: block; }
 @media (max-aspect-ratio: 3/5) {
