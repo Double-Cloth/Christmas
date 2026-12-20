@@ -2,7 +2,7 @@ import * as T from 'three'
 import { attribute, common, group, mesh, polar, random, shader, smooth, surface, TAU, v } from './shared.js'
 import { joinParts, sphere, tube } from './craft.js'
 import { reflection, worldVertex } from './materials.js'
-import { cabin } from './cabin.js'
+import { cabin, porchLight } from './cabin.js'
 
 const glass=reflection+/* glsl */`
   void main(){
@@ -38,7 +38,7 @@ const glass=reflection+/* glsl */`
     gl_FragColor=vec4(min(C,vec3(1.63)),alpha);
   }
 `
-const winter=common+/* glsl */`
+const winter=common+porchLight+/* glsl */`
   varying vec3 n,p,local;
   uniform float evergreen;
   float shadow(vec2 p,vec2 size,float softness) {
@@ -68,6 +68,8 @@ const winter=common+/* glsl */`
       float window=shadow(q-vec2(-.183,.552),vec2(.129,.072),.072);
       window*=.52+.48*smoothstep(0.,.043,abs(q.x+.178));
       C+=amber*window*level*.39;
+      float beam=spill(q/.435)*smoothstep(.538,.58,q.y);
+      C+=vec3(1.,.494,.122)*beam*level*uWindow*.88;
     }
     C*=.74+.45*grain;
     C+=ice*.24*step(.922,grain)*light;
@@ -189,8 +191,9 @@ export function makeKeepsake(hero,m) {
   const globe=group(hero.body)
   globe.rotation.y=-.25-hero.angle
   globe.scale.setScalar(hero.radius)
-  const frost=shader(worldVertex,winter,{evergreen:{value:0}},{side:T.DoubleSide})
-  const wood=shader(worldVertex,winter,{evergreen:{value:1}},{side:T.DoubleSide})
+  const doorAngle={value:0}
+  const frost=shader(worldVertex,winter,{evergreen:{value:0},doorAngle},{side:T.DoubleSide})
+  const wood=shader(worldVertex,winter,{evergreen:{value:1},doorAngle},{side:T.DoubleSide})
   const landscape=group(globe)
   // 让雪在门前稍稍隆起，在球壁处过渡到一条崎岖的弧线。
   const h=-.579
@@ -213,7 +216,8 @@ export function makeKeepsake(hero,m) {
   littleTree(trees[0],.556,.313,1.004,wood,frost)
   littleTree(trees[1],-.586,.264,.696,wood,frost)
   trees.forEach(joinParts)
-  const house=cabin(globe,true)
+  const house=cabin(globe,true,doorAngle)
+  const lamp=house.getObjectByName('门灯')
   house.position.set(-.039,h+.015,-.071)
   house.scale.setScalar(.435)
   house.rotation.y=-.422
@@ -240,5 +244,5 @@ export function makeKeepsake(hero,m) {
     }
     snow.visible=effects&&t>44.75
   }
-  return {globe,house,shell,snow,window,update}
+  return {globe,house,shell,snow,window,lamp,update}
 }

@@ -86,13 +86,7 @@ const finish = common + shading + /* glsl */ `
     }
     col=contact(col,p);
     col+=texture2D(bloomMap,tex).rgb*bloom;
-    if(echo<-.001){
-      col=mix(col,texture2D(exposure,tex).rgb,-echo);
-    }else if(echo>.001){
-      vec4 room=texture2D(exposure,tex);
-      vec3 raised=room.rgb*vec3(1.29,1.15,1.06);
-      col=col*(1.-echo*room.a*.67)+raised*echo;
-    }
+    if(echo>.001)col=mix(col,texture2D(exposure,tex).rgb,echo);
     // 微距散焦的前景雪移过镜头。新旧两个机位在同一团冷色散景背后衔接。
     if(abs(veil)>.001){
       float a=abs(veil),warm=step(0.,veil);
@@ -175,21 +169,14 @@ export function createFilm(canvas, camera) {
     maps.bloom.value = effects && hdr ? .275 * settings.light.bloom : 0
     shadows.uniforms.cameraToWorld.value.multiplyMatrices(camera.matrixWorld,camera.projectionMatrixInverse)
     renderer.info.reset()
-    // 两个时空在同一光轴上短暂叠印。远屋实景沿用本帧镜头，平移时保留远近视差。
+    // 只在两台完整摄影机间叠化，远处木屋始终留在自己的实际位置。
     maps.echo.value=match?.power??0
-    if(maps.echo.value<-.001) {
+    if(maps.echo.value>.001) {
       cabinBuffer.setSize(canvas.width,canvas.height)
       renderer.setRenderTarget(cabinBuffer)
       match.before(match.eye)
       renderer.render(scene,match.eye)
       match.after()
-      maps.exposure.value=cabinBuffer.texture
-    }else if(maps.echo.value>.001) {
-      cabinBuffer.setSize(Math.ceil(canvas.width*.71),Math.ceil(canvas.height*.71))
-      renderer.setRenderTarget(cabinBuffer)
-      renderer.setClearAlpha(0)
-      renderer.render(match.house,camera)
-      renderer.setClearAlpha(1)
       maps.exposure.value=cabinBuffer.texture
     }
     renderer.setRenderTarget(sceneBuffer)

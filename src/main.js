@@ -185,9 +185,8 @@ async function start() {
     localShadow.update(s.gift,s.gift&&gifts.boxes[s.gift.slot],quality)
     const veil=effects?veilAt(t,entry.yaw,reduced):0
     const shutter=!reduced&&s.gift?.action==='shutter'?Math.exp(-(((s.gift.elapsed-.611)*22)**2)):0
-    const match=view.dissolve
-      ?{power:-view.dissolve.weight,eye:rig.alternate,before:ctx.beforeCapture,after:ctx.afterCapture}
-      :ending!=null&&!reduced?{house,power:smooth(5.712,6.169,ending)*(1-smooth(6.59,6.99,ending))*.72}:null
+    const match=view.dissolve?
+      {power:view.dissolve.weight,eye:rig.alternate,before:ctx.beforeCapture,after:ctx.afterCapture}:null
     film.render(scene,view.focus??view.radius,view.macro,effects,veil,shutter,match)
     ui.syncUI(review&&!opts.hud)
     return true
