@@ -227,8 +227,10 @@ export function growFir(plan) {
   branch=null
   for (let i=0;i<4;i++) {
     const y=8.36+i*.14,stem=wood[Math.floor(y/.235)]
-    green(trunk(y),trunk(8.52+i*.14),.64-.041*i,.1,1.2,trunkTime(y)+.055,
+    const tuft=green(trunk(y),trunk(8.52+i*.14),.64-.041*i,.1,1.2,trunkTime(y)+.055,
       trunkTime(8.52+i*.14)+.15,stem,(y-stem.a.y)/.235)
+    // 最顶端一簇向外舒展约 22°，风吹针尖时也能让开金星的套筒。
+    if(tuft&&i===3)tuft.flare=.38
   }
 
   // 从已有承重枝上找相邻枝杈，长出专门承托挂线的叉枝。

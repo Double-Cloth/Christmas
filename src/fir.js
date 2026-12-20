@@ -65,6 +65,7 @@ const basis = common + pressureGLSL + /* glsl */ `
 `
 const needleVertex = basis + /* glsl */ `
   attribute vec4 detail;
+  attribute vec2 bearing;
   centroid varying vec2 vein;
   void main(){
     float f=advance();
@@ -81,6 +82,15 @@ const needleVertex = basis + /* glsl */ `
     }
     vec3 z=normalize(shoot);
     mat3 frame=localFrame(z,traits.y);
+    // 同一根针的所有截面绕叶根一起转，保留叶宽、弧度和中脊。中轴的方位为零。
+    if(!baby&&traits.w>0.&&dot(bearing,bearing)>.5){
+      float s=traits.w*smoothstep(.46,.9,position.z), c0=sqrt(1.-s*s);
+      vec3 outward=frame[0]*bearing.x+frame[1]*bearing.y;
+      vec3 delta=(c0-1.)*outward-s*z;
+      frame[0]+=delta*bearing.x;
+      frame[1]+=delta*bearing.y;
+      frame[2]=s*outward+c0*z;
+    }
     vec3 n=frame*normal;
     float spread=smoothstep(0.,.2,f-position.z*.8);
     vec3 p=origin+sprout*(shoot*min(position.z,f/.8)+frame*vec3(position.xy*spread,detail.x)*traits.x*sqrt(spread));
@@ -241,11 +251,13 @@ const plainFragment = /* glsl */ `
 function needles(count,level,segments=1) {
   const rand=random(734)
   const geo=new T.BufferGeometry()
-  const points=[],normals=[],details=[],indices=[]
+  const points=[],normals=[],details=[],bearings=[],indices=[]
+  const bearing=new T.Vector2()
   function push(p,n,z,d,lum,side=0) {
     points.push(p.x,p.y,z)
     normals.push(n.x,n.y,n.z)
     details.push(p.z,d,lum,side)
+    bearings.push(bearing.x,bearing.y)
     return points.length/3-1
   }
   for(let i=0;i<count;i++){
@@ -264,6 +276,8 @@ function needles(count,level,segments=1) {
     const lum=rand(.856,1.12)
     const arch=.043+.187*Math.sin(8.*z+side*.69)
     const point=t=>dir.clone().multiplyScalar(length*t).add(v(0,length*arch*t*t,.018*t*t))
+    const tip=point(1)
+    bearing.set(tip.x,tip.y).normalize()
     const rings=[[0],[0,.62],[0,.28,.66,.89,.966]][level]
     for(const [j,t] of rings.entries()) {
       const p=point(t)
@@ -273,10 +287,11 @@ function needles(count,level,segments=1) {
       push(p.clone().addScaledVector(width,half),n.clone().addScaledVector(width,.37).normalize(),z,t,lum,1)
       if(j)indices.push(idx-2,idx-1,idx,idx-1,idx+1,idx)
     }
-    const end=push(point(1),baseNormal,z,1,lum)
+    const end=push(tip,baseNormal,z,1,lum)
     indices.push(end-2,end-1,end)
   }
   // 中间细枝也用几何体，拉近后能看到每根松针的着生位置。
+  bearing.set(0,0)
   for(let j=0;j<=segments;j++)for(let k=0;k<4;k++){
     const a=k*TAU/4
     const n=v(Math.cos(a),Math.sin(a),0)
@@ -289,6 +304,7 @@ function needles(count,level,segments=1) {
   attribute(geo,'position',points,3)
   attribute(geo,'normal',normals,3)
   attribute(geo,'detail',details,4)
+  attribute(geo,'bearing',bearings,2)
   geo.setIndex(indices)
   return geo
 }
@@ -303,7 +319,7 @@ function batch(parent,model,material,items,occlusion,plan,type) {
     starts.push(...origin)
     axes.push(...axis)
     growth.push(obj.begin,obj.end,obj.layer<0?obj.settle:obj.branch?obj.branch.id+1:0,obj.layer)
-    if(type==='twig') traits.push(obj.scale,obj.twist,obj.hue,obj.retire??0)
+    if(type==='twig') traits.push(obj.scale,obj.twist,obj.hue,obj.retire??obj.flare??0)
     else if(type==='snow'){
       traits.push(obj.width,obj.height,obj.seed,0)
       mount.push(...center.clone().sub(origin))
