@@ -27,17 +27,18 @@ function knockRoute(b,act) {
   b.lid=along(v(x,height,z),yaw,side*(w*.5-.097),0,d*.5-.088)
   b.knockHand=index===1?1:0
   const destination=[
-    [-.657,0,2.029],[.141,0,1.947],[3.213,0,2.461],
+    [-.657,0,2.029],[.222,0,1.986],[3.213,0,2.461],
   ][index]
-  const face=[-1.447,.958-TAU,-1.589][index]
+  const face=[-1.447,1.024-TAU,-1.589][index]
   const reset=index===1?-TAU:0
   const turn=index===2
   const wide=index===0
+  // 进白盒时从两颗低球之间转身，避开第一排玻璃灯罩。绿盒一侧给帽球多留半个球径。
   const corners=turn?[[.562,3.622,0,2.112]]:[
     [.252,3.726,0,2.844],
     [.473,2.267,0,3.866],
-    [.766,-.275,0,3.614],
-    [.887,wide?-.49:-.379,0,2.583],
+    [.766,wide?-.275:.832,0,3.614],
+    [.887,wide?-.424:.829,0,wide?2.583:2.752],
   ]
   const route=time=>{
     const u=clamp((time-.184)/2.197)*(1-clamp((time-3.93)/2.112))

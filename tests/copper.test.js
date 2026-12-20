@@ -290,3 +290,40 @@ test('撤橇时放线绕开端盘，接入雪钉后铜管和星火沿树干上�
     prev.copy(p)
   }
 })
+
+test('叩盒往返时，毛球、帽檐和帽尖不擦过玻璃罩、垂球或铜管',()=>{
+  const {hat,nodes,blocks,mat}=cast.actors.santa
+  const points=[],bones=mat.uniforms.bones.value
+  for(const {geometry}of blocks){
+    const {position,bone}=geometry.attributes
+    for(let i=0;i<position.count;i++){
+      let joint=nodes[bone.getX(i)]
+      while(joint&&joint!==hat)joint=joint.parent
+      if(joint)points.push({point:v().fromBufferAttribute(position,i),
+        a:bones[bone.getX(i)],b:bones[bone.getY(i)],weight:bone.getZ(i)})
+    }
+  }
+  assert.ok(points.length>1500)
+  const low=p=>p.y<2.37&&p.z>.8&&Math.abs(p.x)<2
+  const surfaces=plan.lights.filter(l=>low(l.center)).map(({center,radius})=>({center,r:radius+.003}))
+  for(const o of plan.ornaments)if(low(o.point))surfaces.push({center:o.point,r:o.radius+.013})
+  const sections=[]
+  for(let j=0;j<steps;j++){
+    const a=path.getPointAt(j/steps),b=path.getPointAt((j+1)/steps)
+    if(low(a)||low(b))sections.push(new Line3(a,b))
+  }
+  const p=v(),q=v(),h=v()
+  for(const box of ['green','ivory'])for(let i=0;i<=179;i++){
+    const t=1.596+i/60
+    run(null,{time:t,action:{id:'santa',variant:2,box,t}})
+    hat.getWorldPosition(h)
+    const nearby=surfaces.filter(s=>h.distanceToSquared(s.center)<.57)
+    const bands=sections.filter(l=>h.distanceToSquared(l.closestPointToPoint(h,true,q))<.36)
+    for(const {point,a,b,weight}of points){
+      p.copy(point).applyMatrix4(a)
+      if(weight)p.lerp(q.copy(point).applyMatrix4(b),weight)
+      for(const s of nearby)assert.ok(p.distanceToSquared(s.center)>s.r*s.r)
+      for(const band of bands)assert.ok(p.distanceToSquared(band.closestPointToPoint(p,true,q))>radius*radius)
+    }
+  }
+})
