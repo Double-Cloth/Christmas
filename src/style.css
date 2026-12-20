@@ -39,7 +39,7 @@ p {
   text-wrap: balance; line-break: strict;
 }
 #caption.show { opacity: 1; }
-#caption span { display: inline-block; max-width: 100%; }
+#caption span { display: inline-block; max-width: 100%; white-space: pre-line; overflow-wrap: anywhere; }
 #caption.welcome {
   text-shadow: 0 1px 3px #030e20, 0 0 9px #051327;
 }
