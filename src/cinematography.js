@@ -495,7 +495,14 @@ export function actorView(act,work,entry,aspect,reduced=false,exit=entry,height=
       mix(red?1.942:2.553,z,sweep)+bend*arc)
     const range=mix(red?5.41:6.463,white?4.603:red?4.98:5.312,close)*(1+.293*short)
     const pitch=(white?.123-.038*close:.133+.049*close)+short*(white?.131:.074)
-    view=frame(aspect,target,range,yaw,pitch,32,range*(red?.628:white?.653:.699),.531)
+    // 红盒旁的鹿和老人同框，窄窗口留出鹿角和礼袋，短横屏稍抬构图。
+    const pair=red&&aspect>=.77
+    if(pair){
+      target.x+=(.153+.293*returnTurn)*(1-smooth(1.238,1.659,aspect))
+      target.y+=.094*short
+    }
+    const width=pair?.811:red?.628:white?.653:.699
+    view=frame(aspect,target,range,yaw,pitch,32,range*width,.531)
   }else {
     const wave=variant===1?hold(1.66,2.898,4.2,5.188,t):0
     const target=work.santa.clone().add(v(0,1.188+.434*wave,.06))
