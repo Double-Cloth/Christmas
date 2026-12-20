@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict'
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
-import { createServer } from 'node:http'
+import { createServer, Server } from 'node:http'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import test from 'node:test'
-import { assemble, checkDeployment, verifySite } from '../scripts/site.mjs'
+import { assemble, checkDeployment, listenLocal, verifySite } from '../scripts/site.mjs'
 
 const commit='c'.repeat(40)
 const style='@font-face{src:url("../fonts/serif.woff2")}@font-face{src:url(../fonts/sans.woff2)}'
@@ -45,6 +45,40 @@ test('仓库子路径兼容内嵌样式和独立样式，Windows 还原后须逐
     await assert.rejects(verifySite(root,commit,hash),/摘要不符/)
     await put('dist/index.html','多余一层')
     await assert.rejects(verifySite(root,commit,hash),/非发布文件/)
+  }
+})
+
+test('本机发布检查只使用动态端口，被占用或被系统保留时换端口并照常核验每个文件',async t=>{
+  const {root}=await fixture(t)
+  const listen=Server.prototype.listen
+  const errors=['EADDRINUSE','EACCES']
+  let calls=0
+  t.mock.method(Server.prototype,'listen',function(port,host,...rest){
+    assert.equal(host,'127.0.0.1')
+    assert.ok(Number.isInteger(port)&&port>=49152&&port<=65535,'端口超出动态范围 '+port)
+    const code=errors[calls++]
+    if(!code)return listen.call(this,port,host,...rest)
+    process.nextTick(()=>this.emit('error',Object.assign(new Error(code),{code})))
+    return this
+  })
+  const hash=await assemble(root,commit,'Christmas')
+  assert.ok(calls>=3)
+  assert.equal((await verifySite(root,commit,hash)).files.size,11)
+})
+
+test('端口重试有上限，非冲突错误直接上报，每次失败释放监听器',async t=>{
+  for(const [code,count] of [['EADDRINUSE',12],['EADDRNOTAVAIL',1]]){
+    const server=createServer()
+    const initial=server.listenerCount('listening')
+    const error=Object.assign(new Error(code),{code})
+    const probe=t.mock.method(server,'listen',()=>{
+      process.nextTick(()=>server.emit('error',error))
+      return server
+    })
+    await assert.rejects(listenLocal(server),error)
+    assert.equal(probe.mock.callCount(),count)
+    assert.equal(server.listenerCount('listening'),initial)
+    assert.equal(server.listenerCount('error'),0)
   }
 })
 
@@ -105,7 +139,7 @@ test('线上复核必须匹配部署提交和每个文件，首页或字体等�
     res.writeHead(200)
     res.end(name===stale?'旧缓存':files.get(name))
   })
-  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve))
+  await listenLocal(server)
   t.after(()=>server.close())
   const url='http://127.0.0.1:'+server.address().port+'/Christmas'
   assert.equal(await checkDeployment(url,commit,hash,1),files.size)
