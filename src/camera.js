@@ -7,14 +7,18 @@ export function minimumPitch(range,target) {
   return Math.asin(clamp((floor-target.y)/range,-1,.5))
 }
 
+const handoff=.135
+
 // 小偏角缓缓回正。大幅转动过的特写要保留两台机位，不能在上弦、触球时绕回正面。
 export function centerGift(g,reduced=false) {
   const {x,y,zoom}=g.orbit
   const offset=Math.hypot(x,y,Math.log(zoom))
   g.startOrbit=null
+  g.orbitEnd=0
   if(offset<1e-6)return
   const span=Math.min(g.locked*.92,reduced?.193:g.action==='wind'?.346:.492)
   const near=!reduced&&offset<.066&&span>.38
+  g.orbitEnd=near?0:span+handoff
   g.startOrbit={from:g.orbit,at:0,span,initial:1,weight:1,near}
   g.orbit=near?{...g.orbit}:{x:0,y:0,zoom:1}
 }
@@ -42,7 +46,7 @@ export function takeGiftOrbit(g) {
   const other=weight>.5?g.orbit:from
   if(weight>.5)g.orbit=from
   const keep=Math.min(weight,1-weight)
-  g.startOrbit=keep?{from:other,at:g.elapsed,span:.135,initial:keep,weight:keep,held:true}:null
+  g.startOrbit=keep?{from:other,at:g.elapsed,span:handoff,initial:keep,weight:keep,held:true}:null
 }
 
 export function makeCamera() {

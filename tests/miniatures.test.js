@@ -401,3 +401,79 @@ test('扳杆等短动作接管后的余像在解锁前消退，下一次操作�
   centerGift(g)
   assert.equal(g.startOrbit,null)
 })
+
+test('听琴时先看清落脚与触窗，再看上弦全行程，三盒的双环均不出画',()=>{
+  const {scene,mats,gifts,contents,rig}=studio()
+  const cast=makeCast(scene,mats,planTree())
+  const story=makeStory({pool:['musicBox'],seed:777},7177),{s}=story
+  contents.prepare(s.round)
+  const spec=performances.musicBox,hz=120
+  for(const slot of slots){
+    story.free()
+    story.open(slot)
+    const g=s.gift,item=contents.models[slot],pack=gifts.boxes[slot]
+    const grip=item.targets.find(target=>target.action==='wind').node
+    const screens=sizes.map(([w,h])=>{
+      rig.resize(w,h)
+      return {aspect:w/h,base:rig.freeView(),last:{}}
+    })
+    for(const action of [null,'wind','wind']){
+      if(action)assert.ok(story.operate(action))
+      const duration=action?spec.duration:spec.show
+      const count=Math.round(playSeconds('gift',duration)*hz)
+      for(let i=0;i<=count;i++){
+        const t=i===count?duration:duration*i/count
+        g.elapsed=action?t:0
+        g.show=action?spec.show+t:t
+        g.age=untying+g.show
+        const landing=!action&&t>=4.248&&i%18===0
+        const check=landing||action&&i%(t<.65?2:17)===0
+        if(i===0||check){
+          const frame={gift:g,story:null,time:playSeconds('gift',g.age),round:s.round,reduced:false,quality:1}
+          gifts.update(frame)
+          contents.update(frame)
+          if(landing)cast.update(frame)
+          grip.updateWorldMatrix(true,true)
+        }
+        const detail=item.view(g).insert
+        if(action&&t>=.227&&t<2.38)assert.equal(detail?.weight,1)
+        for(const screen of screens){
+          const {aspect,base,last}=screen
+          const shot=giftView(g,pack,item,base,aspect)
+          const views={}
+          if(!detail||detail.weight<1)views.main=shot
+          if(detail)views.micro=detail.weight===1?shot:shot.dissolve.view
+          for(const [id,view]of Object.entries(views)){
+            if(last[id])compare(last[id],view,hz,'听琴'+id,t)
+          }
+          screen.last=views
+          if(!check)continue
+          const stable=giftView(g,pack,item,base,aspect,true)
+          if(screen.still)assert.deepEqual(stable,screen.still)
+          screen.still=stable
+          rig.camera.aspect=aspect
+          rig.camera.updateProjectionMatrix()
+          for(const view of [...Object.values(views),stable]){
+            rig.direct(view)
+            if(landing){
+              const bound=extent(cast.actors.squirrel,rig.camera)
+              assert.ok(bound<.97,`${slot} ${aspect} 第 ${t} 秒落脚轮廓 ${bound}`)
+            }
+            if(g.show<5.13)continue
+            const p=v()
+            let edge=0
+            grip.traverseVisible(node=>{
+              if(!node.isMesh)return
+              const attr=node.geometry.attributes.position
+              for(let j=0;j<attr.count;j++){
+                p.fromBufferAttribute(attr,j).applyMatrix4(node.matrixWorld).project(rig.camera)
+                edge=Math.max(edge,Math.abs(p.x),Math.abs(p.y))
+              }
+            })
+            assert.ok(edge>0&&edge<.97,`${slot} ${aspect} 第 ${t} 秒双环轮廓 ${edge}`)
+          }
+        }
+      }
+    }
+  }
+})
