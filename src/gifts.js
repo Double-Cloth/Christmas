@@ -7,6 +7,7 @@ import { slots } from './selection.js'
 import { reflection, worldVertex } from './materials.js'
 import { fallenNeedles, terrain } from './clearing.js'
 import { gifts } from './layout.js'
+import { lidTap } from './cast/track.js'
 
 const paperFragment=reflection+/* glsl */`
   uniform vec3 dye;
@@ -190,9 +191,7 @@ function parcel(parent,spec,index,m,clearing) {
     pos.y+=.068*Math.sin(moving*Math.PI)-.021*h*Math.sin(Math.PI*smooth(.015,.367,age))
     body.rotation.y=mix(yaw,portrait?photoAngle:turn,moving)
     clearing.contact(index,pos.x,pos.z,smooth(-.18,.012,arrival)*Number(body.visible),moving*(destination.z-z))
-    const tap=action?.id==='rabbit'&&index===0?Math.exp(-(((action.t-2.73)*17)**2)):
-      action?.id==='santa'&&action.variant===2&&action.box===slot?
-        Math.exp(-(((action.t-2.74)*21)**2))+Math.exp(-(((action.t-3.17)*21)**2)):0
+    const tap=lidTap(action,index)
     const settle=arrival>=0?Math.sin(arrival*23)*Math.exp(-arrival*7):0
     const help=index===1?Math.exp(-(((t-69.84)*6)**2)):index===0?Math.exp(-(((t-66.57)*8)**2)):0
     const snoot=index===2?Math.exp(-(((t-73.26)*7)**2)):0

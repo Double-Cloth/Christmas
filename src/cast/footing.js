@@ -34,6 +34,23 @@ export function plant(leg,side,mark) {
   return mark
 }
 
+// 靴底相对厚且长。前后跟与左右两缘各采一点，沿这一小块坡面的平均法线落脚。
+export function bootPrint(point,heading,angle=0,rise=0) {
+  const sample=(x,z)=>{
+    const p=along(point,heading,x,0,z)
+    return terrain(p.x,p.z)
+  }
+  const left=sample(-.092,0),right=sample(.092,0),front=sample(0,.169),back=sample(0,-.169)
+  const normal=v((left-right)/.184,1,(back-front)/.338).normalize().applyAxisAngle(up,heading)
+  let height=-Infinity
+  for(let i=0;i<12;i++){
+    const a=Math.PI*i/6,x=.088*Math.sin(a),z=.178*Math.cos(a)
+    height=Math.max(height,sample(x,z)+x*(left-right)/.184+z*(back-front)/.338)
+  }
+  point.y=height-.004+rise
+  return {point,normal,heading,angle,kind:'snow',weight:rise?0:1}
+}
+
 export function basketSteps(a,b,t) {
   const {jump,land,depart,snow}=goldBeat
   const {standing,angle,toe,exit}=b.lift

@@ -3,6 +3,7 @@ import { clamp, mix, smooth, TAU, v } from '../shared.js'
 import { terrain } from '../clearing.js'
 import { gifts } from '../layout.js'
 import { along, arc, deerRoute, hold, path, santaRoute } from './blocking.js'
+import { bootPrint, plant } from './footing.js'
 
 const local=(node,x,y,z)=>node.localToWorld(v(x,y,z))
 
@@ -179,7 +180,39 @@ function bootStep(side,t,b,aspect) {
   return {p,tilt:.447*Math.cos(ease*Math.PI)*up,yaw:mix(from.yaw,to.yaw,ease)-b.santaYaw}
 }
 
+function approach(a,b) {
+  const {time,period,route}=b.santaStride
+  let lower=0
+  b.santaFeet=a.legs.map((leg,i)=>{
+    const side=i*2-1
+    const phase=time/period-.5*i
+    const start=Math.floor(phase)
+    const support=.532
+    const f=clamp((phase-start-support)/(1-support))
+    const at=cycle=>{
+      const {p,yaw}=route(period*(cycle+.5*i+support*.5))
+      const heading=yaw+side*.152
+      const foot=along(along(p,yaw,side*.189,0,.058),heading,0,0,leg.pad.z)
+      return {foot,heading}
+    }
+    const from=at(start),to=at(start+1)
+    const amount=smooth(.001,.291,from.foot.distanceTo(to.foot))
+    const swing=Math.sin(Math.PI*f)*amount
+    const step=smooth(0,1,f)
+    const point=from.foot.lerp(to.foot,step)
+    const heading=mix(from.heading,to.heading,step)
+    const mark=bootPrint(point,heading,.347*Math.cos(Math.PI*f)*swing,.159*swing)
+    const ankle=along(point,heading,0,.104,-leg.pad.z)
+    const diff=leg.upper.getWorldPosition(v()).sub(ankle)
+    lower=Math.max(lower,diff.y-Math.sqrt(Math.max(.036,.567**2-diff.x**2-diff.z**2)))
+    return mark
+  })
+  a.hip.position.y-=lower
+  for(const [i,leg] of a.legs.entries())plant(leg,2*i-1,b.santaFeet[i])
+}
+
 function rideLegs(a,b,f,t,ride,walk,beat) {
+  if(b.santaStride)return approach(a,b)
   const off=hold(60.757,61.341,61.424,62.049,t)
   for(const [i,leg] of a.legs.entries()) {
     const side=i*2-1
@@ -270,8 +303,9 @@ export function animateSanta(a,f,b,deer) {
   const puff=hold(1.183,2.086,2.711,3.449,blow)
   const point=action?.box?0:hold(.613,1.793,3.931,5.819,note)
   const hush=action?.box?hold(3.923,4.664,5.389,6.165,note):0
-  const knock=action?.box?hold(1.683,2.321,3.621,4.163,note):0
+  const knock=action?.box?hold(1.957,2.432,3.621,4.018,note):0
   const high=action?.box==='ivory'?knock:0
+  const pass=action?.box&&action.box!=='red'?hold(1.663,1.918,2.141,2.409,note)+hold(3.806,4.183,4.381,4.645,note):0
   const rap=arc(2.542,2.938,note)+arc(2.982,3.358,note)
   const ride=1-smooth(60.849,61.883,t)
   const trot=hold(53.122,54.147,59.265,60.632,t)
@@ -292,35 +326,36 @@ export function animateSanta(a,f,b,deer) {
   const carry=boxes[0]+boxes[1]+boxes[2]
   const duck=hold(65.233,65.588,66.265,66.685,t)+hold(68.566,68.966,69.883,70.327,t)
   const crouch=hold(64.983,65.966,66.211,66.894,t)+hold(68.683,69.621,69.887,70.551,t)
-    +hold(71.254,72.107,73.795,74.487,t)+knock
+    +hold(71.254,72.107,73.795,74.487,t)
   const walk=hold(62.188,62.638,65.821,66.138,t)+hold(66.363,66.624,69.471,69.673,t)
     +hold(69.994,70.271,71.893,72.188,t)+hold(73.383,73.689,75.99,76.526,t)
-    +(action?.box?arc(.661,2.411,note)+arc(3.947,6.144,note):0)
+    +(action?.box?hold(.245,.637,2.071,2.441,note)+hold(3.842,4.171,5.696,6.058,note):0)
     +arc(.744,1.93,border)+arc(2.922,3.944,border)+(b.santaStep??b.step??0)
-  const beat=f.story!=null?(t-61.934)*TAU/strideTime:clock*16.057
+  const beat=b.santaStride?TAU*note/b.santaStride.period:f.story!=null?(t-61.934)*TAU/strideTime:clock*16.057
   const saddle=deer.saddle.getWorldPosition(v())
   const stride=(t-53.099)*TAU/.408
   const hips=a.hip
-  hips.position.y+=.036*walk*Math.sin(2*beat-.58)-.119*land-.19*crouch-.025*knock-.065*courtesy-.078*high
+  hips.position.y+=(b.santaStride?.017:.036)*walk*Math.sin(2*beat-.58)-.119*land-.19*crouch-.089*knock-.065*courtesy+.019*high-.165*pass
   hips.position.y+=.005*Math.sin(clock*2.194)-.093*duck
   hips.position.y=mix(hips.position.y,saddle.y-b.santa.y+.09-.016*Math.sin(2*stride-1.791)*trot,
     1-smooth(60.89,61.221,t))
-  hips.position.z=-.139*ride-.119*crouch
+  hips.position.z=-.139*ride-.119*crouch-.054*knock
   hips.rotation.z=.036*walk*Math.cos(beat)-.064*shift
   const rest=idle*(.5+.5*Math.sin(clock*.371))
   const farewell=f.ending!=null?hold(3.645,4.862,5.894,7.407,f.ending):0
   const watch=f.gift?.id==='letter'?hold(1.337,2.013,2.897,3.681,f.gift.elapsed??0)
     *(1-smooth(0,.965,f.gift.close??0)):0
   a.body.rotation.set(.033+.054*trot*Math.sin(2*stride-.93)-.098*ride+.31*shift+.261*land
-    +.051*walk+.4*crouch-.22*knock+.118*take+.623*courtesy+.122*puff+.092*pet+.111*photo-.138*duck,
+    +.051*walk+.4*crouch+.352*knock-.128*high+.118*take+.623*courtesy+.122*puff+.092*pet+.111*photo-.138*duck,
     -.054*take-.124*pocket+.131*salute-.231*point+.081*walk*Math.cos(beat),
-    .25*shift+.051*walk*Math.cos(beat-.26)-.082*pet-.079*wave-.085*photo,'YXZ')
+    .25*shift+.051*walk*Math.cos(beat-.26)-.082*pet-.079*wave-.085*photo+(b.knockHand===1?-.092:.092)*knock,'YXZ')
   a.head.rotation.set(.011+.019*Math.sin(clock*1.932)-.053*ride+.079*walk-.042*crouch+.124*take
     +.171*courtesy-.249*hat+.209*pocket+.079*puff+.151*watch-.527*point-.214*idle+.155*rest+.194*pet-.166*photo,
     .087+.116*Math.sin(clock*1.296)+.36*look-.48*idle-.161*watch-.114*puff+.318*take
-      +.139*wave-.232*hush-.32*hold(67.277,67.547,67.946,68.42,t)+knock*(b.knockHand===0?.389:-.579)
+      +.139*wave-.232*hush-.32*hold(67.277,67.547,67.946,68.42,t)+knock*(b.knockHand===0?-.515:.53)
       +.315*nod*Math.sin((t-72.712)*11.042)-.13*photo+.14*pet+duck*(t<67?.664:-.561),
-    -.061*Math.sin(clock*.98)-.288*hush-.086*wave-.173*photo+.101*nod+.091*salute+.307*high,'YXZ')
+    -.061*Math.sin(clock*.98)-.288*hush-.086*wave-.173*photo+.101*nod+.091*salute+.069*high,'YXZ')
+  a.head.rotation.x+=.16*knock+.033*rap*knock
   a.beard.forEach((node,i)=>{
     const delay=.061*i
     node.rotation.x=-.113*courtesy-.118*crouch+.053*trot*Math.sin(stride*2-2.023-i*.773)
@@ -350,6 +385,12 @@ export function animateSanta(a,f,b,deer) {
     a.hat.rotation.set(.178*hat-.682*courtesy,.247*hat,-.129*hat-.669*courtesy+.039*arc(4.594,5.069,tip))
   }
   rideLegs(a,b,f,t,ride,walk,beat)
+  // 膝盖向前弯曲时托住前襟，只有腰带以下的呢料和毛边随前膝让开。
+  const knees=a.legs.map(l=>a.body.worldToLocal(l.lower.getWorldPosition(v())))
+  const bend=smooth(.158,.296,Math.max(knees[0].z,knees[1].z))
+  a.hem.scale.set(1+.071*bend,1-.13*bend,1+.127*bend)
+  a.hem.position.z=.041*bend
+  a.hem.rotation.z=(knees[1].y-knees[0].y)*.147*bend
   for(const [i,arm] of a.arms.entries()) {
     const side=2*i-1
     const restPos=v(side*.461,.023-.036*walk*Math.cos(beat+i*Math.PI),.21+.154*walk*Math.cos(beat+i*Math.PI))
@@ -430,11 +471,19 @@ export function animateSanta(a,f,b,deer) {
       ry-=side*.694*dust
     }
     if(i===b.knockHand&&knock&&b.lid){
+      // 指节朝下，腕部沿掌心法线后收。最高点和纸盖回弹相连，敲下时不再拉长前臂。
+      const direction=Math.atan2(b.lid.x-b.santa.x,b.lid.z-b.santa.z)
+      const q=new T.Quaternion().setFromEuler(new T.Euler(-.51-.396*(1-rap),direction,side*.34,'YXZ'))
+      const palm=a.body.getWorldQuaternion(new T.Quaternion()).invert().multiply(q)
+      const start=new T.Quaternion().setFromEuler(new T.Euler(rx,ry,rz,'YXZ'))
+      const turn=new T.Euler().setFromQuaternion(start.slerp(palm,knock),'YXZ')
+      rx=turn.x
+      ry=turn.y
+      rz=turn.z
       aim=b.lid.clone()
-      aim.y+=.18-.138*rap
+      aim.y+=.0701+.151*(1-rap)+.56*(1-knock)
       f=knock
-      rx=-1.379
-      arm.finger.rotation.x=-.586*knock
+      arm.finger.rotation.x=-.56*knock
     }
     if(i===0&&hush) {
       aim=local(a.head,-.083,-.164,.338)
@@ -454,6 +503,6 @@ export function animateSanta(a,f,b,deer) {
       f=pet
       rx=-1.31
     }
-    grasp(arm,i,restPos,aim,f,[rx,ry,rz],1.169+.118*carry+.114*finger+.049*high)
+    grasp(arm,i,restPos,aim,f,[rx,ry,rz],b.santaStride?1:1.169+.118*carry+.114*finger)
   }
 }

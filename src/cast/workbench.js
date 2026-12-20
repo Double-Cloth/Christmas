@@ -7,6 +7,7 @@ import { forks, handhold, loaded, perchRadius, perchWidth } from './climb.js'
 import { rigging } from './hoist.js'
 import { starBeat } from './star.js'
 import { boughs, talon } from './perch.js'
+import { capLift } from './pressure.js'
 import { HIDE, METAL, POWDER, WOOD, WOOL, workshop } from './sculpt.js'
 
 const sides=[-1,1],gilt='#d3a968',mahogany='#69381e',wheat='#ae7341'
@@ -312,11 +313,14 @@ function roosts(root,plan) {
     const loads=b.perchStep?.loads??(b.rig?{landing:b.rig.across*(1-smooth(47.763,48.023,t))}:null)
     for(const rig of beds)rig.root.visible=t>=16
     if(t<16)return
-    for(const {twig,tip,binding,start,id,bird} of sprigs) {
+    for(const {twig,tip,binding,start,id,bird,origin} of sprigs) {
+      if(!binding)twig.position.copy(origin)
       const growth=binding?binding.update(t,twig.position,f.seed,f.reduced):smooth(start,start+.597,t)
+      const lift=f.story==null&&f.action?.id==='santa'?capLift(twig.position):0
+      if(lift)twig.position.y+=lift
       twig.scale.setScalar(Math.max(.0001,growth))
       const occupied=bird&&b.robinRest?.id===bird
-      tip.position.y=id?-forks[id].sag*(loads?.[id]??0):occupied?-talon.sag*b.robinRest.load:0
+      tip.position.y=(id?-forks[id].sag*(loads?.[id]??0):occupied?-talon.sag*b.robinRest.load:0)-lift
     }
     for(const rig of beds)rig.update(f.eye,f.quality)
   }

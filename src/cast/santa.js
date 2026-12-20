@@ -59,6 +59,7 @@ function glove(s,body,side) {
 
 function boot(s,body,side) {
   const limb=hinge(s,body,[side*.167,.027,0],.311,.291)
+  limb.pad=v(0,-.104,.071)
   s.loft(limb.upper,wine,WOOL,[
     [-.36,.032,.038],[-.324,.098,.112],[-.284,.117,.119],[-.233,.124,.128],
     [-.143,.13,.141],[-.011,.138,.146],[.058,.09,.08],
@@ -84,7 +85,8 @@ function boot(s,body,side) {
   return limb
 }
 
-function tailoring(s,body) {
+function tailoring(s,body,hem) {
+  const bind=(t,u,p)=>[hem,body,smooth(-.041,.131,p.y)]
   const bodyShade=(c,p,u,t)=>{
     const depth=smooth(.061,.437,t)*(1-smooth(.623,.951,t))
     c.multiplyScalar(.74+.262*depth+.032*Math.cos(u*TAU*17))
@@ -94,15 +96,15 @@ function tailoring(s,body) {
     [.031,.439,.391,.025],[.132,.43,.389,.027],[.22,.427,.368,.026],
     [.272,.406,.341,.032],[.368,.415,.353,.024],[.469,.387,.329,.011],
     [.564,.345,.287,.009],[.635,.248,.19,.014],[.676,.179,.165,.032],
-  ],{sides:56,plume:.015,folds:13,tint:bodyShade})
-  trim(s,body,-.151,.489,.447,.128,.012)
+  ],{sides:56,plume:.015,folds:13,tint:bodyShade,bind})
+  trim(s,hem,-.151,.489,.447,.128,.012)
   trim(s,body,.603,.389,.333,.162,.032)
   s.string(body,cream,WOOL,[
     [0,-.107,.417,.052,.025],[0,.09,.41,.045,.023],[0,.177,.35,.044,.008],[0,.237,.349,.044,.008],
     [0,.41,.368,.041,.019],[0,.593,.29,.063,.038],
-  ],{sides:19,plume:.066})
+  ],{sides:19,plume:.066,bind})
   for(const [y,z] of [[.027,.431],[.354,.393],[.501,.348]]) {
-    s.lens(body,gold,METAL,[0,y,z],[.027,.028,.016],{sides:14})
+    s.lens(body,gold,METAL,[0,y,z],[.027,.028,.016],{sides:14,bind})
   }
   s.loft(body,'#402019',HIDE,[
     [.129,.427,.385,.023],[.14,.443,.398,.023],[.205,.439,.393,.023],
@@ -118,7 +120,7 @@ function tailoring(s,body) {
       const x=.439*Math.sin(a),z=.027+.392*Math.cos(a)
       s.string(body,'#c8664d',KNIT,[
         [x-.013,y+.012,z+.014,.002],[x,y,z+.009,.0037],[x+.013,y+.012,z+.003,.002],
-      ],{sides:5,detail:true})
+      ],{sides:5,detail:true,bind})
     }
   }
   const buckle=[[-.091,.124,.435],[-.106,.132,.435],[-.11,.175,.435],[-.104,.251,.433],
@@ -134,10 +136,10 @@ function tailoring(s,body) {
     const tilt=side*.783
     s.loft(body,wine,WOOL,[
       [-.067,.043,.013,.023],[-.023,.11,.024],[.064,.134,.033],[.113,.128,.04,-.003],
-    ],{rot:[0,tilt,-.3*side],pos:[side*.314,-.004,.295],sides:18})
+    ],{rot:[0,tilt,-.3*side],pos:[side*.314,-.004,.295],sides:18,bind})
     s.string(body,cordovan,KNIT,[
       [side*.216,.121,.377,.018],[side*.321,.105,.312,.023],[side*.402,.066,.208,.018],
-    ],{sides:9})
+    ],{sides:9,bind})
   }
 }
 
@@ -346,7 +348,8 @@ export function makeSanta(parent) {
   const s=workshop(parent,'santa')
   const hip=s.joint(s.base,0,.605,.0)
   const body=s.joint(hip)
-  tailoring(s,body)
+  const hem=s.joint(body)
+  tailoring(s,body,hem)
   const features=face(s,body)
   const hat=stockingCap(s,features.head)
   const arms=sides.map(side=>glove(s,body,side))
@@ -358,6 +361,6 @@ export function makeSanta(parent) {
   s.target(hat.crown,.21,.036,.113,-.041)
   s.target(hip,.36,0,.029,.004)
   for(const a of arms)s.target(a.end,.117,0,-.083,0)
-  return {...s.finish(),hip,body,arms,legs,...bag,chest,...features,...hat}
+  return {...s.finish(),hip,body,hem,arms,legs,...bag,chest,...features,...hat}
 }
 

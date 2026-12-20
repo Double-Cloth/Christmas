@@ -1,5 +1,5 @@
 import { Vector4 } from 'three'
-import { v } from '../shared.js'
+import { smooth, v } from '../shared.js'
 import { goldLoad, GOLD, hold } from './blocking.js'
 import { globeLoad } from './hoist.js'
 
@@ -23,7 +23,8 @@ export const pressureGLSL=/* glsl */ `
   }
   vec3 giveWay(vec3 p){
     // 月光、天光的正交烘焙相机不记录这一刻的临时接触。
-    if(projectionMatrix[3][3]>.5||uStory<0.)return p;
+    if(projectionMatrix[3][3]>.5)return p;
+    if(uStory<0.&&uHatContact.w==0.)return p;
     if(uGoldHook.w!=0.){
       vec3 d=p-uGoldHook.xyz;
       p.y-=uGoldHook.w*exp(-5.76*dot(d,d));
@@ -32,9 +33,13 @@ export const pressureGLSL=/* glsl */ `
       vec3 d=p-uGlobeHook.xyz;
       p.y-=uGlobeHook.w*exp(-6.3*dot(d,d));
     }
-    if(uStory<64.6||uStory>74.8)return p;
+    if(uStory>=0.&&(uStory<64.6||uStory>74.8))return p;
     if(p.y>2.61||p.y<.76||p.z<.57)return p;
     float lift=max(branchLift(p,uHatContact),branchLift(p,uEarContact));
+    if(uStory<0.) {
+      vec3 d=(p-uHatContact.xyz)*vec3(1.,.687,1.);
+      lift=uHatContact.w*(1.-smoothstep(.105,.574,dot(d,d)));
+    }
     lift=max(lift,branchLift(p,uBagContact));
     if(lift>.0001) {
       float holdFast=1.;
@@ -47,6 +52,16 @@ export const pressureGLSL=/* glsl */ `
     return p;
   }
 `
+
+// 帽檐顶起下垂木枝时，让松鼠用的侧杈也从同一个受力点弯出，避免两段树皮断开。
+export function capLift(p) {
+  const hat=pressureUniforms.uHatContact.value
+  if(!hat.w||p.y>2.61||p.y<.76||p.z<.57)return 0
+  const r=(p.x-hat.x)**2+((p.y-hat.y)*.687)**2+(p.z-hat.z)**2
+  let amount=1
+  for(const hook of pressureUniforms.uFixedHook.value)amount=Math.min(amount,smooth(.009,.082,p.distanceToSquared(hook)))
+  return amount*hat.w*(1-smooth(.105,.574,r))
+}
 
 export function makePressure(plan) {
   const hat=pressureUniforms.uHatContact.value
@@ -65,6 +80,13 @@ export function makePressure(plan) {
     hat.set(0,0,0,0)
     ear.set(0,0,0,0)
     bag.set(0,0,0,0)
+    const {action}=f
+    if(t<0&&action?.id==='santa'&&action.variant===2&&action.box&&action.box!=='red'){
+      const w=hold(1.524,1.896,4.364,4.781,action.t)
+      cap.set(.079,.089,-.009).applyMatrix4(actors.santa.crown.matrixWorld)
+      hat.set(cap.x,cap.y,cap.z,.532*w)
+      return
+    }
     if(t<64.6||t>74.8)return
     const pack=hold(64.672,65.221,66.53,66.996,t)+hold(68.17,68.707,70.066,70.407,t)+hold(71.407,71.82,74.227,74.732,t)
     const lower=hold(64.661,65.155,66.53,66.985,t)+hold(68.19,68.605,70.097,70.546,t)
