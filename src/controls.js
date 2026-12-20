@@ -515,6 +515,7 @@ export function controls(canvas,rig,tree,plan,ornaments,cast,gifts,contents,hous
     }
     if(s.mode==='free'||s.mode==='home'||s.mode==='return'||manual) {
       rig.update(dt,s.time,s.mode==='free'&&!tracks.size&&s.time>=nextOrbit&&selected===null)
+      if(s.mode==='return'&&!rig.moving)story.free()
     }
     homeLight=selected===0?smooth(.32,1.96,s.t):Math.max(0,homeLight-dt*1.46)
     if(blink&&wall-blink.at>.29)blink=null

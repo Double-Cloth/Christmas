@@ -75,7 +75,7 @@ test('横竖构图完整，最远缩放环绕时避开雪坡和木屋屋顶', ()
 test('推镜中途拖动与放大不穿枝，退出后恢复原方位和距离', () => {
   const rig = makeCamera()
   rig.resize(1920, 1080)
-  for (let step = 1; step <= 24; step++) {
+  for (let step = 1; step <= 38; step++) {
     for (const yaw of [-2, -.51, .28, 1.52]) {
       rig.frame(-.396)
       rig.focus(globe.point, 0)
@@ -85,9 +85,36 @@ test('推镜中途拖动与放大不穿枝，退出后恢复原方位和距离',
       const eye = rig.camera.position
       assert.ok(Math.hypot(eye.x, eye.z) > span(eye.y) + .45)
       rig.leave(2)
-      rig.update(0, 3.3, false)
+      rig.update(0, 3.9, false)
       assert.ok(Math.abs(rig.state.yaw + .396) < 1e-6)
       assert.ok(Math.abs(rig.state.radius - rig.distance) < 1e-6)
     }
+  }
+})
+
+test('巡游降速不影响直接拖动，松手余量与帧率无关，短途复位不空等', () => {
+  for (const fps of [30, 60, 120, 144]) {
+    const rig = makeCamera()
+    rig.resize(1920, 1080)
+    rig.frame(0)
+    for (let i = 1; i <= fps; i++) rig.update(1 / fps, i / fps, true)
+    assert.ok(rig.state.yaw > .006 && rig.state.yaw <= .00611)
+    rig.drag(.2, .13)
+    const {yaw, pitch} = rig.state
+    assert.ok(yaw > .206 && pitch > .082)
+    rig.release(500, 500)
+    for (let i = 1; i <= fps; i++) rig.update(1 / fps, 1 + i / fps, false)
+    assert.ok(Math.abs(rig.state.yaw - yaw - .09) < .00002)
+    assert.ok(Math.abs(rig.state.pitch - pitch - .04875) < .00002)
+    rig.reset(2)
+    rig.update(0, 2.8, false)
+    assert.ok(!rig.moving)
+    assert.ok(Math.abs(rig.state.yaw) < 1e-6)
+    rig.frame(-2.3)
+    rig.reset(3)
+    rig.update(0, 4.6, false)
+    assert.ok(rig.moving)
+    rig.update(0, 4.9, false)
+    assert.deepEqual(rig.freeView(), rig.front())
   }
 })

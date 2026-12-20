@@ -102,7 +102,7 @@ export function makeCamera() {
     if(flight){
       const f=clamp((time-flight.start)/flight.length)
       set(flight.a,flight.b,reduced?1:smooth(0,1,f))
-      if(flight.arc&&!reduced) state.yaw+=Math.sin(f*Math.PI)*.091
+      if(flight.arc&&!reduced) state.yaw+=Math.sin(f*Math.PI)**2*.057
       if(f>=1||reduced) {
         if(flight.b.macro===0){
           from=null
@@ -112,16 +112,17 @@ export function makeCamera() {
       }
     } else {
       if(velocity || pitchSpeed) {
-        const t=Math.min(dt,.056)
-        state.yaw+=velocity*t
-        state.pitch+=pitchSpeed*t
-        velocity*=Math.exp(-t*14)
-        pitchSpeed*=Math.exp(-t*14)
+        // 对指数衰减积分，使松手余量在低帧率和高刷屏上相同。
+        const decay=Math.exp(-dt*16)
+        state.yaw+=velocity*(1-decay)/16
+        state.pitch+=pitchSpeed*(1-decay)/16
+        velocity*=decay
+        pitchSpeed*=decay
         if (Math.abs(velocity)+Math.abs(pitchSpeed)<.0003) velocity=pitchSpeed=0
         constrain()
       }
       if(canOrbit && !reduced && !state.macro&&!inspection){
-        state.yaw+=.00872*Math.cos(coast*.054)*dt
+        state.yaw+=.0061*Math.cos(coast*.054)*dt
         coast+=dt
       }
     }
@@ -132,20 +133,25 @@ export function makeCamera() {
     flight=null
     velocity=pitchSpeed=coast=0
   }
-  function travel(to,time,seconds,arc=false) {
+  function travel(to,time,arc=false) {
     stop()
+    const delta=to.yaw-state.yaw
+    const turn=Math.abs(Math.atan2(Math.sin(delta),Math.cos(delta)))
+    const reach=Math.abs(to.radius-state.radius)+to.aim.distanceTo(aim)
+    const length=Math.max(reach/17,turn/1.63,Math.abs(to.pitch-state.pitch)/.59)
+    const seconds=.46+1.39*smooth(0,1,length)
     flight={a:save(),b:to,start:time,length:seconds,arc}
   }
   function focus(point,time) {
     if(!from) from=save()
-    travel({aim:point.clone(),radius:closeRadius,yaw:-.25,pitch:.078,macro:1},time,1.2,true)
+    travel({aim:point.clone(),radius:closeRadius,yaw:-.25,pitch:.078,macro:1},time,true)
   }
   function leave(time) {
-    if(from) travel(from,time,1.2)
+    if(from) travel(from,time)
   }
   function reset(time) {
     from=null
-    travel(home(),time,1.13)
+    travel(home(),time)
   }
   function drag(x,y) {
     stop()
@@ -156,8 +162,8 @@ export function makeCamera() {
   }
   function release(x,y) {
     if(motion.matches)return
-    velocity=clamp(x,-2.82,2.82)
-    pitchSpeed=clamp(y,-1.32,1.32)
+    velocity=clamp(x,-1.44,1.44)
+    pitchSpeed=clamp(y,-.78,.78)
   }
   function zoom(factor,focusY=.5) {
     stop()

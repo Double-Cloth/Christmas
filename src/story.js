@@ -150,9 +150,6 @@ export function makeStory(config=settings.giftSelection,treeSeed) {
       case 'wish':
         if(atBeat(s.t,wishDuration)>=wishDuration)free('wish')
         break
-      case 'return':
-        if(atBeat(s.t,1.22)>=1.22||s.reduced)free()
-        break
     }
   }
   function closeTime() {
