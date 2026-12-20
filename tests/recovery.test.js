@@ -77,10 +77,10 @@ test('调整视口、复位机位、释放和恢复绘制缓冲均保留本轮�
   }
 })
 
-test('中途合盖时快速指定下一只盒子，只响应最终目标且不会误记完成',()=>{
+test('开盒与行驶中拒绝换盒，仍可主动提前退出且不计完成',()=>{
   const story=makeStory({seed:0,pool:['train']})
   const {s}=story
-  for(const t of [.01,.612,1.62,2.4,6.87,10.93]){
+  for(const t of [.01,.612,1.62,2.4,6.87,10.93,11,15.7]){
     story.open('green')
     story.tick(t)
     if(story.ready()){
@@ -89,16 +89,119 @@ test('中途合盖时快速指定下一只盒子，只响应最终目标且不�
       assert.equal(story.operate('engine'),false)
     }
     story.open('red')
+    story.close('ivory')
+    assert.equal(s.mode,'gift')
+    assert.equal(s.gift.slot,'green')
+    assert.equal(s.queued,null)
+    story.close()
     story.tick(.14)
     story.open('ivory')
     assert.equal(s.mode,'closing')
     story.tick(story.closeTime())
-    assert.equal(s.mode,'gift')
-    assert.equal(s.gift.slot,'ivory')
-    assert.equal(s.round.boxes.red.seen,false)
-    assert.deepEqual(s.round.order,[])
-    story.close()
-    story.tick(story.closeTime())
     assert.equal(s.mode,'free')
+    assert.equal(s.round.boxes.red.seen,false)
+    assert.equal(s.round.boxes.ivory.seen,false)
+    assert.deepEqual(s.round.order,[])
+  }
+})
+
+test('明确切换只消费一次，收盒中误点无效，返回、取消和切轮清除目标',()=>{
+  for(const cancel of ['保持','返回','切轮']){
+    const story=makeStory({pool:['camera'],seed:777})
+    const {s}=story
+    s.watched=true
+    story.open('green')
+    story.tick(30)
+    story.open('green')
+    story.open('constructor')
+    story.close('flip')
+    assert.equal(s.mode,'gift')
+    assert.equal(s.gift.operation,0)
+    story.open('red')
+    story.open('red')
+    story.tick(.14)
+    story.open('ivory')
+    story.close('ivory')
+    assert.equal(s.mode,'closing')
+    assert.equal(s.queued,'red')
+    assert.equal(s.round.boxes.red.seen,false)
+    if(cancel==='返回')story.close()
+    if(cancel==='切轮')story.start()
+    story.tick(30)
+    assert.equal(s.queued,null)
+    assert.equal(s.round.boxes.ivory.seen,false)
+    assert.equal(s.round.boxes.red.seen,cancel==='保持')
+    if(cancel==='保持'){
+      assert.equal(s.gift.slot,'red')
+      story.tick(30)
+      assert.equal(s.gift.operation,0)
+      assert.equal(s.gift.slot,'red')
+      story.close()
+      story.tick(story.closeTime())
+      story.tick(30)
+      assert.equal(s.mode,'free')
+    }else assert.equal(s.mode,cancel==='切轮'?'story':'free')
+  }
+})
+
+test('展示与附加操作均不计完成，三份同款各自停留，尾声优先且只放一次',()=>{
+  const extras={camera:'flip',train:'station',musicBox:'lamp',letter:'cups',whale:'mist',cleats:'replay'}
+  for(const [id,spec] of Object.entries(performances)){
+    const story=makeStory({pool:[id],seed:777})
+    const {s}=story
+    const order=['ivory','red','green']
+    let finishes=0
+    const save=s.round.finish
+    s.round.finish=slot=>{finishes++;return save(slot)}
+    for(const [i,slot] of order.entries()){
+      story.open(slot)
+      story.tick(30)
+      const {gift}=s
+      assert.equal(gift.action,null)
+      assert.equal(gift.serial,0)
+      assert.equal(gift.slot,slot)
+      assert.deepEqual(gift.state,{})
+      gift.state.owner=slot
+      assert.ok(story.operate(extras[id]))
+      story.tick(30)
+      assert.equal(s.round.boxes[slot].done,false)
+      assert.equal(gift.serial,0)
+      assert.ok(story.operate(spec.core[0]))
+      assert.ok(!story.operate(spec.core[0]))
+      story.tick(playSeconds('gift',spec.finish))
+      story.tick(30)
+      assert.equal(s.gift,gift)
+      assert.equal(gift.serial,1)
+      assert.equal(gift.operation,2)
+      assert.deepEqual(s.round.order,order.slice(0,i+1))
+      assert.equal(finishes,i+1)
+      assert.ok(story.operate(spec.core[0]))
+      story.tick(30)
+      assert.equal(gift.serial,2)
+      assert.equal(finishes,i+1)
+      if(i===2)story.open(order[0])
+      else story.close()
+      assert.equal(s.queued,null)
+      story.tick(story.closeTime())
+      if(i===2){
+        assert.equal(s.mode,'ending')
+        story.open('ivory')
+        assert.equal(s.mode,'ending')
+      }
+      story.tick(30)
+      assert.equal(s.mode,'free')
+      assert.equal(s.gift,null)
+    }
+    assert.equal(s.round.ended,true)
+    for(const slot of slots){
+      story.open(slot)
+      story.tick(30)
+      assert.equal(s.gift.action,null)
+      assert.equal(s.gift.state.owner,slot)
+      assert.equal(s.gift.serial,2)
+      story.close()
+      story.tick(story.closeTime())
+      assert.equal(s.mode,'free')
+    }
   }
 })
