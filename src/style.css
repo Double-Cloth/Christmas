@@ -250,6 +250,8 @@ button.panel:focus-visible {
 #letter .single { text-align: center; }
 #letter .signature { text-align: right; }
 #read { bottom: auto; top: var(--top); font-size: 14px; }
+/* 返回键在正文之前，展开时让它和右侧控制栏一样高于纸页投下的暗影。 */
+#back { z-index: 2; }
 #letter.spread {
   left: 50%; top: var(--letter-top); bottom: var(--letter-bottom); transform: translateX(-50%);
   display: flex; flex-direction: column; margin-block: auto; pointer-events: auto;
@@ -370,6 +372,12 @@ button.panel.raised { bottom: calc(var(--bottom) + var(--row)); }
   :root { --edge: 8px; --pad-y: 8px; }
   #hint { bottom: auto; top: var(--top); }
   #caption { font-size: 16px; }
+}
+@media (max-height: 260px) and (orientation: landscape) {
+  /* 小横屏使用大字时，尽量把返回键和右侧控制栏放在一排，保住完整的一行信。 */
+  #back { padding-inline: 9px; gap: 4px; }
+  #letter.spread { padding-block: 7px; }
+  #letter.spread .writing { padding-bottom: 0; }
 }
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {
   :root { --glass: #091a30; --rim: #a9bdd4; --warm: #fff; --gold: #ffe1a4; }
