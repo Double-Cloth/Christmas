@@ -424,8 +424,8 @@ export function makeCameraGift(ctx) {
     const angle=Math.atan2(heading.x,heading.z)-Math.atan2(axis.origin.x,axis.origin.z)
     const c=Math.cos(angle),s=Math.sin(angle)
     if(frame.reduced){
-      return {aim:v(.179*c-.164*s,.179+height*.69,.164*c+.179*s),
-        radius:3.194,yaw:-.127-angle,pitch:.269,fov:32,wide:2.064}
+      return {aim:v(.269*c-.354*s,.362+height*.69,.354*c+.269*s),
+        radius:2.635,yaw:-.127-angle,pitch:.244,fov:32,wide:1.673,focus:2.183}
     }
     const retake=action==='shutter'&&frame.state.retake
     const printing=printShots.map(([t,x,y,z,r,yaw,pitch,fov])=>
@@ -446,8 +446,14 @@ export function makeCameraGift(ctx) {
       }
       return out
     }
-    // 旧相纸仍在右侧时从上一次的成片机位起步。两张照片交换时不再来回变焦。
-    if(prints.count&&action!=='shutter')return {...shot(4.8,printing),wide}
+    // 只在读题字时沿相纸的前送行程移焦。换片先退回双页机位，重拍仍从当前构图接起。
+    const state=frame.state
+    let reading=0
+    if(action==='flip'){
+      const turn=smooth(0,.66,elapsed)
+      reading=state.back?turn:1-turn
+    }else if(action==='previous'&&state.turnBack)reading=1-smooth(0,.337,elapsed)
+    else if(retake&&state.filedBack)reading=1-smooth(0,.53,elapsed)
     if(retake){
       printing[0]=[0,...done.slice(1)]
       printing[1][0]=.768
@@ -460,9 +466,13 @@ export function makeCameraGift(ctx) {
         key[4]+=.19
       }
     }
-    const e=action==='shutter'?elapsed:0
+    const e=action==='shutter'?elapsed:prints.count?4.8:0
     const file=retake?pulse(e,0,.648,2.292,3.374):0
-    return {...shot(e,printing),wide:wide+.472*file}
+    const out=shot(e,printing)
+    out.focus-=.529*reading
+    out.aim.x+=.103*c*reading
+    out.aim.z+=.103*s*reading
+    return {...out,wide:wide+.472*file-.255*reading}
   }
   return {
     primary:'shutter',targets:[...shutter.targets,...prints.targets],update,view,
