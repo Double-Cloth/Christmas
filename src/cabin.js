@@ -63,9 +63,11 @@ const cabinFragment=common+porchLight+/* glsl */`
       float dark=miniature>.5 ? .621 : .424;
       if(miniature>.5&&uStory>=40.&&uStory<45.231)dark=.043+.578*smoothstep(44.81,45.231,uStory);
       float on=(dark+lit*mix(.74,.81,miniature))*(.781+.329*low);
-      float pane=1.-.32*length(st-.5);
-      C=light*on*pane*(.84+.36*st.y);
-      C+=vec3(1.,.78,.31)*sat((st.y-.58)*2.)*on*.48*uWindow;
+      // 窗框远小于一个像素时，多重采样的像素中心可能落在三角形外面。
+      vec2 uv=clamp(st,0.,1.);
+      float pane=1.-.32*length(uv-.5);
+      C=light*on*pane*(.84+.36*uv.y);
+      C+=vec3(1.,.78,.31)*sat((uv.y-.58)*2.)*on*.48*uWindow;
     }
     if(miniature>.5) {
       float room=exp(-sq(length((local-vec3(.288,.635,-.073))*vec3(2.21,1.68,1.78))));
@@ -233,7 +235,7 @@ export function cabin(parent,miniature,doorAngle={value:0}) {
     block(door,.229,.501,.917,.051,.094,.018,brass,.006)
     mesh(door,sphere(.032,12),brass,v(.229,.512,.95))
     block(root,.75,.919,.931,.042,.203,.098,trim,.004)
-    block(root,.75,.887,.978,.093,.133,.088,panes[3],.009)
+    block(root,.75,.887,.978,.093,.133,.088,panes[0],.009)
     for(const side of [-1,1]){
       block(root,.75+side*.048,.887,1.023,.008,.145,.009,brass)
       block(root,.75,.887+side*.073,.978,.12,.017,.127,brass,.004)
