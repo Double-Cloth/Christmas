@@ -25,8 +25,11 @@ function makeStar(parent,m) {
       vec3 N=normalize(n), V=normalize(cameraPosition-p);
       float a=sat(dot(N,V));
       float t=1.-smoothstep(0.,.61,uWish)*(1.-smoothstep(4.4,4.59,uWish));
-      float glow=uStar*mix(pow(a,10.),.19+.81*pow(a,1.2),t)*(8.9+10.*finale());
-      gl_FragColor=vec4(vec3(1.,.67,.33)*glow+vec3(.41,.19,.041),1.);
+      float frost=.81+.32*noise2(st*vec2(187.,89.));
+      float diffuse=.047+.953*pow(a,2.66);
+      float glow=uStar*mix(pow(a,13.),diffuse,t)*frost*(7.62+10.*finale());
+      vec3 edge=mix(vec3(.51,.28,.062),vec3(.93,.74,.51),sat(N.y));
+      gl_FragColor=vec4(vec3(1.,.67,.33)*glow+edge*.66,1.);
     }
   `)
   for(const sign of [-1,1]){

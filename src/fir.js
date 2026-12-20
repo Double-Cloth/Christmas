@@ -26,7 +26,7 @@ const basis = common + /* glsl */ `
     float d=dot(to,to);
     float lum=max(0.,.0088/(d+.0088)-.025);
     float hemi=.29+.71*sat(dot(normal,normalize(to)));
-    return spark+lum*hemi*bulbPower(lantern.w,daylight.y);
+    return spark+lum*hemi*bulbPower(lantern.w,daylight.y)*(1.-.33*smoothstep(7.25,8.33,pos.y));
   }
 `
 const needleVertex = basis + /* glsl */ `
@@ -91,13 +91,19 @@ const snowVertex = basis + /* glsl */ `
   varying vec3 world, facing;
   void main() {
     mat3 frame=localFrame(normalize(axis),0.);
-    float clump=noise2(3.27*position.xz+traits.z)*.471+.701;
-    clump+=.129*noise2(7.44*position.xz-traits.z);
+    // 雪由枝杈向针尖铺薄，边缘被针叶分割，不做成光滑的椭球。
+    vec2 r=position.xz+position.y*vec2(.35,-.24);
+    float shore=noise2(2.67*r+traits.z)-.5;
+    float crust=noise2(6.38*r-traits.z)-.5;
+    float clump=1.+.59*shore+.27*crust;
     vec3 xyz=vec3(position.xy*traits.xy,position.z*length(axis));
-    xyz.y*=position.y<0.?.57:1.;
+    xyz.x*=1.-.31*position.z;
+    xyz.y*=position.y<0.?.43:1.-.24*position.z;
+    xyz.y+=traits.y*(.46*shore+.31*crust);
+    xyz.z*=.94;
     vec3 p=origin+frame*xyz*clump;
     p+=breeze(p,daylight.y*.47);
-    vec3 n=normalize(frame*vec3(normal.x,normal.y*1.37,normal.z*.69));
+    vec3 n=normalize(frame*vec3(normal.x+shore*.5,normal.y*1.37,normal.z*.69+crust*.44));
     float edge=daylight.y;
     float diff=sat(dot(n,moon)*.68+.31);
     float upper=.23+.77*sat(.45+.55*n.y);
@@ -115,9 +121,10 @@ const snowFragment = common + /* glsl */ `
     vec2 grain=world.xz+world.y*.87;
     float n=noise2(grain*193.);
     float a=noise2(grain*54.);
-    vec3 snow=c*(.78+.29*n+.14*a);
+    float pits=noise2(17.*grain+vec2(.61,.34)*a);
+    vec3 snow=c*(.561+.285*n+.236*a+.318*pits);
     float spark=pow(sat(dot(normalize(facing),normalize(moon+normalize(cameraPosition-world)))),14.);
-    snow+=ice*spark*(.06+step(.81,n)*.26);
+    snow+=ice*spark*(.05+step(.79,n)*.17);
     gl_FragColor=vec4(snow,1.);
   }
 `

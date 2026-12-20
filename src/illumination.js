@@ -104,7 +104,11 @@ const additive={blending:T.AdditiveBlending,transparent:true,depthWrite:false,de
 
 export function makeLights(scene,plan) {
   const g=group(scene)
-  const wire=mesh(g,new T.TubeGeometry(plan.cord,1495,.00335,5,false),
+  // 建模时按每一小段的参数采样，保证管面经过所有灯座。表演时仍按累计弧长取点。
+  const pathForMesh=plan.cord.clone()
+  pathForMesh.getPointAt=pathForMesh.getPoint
+  pathForMesh.getTangentAt=pathForMesh.getTangent
+  const wire=mesh(g,new T.TubeGeometry(pathForMesh,(plan.lights.length-1)*7,.00335,5,false),
     shader(worldVertex,common+/* glsl */`
       varying vec3 n;
       void main(){
@@ -129,7 +133,7 @@ export function makeLights(scene,plan) {
   const halos=instances(g,new T.PlaneGeometry(1,1),shader(haloVertex,haloFragment,{},additive),fields)
   halos.renderOrder=8
 
-  // 时间只决定路径弧长，不按帧数累计位移；星火及尾迹始终经过同一根铜线。
+  // 时间只决定路径弧长，不按帧数累计位移。星火和尾迹始终经过同一根铜线。
   const fall=new T.CatmullRomCurve3([
     v(0,9.2,.062), v(.27,8.45,.99),v(-.66,6.76,2.29),v(-.81,4.24,3.14),
     v(.61,1.64,3.51),plan.ascent.getPoint(0),
@@ -146,6 +150,24 @@ export function makeLights(scene,plan) {
   sparkle.renderOrder=9
   sparkle.frustumCulled=false
   g.add(sparkle)
+  // 金屑使用极薄的八面体。正面与窄边的亮度随翻转自然交替，共享一份几何体。
+  const foil=shader(worldVertex,common+/* glsl */`
+    varying vec3 p,n;
+    void main(){
+      vec3 normal=normalize(n),eye=normalize(cameraPosition-p);
+      float key=sat(dot(normal,normalize(vec3(-.43,.51,.76))));
+      float rim=pow(sat(dot(reflect(-eye,normal),moon)),6.);
+      float flash=pow(sat(dot(normal,eye)),9.);
+      vec3 c=mix(vec3(.74,.29,.051),vec3(1.76,1.23,.45),key);
+      c+=vec3(3.1,2.4,1.54)*(flash+.71*rim);
+      gl_FragColor=vec4(c,1.);
+    }
+  `)
+  const flakes=new T.InstancedMesh(new T.OctahedronGeometry(1),foil,28)
+  flakes.instanceMatrix.setUsage(T.DynamicDrawUsage)
+  flakes.frustumCulled=false
+  const piece=new T.Object3D()
+  g.add(flakes)
   const rnd=random(3749)
   const particles=Array.from({length:28},(_,i)=>{
     const a=(i+rnd())*TAU/28
@@ -160,6 +182,7 @@ export function makeLights(scene,plan) {
   function update(t,effects=true,reduced=false) {
     halos.visible=effects
     sparkle.visible=effects&&!reduced&&t>.59&&t<5.91
+    flakes.visible=sparkle.visible&&t>4.59
     if(!sparkle.visible){
       uniforms.uSpark.value.set(0,-20,0)
       return
@@ -179,16 +202,27 @@ export function makeLights(scene,plan) {
         n++
       }
     }
+    let shown=0
     for(const particle of particles) {
       const s=t-4.59-particle.delay
       if(s<0||s>1.02) continue
       const f=1.-(1.-s)**2
       const d=particle.speed
-      pos.setXYZ(n,d.x*f,9.442+d.y*f-.7*s*s,.224+d.z*f)
-      size.setX(n,particle.scale)
-      strength.setX(n,.63*smooth(0,.082,s)*(1.-smooth(.46,1.,s)))
+      const visibility=smooth(.0,.074,s)*(1.-smooth(.5,1.01,s))
+      if(!visibility)continue
+      const length=.169*particle.scale*Math.sqrt(visibility)
+      piece.position.set(d.x*f*1.306,9.442+d.y*f*1.28+.294*s-.868*s*s,.224+d.z*f)
+      piece.rotation.set(d.x+s*5.77,d.y*3.1+s*6.71,d.x*4.3-s*4.42)
+      piece.scale.set(length*.531,length,length*.129)
+      piece.updateMatrix()
+      flakes.setMatrixAt(shown++,piece.matrix)
+      pos.setXYZ(n,piece.position.x,piece.position.y,piece.position.z)
+      size.setX(n,particle.scale*1.04)
+      strength.setX(n,.277*visibility)
       n++
     }
+    flakes.count=shown
+    if(shown)flakes.instanceMatrix.needsUpdate=true
     geom.setDrawRange(0,n)
     pos.needsUpdate=size.needsUpdate=strength.needsUpdate=true
   }
