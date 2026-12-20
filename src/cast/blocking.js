@@ -36,6 +36,62 @@ export const GOLD=22, RED=14, ICE=4
 export const globeShift=-.82
 export const globeOffset=t=>globeShift*hold(40.13,41.679,45.646,47.455,t)
 
+// 篮子右沿的活页向下铺成踏板。两副剪叉的杆长不变，滑销只沿上下导槽平移。
+export const liftFrame={
+  pivot:v(.358,.429,-.058),length:.452,depth:.484,thick:.036,
+  beam:.427,rail:.243,base:.273,bracket:.032,rise:.584,
+}
+export const goldBeat={jump:26.2,land:26.63,hook:28.03,depart:28.525,snow:28.945}
+export function goldLoad(t) {
+  const dt=t-goldBeat.hook
+  return dt<=0||dt>=1.37?0:.051*hold(0,.083,1.13,1.37,dt)*Math.cos(11.8*dt)*Math.exp(-4.2*dt)
+}
+function liftBasket(t,basket,site,rabbit,yaw,gold) {
+  const {jump,land,hook,depart,snow}=goldBeat
+  const {pivot,thick,rise}=liftFrame
+  const unfold=hold(25.897,26.196,29.215,29.65,t)
+  const lift=hold(26.826,27.491,28.245,28.51,t)
+  const toe=hold(27.494,27.762,28.073,28.231,t)
+  const landing=arc(land,land+.186,t)
+  const hinge=pivot.clone().add(basket)
+  hinge.y+=rise*lift-.008*landing
+  const top=hinge.y+thick*.5
+  const angle=1.998
+  const standing=along(hinge,0,-.227,thick*.5,-.009)
+  const pickup=ground(-3.055,2.587)
+  const recoil=ground(-3.223,2.591)
+  const exit=ground(-2.764,2.984)
+  const step=smooth(25.575,25.967,t)
+  const on=arc(jump,land,t)
+  const off=arc(depart,snow,t)
+  const approach=smooth(25.127,25.55,t)
+  const away=1-smooth(29.421,29.765,t)
+  const prep=pickup.lerp(recoil,step)
+  const p=prep.clone().lerp(standing,smooth(jump,land,t))
+  p.lerp(exit,smooth(depart,snow,t))
+  p.y+=on*.313+off*.243
+  const facing=pose(t,[25.55,1.637],[26.036,1.771],[26.613,angle],[28.536,angle],[28.945,.965],[29.38,.722])
+  rabbit.lerp(p,approach*away)
+  yaw=mix(yaw,facing,approach*away)
+  const handle=hold(25.55,25.854,27.417,27.491,t)
+  const hoop=hold(27.491,27.706,27.804,hook,t)
+  const grip=along(rabbit,yaw,0,.405+.041*on-.038*landing,.37)
+  // 枝尖向外挑出 .195、高 .095。环从下方绕到尖外，再顺着上翘的木梢滑回分叉处。
+  // 球心比挂环靠内，按绳长的竖直投影抬球，不把吊绳当成可以拉长的皮筋。
+  const line=site.drop-1.334*site.radius
+  const offset=.119*hoop
+  const drop=Math.sqrt(line*line-offset*offset)
+  const height=.1091*hoop-.086*(1-smooth(27.674,27.795,t))+line-drop
+  const carried=site.point.clone().add(polar(.105*hoop,site.angle,height))
+  if(t>=25.55) {
+    gold.copy(carried)
+    if(t<25.854)gold.copy(basket).add(v(.038,.295,.053))
+    gold.lerp(grip,handle)
+  }
+  const ring=gold.clone().add(polar(offset,site.angle,drop+site.radius*1.334))
+  return {hinge,unfold,lift,toe,landing,standing,top,angle,ring,yaw,on,off,step,exit,prep}
+}
+
 // 鹿蹄的支撑相和蹄印共用同一条路线。保持前进方向平滑，最后两步收短。
 export function deerRoute(t,aspect=16/9) {
   if(aspect<.77&&t>74.04) {
@@ -71,11 +127,7 @@ function parcels(t) {
 }
 
 function deliver(t,plan,basket) {
-  const goldSite=plan.ornaments[GOLD].point
-  const gold=path(t,[25.54,...basket.clone().add(v(.038,.295,.053))],
-    [25.91,-2.745,.633,2.725],[26.36,-2.536,.771,2.636],[26.77,-2.322,.963,2.45],
-    [27.12,-2.21,1.14,2.352],[27.42,-2.289,.949,2.355],[27.91,goldSite.x-.026,goldSite.y+.027,goldSite.z+.039],
-    [28.03,...goldSite])
+  const gold=basket.clone().add(v(.038,.295,.053))
   const red=path(t,[35.6,1.42,4.139,2.282],[36.05,1.621,4.166,2.13],
     [36.59,1.861,3.677,1.827],[36.95,...plan.ornaments[RED].point])
   const ice=path(t,[37.65,1.03,5.29,2.086],[38.17,.564,6.03,1.869],
@@ -163,8 +215,7 @@ export function blocking(plan,t=80,aspect=16/9) {
     [7.774,-1.239,0,-.3],[8.172,-.851,0,-.099],[8.274,-.851,0,-.099],[8.721,-.493,0,.138],
     [9.431,-.493,0,.138],[9.742,-.864,0,.305],[11.391,-.864,0,.305],[15.63,-1.178,0,.765],
     [19.81,-2.81,0,1.656],[22.2,-3.852,0,.845],[23.57,-4.025,0,-.363],[24.12,-4.009,0,-.387],
-    [24.912,-3.397,0,1.98],[25.539,-2.985,0,2.727],[26.139,-2.852,0,2.812],
-    [26.63,-2.625,.255,2.618],[27.419,-2.594,.276,2.51],[27.995,-2.453,.255,2.383],[28.516,-2.565,0,2.861],
+    [24.912,-3.397,0,1.98],[25.55,-3.055,0,2.587],[28.945,-2.764,0,2.984],
     [29.765,-2.697,0,2.796],[33.45,-2.51,0,2.594],[34.87,-1.539,0,2.938],[36.32,-.726,0,3.372],
     [39.06,-.537,0,3.281],[40,-3.087,0,3.005],[40.919,-2.411,0,3.208],[41.681,-2.033,0,3.238],
     [45.647,-2.033,0,3.238],[46.843,-2.143,0,3.06],[48.67,-2.28,0,3.396],
@@ -173,8 +224,7 @@ export function blocking(plan,t=80,aspect=16/9) {
     [66.984,-2.729,0,1.523],[68.946,-2.78,0,1.78],
     [74.183,-2.78,0,1.78],[76.768,aspect<.77?-2.188:-2.78,0,aspect<.77?2.237:1.78]))
   rabbit.y+=.165*arc(7.774,8.172,t)+.194*arc(8.274,8.721,t)+.137*arc(9.431,9.742,t)
-    +.258*arc(26.139,26.63,t)+.193*arc(26.85,27.388,t)+.892*arc(27.511,28.516,t)
-  const rabbitYaw=pose(t,[7.781,1.101],[8.927,1.431],[9.514,1.508],[10.21,1.304],
+  let rabbitYaw=pose(t,[7.781,1.101],[8.927,1.431],[9.514,1.508],[10.21,1.304],
     [15.37,1.78],[20.23,2.176],[23.47,1.823],[24.9,.114],[25.59,1.219],[26.45,1.432],[27.88,1.754],[28.889,.767],
     [34.02,1.902],[37.03,1.934],[39.56,1.347],[41.281,1.316],[45.542,1.354],[47.819,2.326],
     [55.892,1.094],[63.708,.641],[65.118,1.046],[66.168,1.317],[67.482,.642],[68.622,.461])
@@ -212,10 +262,8 @@ export function blocking(plan,t=80,aspect=16/9) {
     aim.y=height??who.y
     who.lerp(aim,w)
   }
-  const holding=hold(25.37,25.668,28.063,28.396,t)
-  const target=rabbit.y+.414+.094*arc(26.84,27.44,t)
-  work.gold.y=mix(work.gold.y,target,hold(25.54,25.848,27.671,27.983,t))
-  carry(work.gold,rabbit,rabbitYaw,.39,holding)
+  const lift=liftBasket(t,basket,plan.ornaments[GOLD],rabbit,rabbitYaw,work.gold)
+  rabbitYaw=lift.yaw
   const tie=hold(30.945,31.408,33.618,34.324,t)
   const tieAim=work.bow.clone().add(v(.258,-.373,.114))
   squirrel.lerp(tieAim,tie)
@@ -234,7 +282,7 @@ export function blocking(plan,t=80,aspect=16/9) {
     rabbit.y+=terrain(rabbit.x,rabbit.z)-prev
     squirrel.y=mix(squirrel.y,terrain(squirrel.x,squirrel.z)+.018,hold(40.474,40.724,45.614,46.013,t))
   }
-  return {...work,...air,boxes,basket,spool,rabbit,rabbitYaw,squirrel,squirrelYaw,
+  return {...work,...air,boxes,basket,lift,spool,rabbit,rabbitYaw,squirrel,squirrelYaw,
     santa,santaYaw,deer,deerYaw}
 }
 

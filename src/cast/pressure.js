@@ -1,17 +1,19 @@
 import { Vector4 } from 'three'
 import { v } from '../shared.js'
-import { hold } from './blocking.js'
+import { goldLoad, GOLD, hold } from './blocking.js'
 
 // 同一处细枝、针簇和托雪按世界坐标共同抬起。挂钩旁与树干保持原位。
 export const pressureUniforms={
   uHatContact:{value:new Vector4(0,0,0,0)},
   uEarContact:{value:new Vector4(0,0,0,0)},
   uBagContact:{value:new Vector4(0,0,0,0)},
+  uGoldHook:{value:new Vector4(0,0,0,0)},
   uFixedHook:{value:[v(),v(),v()]},
 }
 
 export const pressureGLSL=/* glsl */ `
   uniform vec4 uHatContact, uEarContact, uBagContact;
+  uniform vec4 uGoldHook;
   uniform vec3 uFixedHook[3];
   float branchLift(vec3 p,vec4 touch){
     vec3 d=(p-touch.xyz)*vec3(1.,.842,1.);
@@ -19,7 +21,12 @@ export const pressureGLSL=/* glsl */ `
   }
   vec3 giveWay(vec3 p){
     // 月光、天光的正交烘焙相机不记录这一刻的临时接触。
-    if(uStory<64.6||uStory>74.8||projectionMatrix[3][3]>.5)return p;
+    if(projectionMatrix[3][3]>.5||uStory<0.)return p;
+    if(uGoldHook.w!=0.){
+      vec3 d=p-uGoldHook.xyz;
+      p.y-=uGoldHook.w*exp(-5.76*dot(d,d));
+    }
+    if(uStory<64.6||uStory>74.8)return p;
     if(p.y>2.61||p.y<.76||p.z<.57)return p;
     float lift=max(branchLift(p,uHatContact),branchLift(p,uEarContact));
     lift=max(lift,branchLift(p,uBagContact));
@@ -39,12 +46,14 @@ export function makePressure(plan) {
   const hat=pressureUniforms.uHatContact.value
   const ear=pressureUniforms.uEarContact.value
   const bag=pressureUniforms.uBagContact.value
+  const hook=pressureUniforms.uGoldHook.value
   const cap=v(),tuft=v(),loop=v()
   for(const [j,i] of [20,21,25].entries()){
     pressureUniforms.uFixedHook.value[j].copy(plan.ornaments[i].anchor)
   }
   return (f,actors)=>{
     const t=f.story??-1
+    hook.set(...plan.ornaments[GOLD].anchor,goldLoad(t))
     hat.set(0,0,0,0)
     ear.set(0,0,0,0)
     bag.set(0,0,0,0)

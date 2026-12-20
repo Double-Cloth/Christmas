@@ -25,10 +25,6 @@ const basis = common + pressureGLSL + /* glsl */ `
       float ripple=exp(-sq((uGrowth-22.06-p.y*.131)*4.3));
       p.x+=.051*ripple*sat(r+.18)*sin(p.z+uGrowth*6.4)*(1.-uStill);
     }
-    if(uStory>=28. && uStory<29.4) {
-      float t=uStory-28.03;
-      p.y-=.073*smoothstep(-.03,.088,t)*cos(t*10.)*exp(-4.*abs(t))*exp(-sq(length(p-vec3(-2.119,2.089,2.272))*2.4));
-    }
     return giveWay(p);
   }
   mat3 localFrame(vec3 z,float tilt) {

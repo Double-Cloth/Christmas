@@ -1,7 +1,7 @@
 import * as T from 'three'
 import { bow, etching, joinParts, ring, sphere, starPoint, tube, polygon } from './craft.js'
 import { attribute, common, group, mesh, surface, TAU, v, shader, clamp, smooth, up, random, uniforms } from './shared.js'
-import { GOLD, RED, ICE, hold } from './cast/blocking.js'
+import { GOLD, RED, ICE, goldBeat, goldLoad, hold } from './cast/blocking.js'
 import { reflection, worldVertex } from './materials.js'
 
 function faces(triangles) {
@@ -252,8 +252,17 @@ export function makeOrnaments(scene,plan,m) {
     entry.body=body
     const top=type==='ice'?2.96:1.39
     const length=Math.max(.02,drop-r*top)
-    fit(pivot,entry,cord,m.string,v(0,-length*.5,0),v(r*.009+.002,length+.019,r*.009+.002))
-    fit(pivot,entry,hook,m.bronze,v(),r*.79)
+    if(i===GOLD){
+      const line=group(pivot)
+      const loop=group(pivot)
+      entry.tether={line,loop}
+      fit(line,entry,cord,m.string)
+      // 挂环内径大于实际承重枝，在枝梢上套进后向分叉处滑动。
+      fit(loop,entry,hook,m.bronze,v(),r*1.76)
+    }else{
+      fit(pivot,entry,cord,m.string,v(0,-length*.5,0),v(r*.009+.002,length+.019,r*.009+.002))
+      fit(pivot,entry,hook,m.bronze,v(),r*.79)
+    }
     if(type==='ice') {
       fit(body,entry,ice,m.crystal,v(),r)
       fit(body,entry,hook,m.metal,v(0,2.96*r,0),r)
@@ -314,7 +323,7 @@ export function makeOrnaments(scene,plan,m) {
         continue
       }
       const held=i===GOLD?'gold':i===RED?'red':i===ICE?'ice':i===0?'globe':null
-      const release=held==='gold'?28.03:held==='red'?36.95:held==='ice'?39.35:held==='globe'?47.62:e.install
+      const release=held==='gold'?goldBeat.hook:held==='red'?36.95:held==='ice'?39.35:held==='globe'?47.62:e.install
       const age=t-release
       if(held&&work&&age<0)pivot.position.copy(work[held]).addScaledVector(up,item.drop)
       else {
@@ -334,7 +343,17 @@ export function makeOrnaments(scene,plan,m) {
       const wind=i%7===2?uniforms.uWind.value*.62*Math.sin(time*2.13+e.phase):0
       pivot.rotation.z=reduced?0:swing+settle*.57+wind
       pivot.rotation.x=reduced?0:settle*.87
-      if(i===GOLD&&age>=0)pivot.position.y-=.073*smooth(-.03,.088,age)*Math.cos(age*10)*Math.exp(-4*age)
+      if(e.tether){
+        if(age>=0)pivot.position.y-=goldLoad(t)
+        const {line,loop}=e.tether
+        if(age<0&&work?.lift)loop.position.copy(pivot.worldToLocal(work.lift.ring.clone()))
+        else loop.position.set(0,0,0)
+        const tip=v(0,item.radius*1.334-item.drop,0)
+        const direction=loop.position.clone().sub(tip)
+        line.position.lerpVectors(tip,loop.position,.5)
+        line.scale.set(.0039,direction.length()+.005,.0039)
+        line.quaternion.setFromUnitVectors(up,direction.normalize())
+      }
     }
     for(const entry of entries)if(entry.pivot.visible) {
       entry.pivot.updateMatrixWorld(true)

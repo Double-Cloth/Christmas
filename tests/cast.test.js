@@ -8,7 +8,7 @@ import { materials } from '../src/materials.js'
 import { v } from '../src/shared.js'
 import { makeCast } from '../src/cast/index.js'
 import { pressureUniforms } from '../src/cast/pressure.js'
-import { along, blocking, hold } from '../src/cast/blocking.js'
+import { along, blocking, goldBeat, hold, liftFrame } from '../src/cast/blocking.js'
 import { hoofContact, hoofOffset, trot } from '../src/cast/riders.js'
 
 const plan=planTree()
@@ -88,6 +88,95 @@ test('挂点与真实演员同步。鸟喙衔线、两侧托球、松鼠扶套�
     const sleeve=run(t).star.clone().add(v(0,-.371,0))
     for(const arm of squirrel.arms)near(world(arm.end),sleeve,.077)
   }
+})
+
+function vertices(actor,node,accept=()=>true) {
+  const list=[]
+  for(const piece of actor.blocks){
+    const {bone,position}=piece.geometry.attributes
+    for(let i=0;i<bone.count;i++){
+      if(bone.getX(i)!==node.userData.bone||bone.getZ(i)>0)continue
+      const p=v().fromBufferAttribute(position,i)
+      if(accept(p))list.push(p)
+    }
+  }
+  assert.ok(list.length>0)
+  return list
+}
+
+test('雪兔正反 60 Hz 退步、起跳、剪叉翻板承重、踮脚入环和退回雪面',()=>{
+  const {jump,land,depart,hook,snow}=goldBeat
+  const {length,depth,thick,beam}=liftFrame
+  const {deck,bars}=cast.bench.lift
+  const heel=rabbit.legs.map(l=>vertices(rabbit,l.end,p=>p.y<-.006))
+  const hands=rabbit.arms.map(a=>vertices(rabbit,a.end))
+  const belly=vertices(rabbit,rabbit.body,p=>p.y<0)
+  const p=v(),min=v(-length,-thick/2,-depth/2),max=v(0,thick/2,depth/2)
+  const site=plan.ornaments[22]
+  for(const dir of [1,-1]){
+    const last=[null,null]
+    let board=0,air=0,press=0
+    for(let frame=0;frame<=231;frame++){
+      const t=25.55+(dir===1?frame:231-frame)/60
+      const b=run(t)
+      const local=deck.matrixWorld.clone().invert()
+      const gap=p.copy(b.gold).applyMatrix4(local)
+      assert.ok(gap.distanceTo(gap.clone().clamp(min,max))>site.radius+.022)
+      if(t>jump&&t<land||t>depart&&t<snow){
+        assert.ok(b.rabbitFeet.every(q=>q.kind==='air'&&!q.weight))
+        air++
+      }else assert.ok(b.rabbitFeet.some(q=>q.weight>0),'没有承重脚 '+t)
+      if(t>=land&&t<=depart){
+        board++
+        for(const v0 of belly)assert.ok(p.copy(v0).applyMatrix4(rabbit.body.matrixWorld).applyMatrix4(local).y>=thick/2)
+        for(const {bar} of bars)assert.ok(Math.abs(bar.localToWorld(v(beam/2,0,0)).distanceTo(bar.localToWorld(v(-beam/2,0,0)))-beam)<1e-6)
+      }
+      for(const [i,l] of rabbit.legs.entries()){
+        const mark=b.rabbitFeet[i]
+        assert.equal(l.upper.userData.stretch,1)
+        if(!mark.weight){last[i]=null;continue}
+        const on=mark.kind==='deck'
+        assert.equal(on,t>=land&&t<=depart)
+        const spot=l.end.localToWorld(l.pad.clone())
+        near(spot,mark.point,.001)
+        if(on)spot.applyMatrix4(local)
+        if(last[i])near(spot,last[i],.002)
+        last[i]=spot
+        let low=Infinity
+        for(const v0 of heel[i]){
+          p.copy(v0).applyMatrix4(l.end.matrixWorld)
+          if(on){
+            p.applyMatrix4(local)
+            if(p.y<=thick/2+.012)assert.ok(p.x<0&&p.x>-length&&Math.abs(p.z)<depth/2)
+            low=Math.min(low,p.y-thick/2)
+          }else low=Math.min(low,p.y-terrain(p.x,p.z))
+        }
+        assert.ok(Math.abs(low)<.01,'足底与 '+mark.kind+' 间距为 '+low+'，原片 '+t)
+        if(t>27.77&&t<hook){
+          const back=l.end.localToWorld(v(0,l.pad.y,-.012)).applyMatrix4(local)
+          assert.ok(back.y>thick/2+.036)
+          press++
+        }
+      }
+      if(t<=hook){
+        const tip=b.gold.clone().add(v(0,1.334*site.radius,0))
+        assert.ok(Math.abs(b.lift.ring.distanceTo(tip)-(site.drop-1.334*site.radius))<1e-6)
+        for(const [i,arm] of rabbit.arms.entries()){
+          assert.equal(arm.upper.userData.stretch,1)
+          let contact=Infinity
+          for(const v0 of hands[i])contact=Math.min(contact,p.copy(v0).applyMatrix4(arm.end.matrixWorld).distanceTo(b.gold)-site.radius)
+          assert.ok(Math.abs(contact)<.01,'前爪与球面间隙 '+contact+'，原片 '+t)
+        }
+      }
+    }
+    assert.ok(board>=112&&air>=49&&press>=28)
+  }
+  near(run(hook).lift.ring,site.anchor)
+  assert.equal(pressureUniforms.uGoldHook.value.w,0)
+  run(hook+.067)
+  assert.ok(pressureUniforms.uGoldHook.value.w>.019)
+  run(25.72)
+  assert.equal(pressureUniforms.uGoldHook.value.w,0)
 })
 
 test('横竖构图雪坡着地蹄不滑移，支撑相足底紧贴地形',()=>{
