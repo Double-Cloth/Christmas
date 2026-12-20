@@ -116,6 +116,8 @@ export function controls(canvas,rig,tree,plan,ornaments,cast,gifts,contents,hous
       return
     }
     if(s.mode==='story'||s.mode==='ending')return skip(event)
+    // 连按复位不重启已在去正面的推镜。离开纪念球回到旧方位时，仍允许改为复位。
+    if(s.mode==='return'&&rig.moving&&!rig.focused)return
     if(s.mode==='wish'||s.mode==='character')rig.take()
     forget()
     story.enter('return')
@@ -127,6 +129,7 @@ export function controls(canvas,rig,tree,plan,ornaments,cast,gifts,contents,hous
     if(words.expanded){words.read(false);return}
     if(s.gift){story.close();return}
     if(s.mode==='story'||s.mode==='ending')return skip()
+    if(s.mode==='return'&&rig.moving)return
     if(s.mode==='wish'||s.mode==='character')rig.take()
     forget()
     if(rig.focused)leaveHome()
@@ -167,6 +170,8 @@ export function controls(canvas,rig,tree,plan,ornaments,cast,gifts,contents,hous
     if(s.mode==='ending'||words.expanded)return
     if(s.gift||slots.includes(key))return observe(key)
     if(key===null)return clear()
+    // 保留当前镜头和球内灯光的时钟。停稳或手动转动后重新点按仍可再看。
+    if(key===0&&s.mode==='home'&&rig.moving)return
     if(key==='star'){
       forget()
       enterView=rig.depart()??rig.freeView()
