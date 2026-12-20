@@ -4,6 +4,9 @@ import { Box3, Group, Line3, Ray, Triangle } from 'three'
 import { growFir } from '../src/branches.js'
 import { makeCast } from '../src/cast/index.js'
 import { makeLights } from '../src/illumination.js'
+import { makePaths } from '../src/magic.js'
+import { ascentProgress, wishBeat } from '../src/beats.js'
+import { snowSampler } from '../src/clearing.js'
 import { planTree, stringLights } from '../src/layout.js'
 import { uniforms, v } from '../src/shared.js'
 import { threadBeat } from '../src/cast/blocking.js'
@@ -237,4 +240,53 @@ test('铜管松开后落回接线处，倒采跨越收放线边界时几何与�
   threadAt(40.108)
   assert.ok(tail.at(-1).distanceTo(tail[1])<.014)
   assert.ok(tail.at(-1).distanceTo(release)>.92)
+})
+
+test('撤橇时放线绕开端盘，接入雪钉后铜管和星火沿树干上行',()=>{
+  const {feed,strand}=lights.lead
+  const floor=snowSampler(),point=v(),line=new Line3()
+  const {root}=cast.bench.spool
+  const last=feed.map(()=>v())
+  for(let i=0;i<=218;i++){
+    const t=39.22+i/240,b=threadAt(t)
+    for(const [j,p]of feed.entries()){
+      assert.ok(p.y-floor(p.x,p.z)>radius,'铜线埋雪 '+t)
+      if(i)assert.ok(p.distanceTo(last[j])*240<18,'转角甩线过快 '+t)
+      last[j].copy(p)
+      root.worldToLocal(point.copy(p))
+      if(Math.hypot(point.y,point.z)<.187){
+        assert.ok(Math.abs(point.x-b.reel.slot)<1e-6,'铜管在两端盘之间偏离绕线槽 '+t)
+      }
+    }
+    if(t>40.032)assert.ok(feed[0].distanceTo(plan.ascent.getPoint(0))<1e-8)
+  }
+  const {position,uv}=strand.geometry.attributes
+  const top=feed[0]
+  assert.ok(top.z<.51&&top.z>.45&&Math.abs(top.x)<.05)
+  let above=-1,below=1
+  for(let j=0;j<position.count;j++){
+    if(!uv.getX(j))continue
+    point.fromBufferAttribute(position,j)
+    if(point.distanceTo(top)>.04)continue
+    above=Math.max(above,point.y)
+    below=Math.min(below,point.y-floor(point.x,point.z))
+  }
+  assert.ok(below<-.009&&Math.abs(above-top.y)<1e-7)
+  const spark=makePaths(plan)
+  assert.ok(spark(0,wishBeat.land).distanceTo(v(0,.022,2.08))<1e-8)
+  assert.ok(spark(0,wishBeat.join).distanceTo(top)<1e-8)
+  const prev=spark(0,wishBeat.join)
+  for(let i=1;i<=500;i++){
+    const t=wishBeat.join+i/4000
+    if(ascentProgress(t)>plan.lights[0].t)break
+    const p=spark(0,t)
+    let distance=Infinity
+    for(let j=1;j<feed.length;j++){
+      line.set(feed[j-1],feed[j]).closestPointToPoint(p,true,point)
+      distance=Math.min(distance,point.distanceTo(p))
+    }
+    assert.ok(distance<radius*.55,'星火脱离引线 '+t)
+    assert.ok(prev.distanceTo(p)*4000<39,'主光进入首灯前加速过猛 '+t)
+    prev.copy(p)
+  }
 })

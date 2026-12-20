@@ -215,15 +215,36 @@ export function strandFor(plan){
 // 拆成两个小管面，已经挂好的部分继续用整树的静态铜线。
 export function copperLead(g,plan,route) {
   const rings=6,radius=.00335
-  const foot=plan.ascent.curves[0].getPoints(16)
+  const foot=plan.ascent.curves[0].getPoints(66)
   const feed=foot.map(p=>p.clone()),tail=Array.from({length:50},()=>v())
-  const size=(feed.length+tail.length+1)*rings*3
+  // 树根雪钉承住引线，另一个黄铜钉固定在树皮上，两颗钉并入现有管线批次。
+  const stud=(rows,at,turn=0)=>new T.LatheGeometry(rows.map(row=>new T.Vector2(...row)),12)
+    .rotateX(turn).translate(...at)
+  const footPin=stud([[0,-.021],[.006,-.021],[.006,-.006],[.0062,-.004],[.004,0],[0,0]],foot[0])
+  const loop=foot[33].clone()
+  loop.z-=radius
+  const post=stud([[0,-.041],[.009,-.041],[.009,-.022],[.014,-.019],[.014,-.014],
+    [.006,-.012],[.006,-.005],[.009,-.004],[.009,-.001],[.006,0],[0,0]],loop,Math.PI*.5)
+  const pins=[footPin,post]
+  const run=(feed.length+tail.length+1)*rings
+  const count=run+pins.reduce((n,g)=>n+g.attributes.position.count,0)
+  const size=count*3
   const position=new T.BufferAttribute(new Float32Array(size),3).setUsage(T.DynamicDrawUsage)
   const normal=new T.BufferAttribute(new Float32Array(size),3).setUsage(T.DynamicDrawUsage)
+  const uv=new T.BufferAttribute(new Uint8Array(count*2),2)
   const geo=new T.BufferGeometry()
+  geo.setAttribute('uv',uv)
   geo.setAttribute('position',position)
   geo.setAttribute('normal',normal)
   const index=[],section=[]
+  let offset=run
+  for(const pin of pins){
+    position.array.set(pin.attributes.position.array,offset*3)
+    normal.array.set(pin.attributes.normal.array,offset*3)
+    for(const i of pin.index.array)index.push(i+offset)
+    for(let i=0;i<pin.attributes.position.count;i++)uv.setX(offset++,1)
+  }
+  const fixedCount=index.length+(feed.length-1)*rings*6
   for(let k=0;k<rings;k++)section.push([Math.cos(TAU*k/rings),Math.sin(TAU*k/rings)])
   for(let i=1;i<=feed.length+tail.length;i++) {
     if(i===feed.length||i===feed.length+2)continue
@@ -236,11 +257,13 @@ export function copperLead(g,plan,route) {
   const unwinding={value:1}
   const strand=mesh(g,geo,shader(worldVertex,common+/* glsl */`
     varying vec3 n;
+    varying vec2 st;
     uniform float unwinding;
     void main(){
       float a=sat(dot(normalize(n),moon));
       vec3 copper=mix(vec3(.029,.014,.006),vec3(.389,.163,.052),unwinding);
-      gl_FragColor=vec4(copper*(.51+2.1*a),1.);
+      vec3 alloy=mix(copper,vec3(.46,.244,.078),st.x);
+      gl_FragColor=vec4(alloy*(.51+2.1*a),1.);
     }
   `,{unwinding}))
   strand.frustumCulled=false
@@ -269,7 +292,7 @@ export function copperLead(g,plan,route) {
     }
   }
 
-  const restLine=Array.from({length:tail.length},()=>v())
+  const restLine=Array.from({length:Math.max(feed.length,tail.length)},()=>v())
   const touch=[],mid=v(),guideDelta=v()
   function deflect(points,start,end,elastic,extra=[]){
     let moved=false
@@ -335,10 +358,11 @@ export function copperLead(g,plan,route) {
       const {center,slot,yaw,tip,scale}=work.reel
       route.guide.guard(work.reel.rails)
       target.copy(t<grasp?tip:work.bird)
-      const place=smooth(grasp+.161,first,t),settle=smooth(40.016,rest,t)
+      const place=smooth(grasp+.161,first,t),settle=smooth(40.016,40.032,t)
+      const tuck=smooth(39.312,40.006,t)
       const lamp=foot.at(-1)
       // 从线筒正切放线。木轴沉入雪中后，留下通往第一盏灯的引线。
-      guide.copy(target).lerp(lamp,place).sub(center)
+      guide.copy(target).lerp(lamp,place).lerp(foot[24],tuck).sub(center)
       const r=.144*scale,front=guide.x*Math.sin(yaw)+guide.z*Math.cos(yaw)
       const a=Math.atan2(front,guide.y)+Math.acos(Math.min(1,r/Math.hypot(front,guide.y)))
       const lip=along(center,yaw,slot,r*Math.cos(a),r*Math.sin(a))
@@ -348,15 +372,20 @@ export function copperLead(g,plan,route) {
       for(let i=0;i<feed.length-1;i++){
         const p=feed[i],q=i/(feed.length-1)
         p.lerpVectors(lip,elbow,q)
-        const lead=1-smooth(.183,.333,p.distanceTo(lip))
+        const lead=(1-smooth(.183,.333,p.distanceTo(lip)))*(1-smooth(.64,.979,q))
         p.x-=Math.cos(yaw)*lateral*q*lead
         p.z+=Math.sin(yaw)*lateral*q*lead
         p.y-=loose*Math.sin(Math.PI*q)**2
-        if(settle){
-          const ease=smooth(.293,1,settle)
-          const lift=.18*Math.sin(settle*Math.PI)*(1-q)**4
-          p.lerp(foot[i],ease)
-          p.y+=lift
+        if(tuck){
+          p.lerp(foot[i],tuck)
+          p.addScaledVector(guideDelta.subVectors(lip,foot[0]),tuck*(1-settle)*(1-smooth(0,.592,q)))
+          // 在端盘外缘以上才转向树心，木盘下沉时线头留在树根接线处。
+          const dx=p.x-center.x,dz=p.z-center.z
+          const axial=dx*Math.cos(yaw)-dz*Math.sin(yaw)-slot
+          const radial=Math.hypot(p.y-center.y,dx*Math.sin(yaw)+dz*Math.cos(yaw))
+          const wall=1-smooth(.198,.278,radial)
+          p.x-=axial*Math.cos(yaw)*wall
+          p.z+=axial*Math.sin(yaw)*wall
         }
       }
 
@@ -449,7 +478,7 @@ export function copperLead(g,plan,route) {
     }
     unwinding.value=done?0:1-smooth(last,rest,t)
     tube(feed,0)
-    geo.setDrawRange(0,done?(feed.length-1)*rings*6:index.length)
+    geo.setDrawRange(0,done?fixedCount:index.length)
     position.needsUpdate=normal.needsUpdate=true
   }
   return {strand,feed,tail,update}

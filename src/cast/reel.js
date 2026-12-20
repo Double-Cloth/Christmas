@@ -1,5 +1,5 @@
 import { Quaternion } from 'three'
-import { mix, up } from '../shared.js'
+import { mix, smooth, up } from '../shared.js'
 import { snowSampler } from '../clearing.js'
 import { braceStep } from './hoist.js'
 import { along, ground, hopRoute, path } from './track.js'
@@ -9,12 +9,17 @@ export const sled={yaw:-.131,rail:.118,height:.226,reach:.213,grip:.033,side:.10
 export function axleAt(t) {
   const p=path(t,[33.42,-2.154,0,2.412],[34.74,-1.19,0,2.763],[36.37,-.362,0,3.176],
     [39.081,-.151,0,3.081],[40,-.034,0,2.793])
+  if(t>39.243) {
+    const rest=path(t,[39.243,-.124,0,3.042],[39.437,.107,0,2.669],[39.756,.031,0,1.143],
+      [39.978,-.054,0,.55035])
+    p.lerp(rest,smooth(39.243,39.371,t))
+  }
   return ground(p.x,p.z)
 }
 
 const snowHeight=snowSampler()
-export function runners(spool,weight) {
-  const {yaw,rail,height}=sled
+export function runners(spool,weight,yaw=sled.yaw) {
+  const {rail,height}=sled
   const center=spool.clone()
   if(!weight){
     center.y-=.231

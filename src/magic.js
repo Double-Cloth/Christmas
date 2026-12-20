@@ -22,10 +22,11 @@ export const groundTips=snowStar(v(0,0,2.08))
 
 // 下降线经过冰晶、结翼和球肩。主线上升时刻与灯芯的归一化弧长由同一函数给出。
 export function makePaths(plan,landing=v(0,0,2.08)) {
+  const snow=v(0,.022,2.08)
   const fall=new T.CatmullRomCurve3([
     heart, v(.372,8.851,.994), v(-.731,7.21,1.352), v(.013,6.384,2.113),
     v(1.32,5.186,2.01), v(.51,4.188,2.752), v(-1.448,3.112,2.804),
-    v(-1.226,2.12,3.48), v(.358,.816,3.06), plan.ascent.getPoint(0),
+    v(-1.226,2.12,3.48), v(.358,.816,3.06), snow,
   ])
   const base=plan.ascent.getPoint(0)
   const turn=Math.atan2(landing.x,landing.z)
@@ -47,7 +48,7 @@ export function makePaths(plan,landing=v(0,0,2.08)) {
     }
     if(t<beat.lift) {
       const q=smooth(3.13,3.76,t)
-      out.lerpVectors(i&&reflected?center:base,foot,q)
+      out.lerpVectors(i&&reflected?center:snow,foot,q)
       const hover=terrain(out.x,out.z)+.028+.046*q+.026*Math.sin(i*4+t*9)*q
       out.y=mix(out.y,hover,smooth(beat.land,3.06,t)*(1-smooth(3.78,beat.lift,t)))
       return out
@@ -57,7 +58,7 @@ export function makePaths(plan,landing=v(0,0,2.08)) {
       if(t<beat.join) {
         const f=(t-beat.lift)/(beat.join-beat.lift)
         out.lerpVectors(foot,base,smooth(0,1,f))
-        out.y+=.236*Math.sin(f*Math.PI)
+        out.y+=.236*Math.sin(f*Math.PI)**2
         return out
       }
       if(t>=beat.arrive)return out.lerpVectors(heart,tip,smooth(beat.arrive,beat.points,t))
