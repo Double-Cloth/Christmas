@@ -5,7 +5,7 @@ import { gifts } from '../layout.js'
 import { along, arc, deerRoute, hold, path, pose, santaRoute } from './blocking.js'
 import { bootPrint, plant } from './footing.js'
 import { drawBag, handles, settle, straighten, supportBox } from './carry.js'
-import { deerPrints, hoofPose } from './hooves.js'
+import { deerPrints, hoofArc, hoofPose } from './hooves.js'
 
 const local=(node,x,y,z)=>node.localToWorld(v(x,y,z))
 
@@ -19,7 +19,7 @@ export function hoofContact(side,fore,start,aspect) {
   return {at,yaw}
 }
 export const hoofOffset=(side,fore)=>53.099+(fore===(side>0)?0:.5)*trot
-function hoofStep(leg,b,t,aspect) {
+function hoofStep(leg,t,aspect) {
   const {side,fore}=leg
   const origin=hoofOffset(side,fore)
   const tic=origin+Math.floor((t-origin)/trot)*trot
@@ -27,13 +27,67 @@ function hoofStep(leg,b,t,aspect) {
   const f=clamp((phase-support)/(1-support))
   const p=hoofContact(side,fore,tic,aspect)
   const next=hoofContact(side,fore,tic+trot,aspect)
-  const speed=smooth(.01,.489,p.at.distanceTo(next.at))
-  const swing=Math.sin(Math.PI*f)
-  const aim=p.at.lerp(next.at,smooth(0,1,f))
-  const tilt=(fore?.91:.824)*Math.sin(f*TAU-.37)*swing*speed
-  const yaw=mix(p.yaw,next.yaw,f)-b.deerYaw
-  aim.y=terrain(aim.x,aim.z)+.137+speed*swing*(fore?.206:.184)
-  return {aim,tilt,yaw}
+  return hoofArc(p,next,f,fore)
+}
+
+function gait(t,aspect) {
+  const pace=hold(53.194,54.441,59.39,60.768,t)
+  const circle=aspect<.77?hold(74.084,74.692,77.146,77.88,t):0
+  const walk=hold(65.192,66.683,71.713,72.427,t)+hold(73.093,73.61,74.22,75.77,t)
+  const push=hold(72.071,72.702,73.213,73.812,t)
+  const ease=hold(60.231,60.793,61.377,62.729,t)
+  return {drive:pace+circle,walk,push,ease,phase:(t-53.099)*TAU/trot}
+}
+
+function incline([lf,lr,rf,rr]) {
+  return {
+    tilt:clamp(Math.atan2(lr+rr-lf-rf,1.5),-.479,.479),
+    roll:clamp(Math.atan2(rf+rr-lf-lr,.648),-.231,.231),
+    level:(lf+lr+rf+rr)*.25,
+  }
+}
+
+// 先由四枚雪印求当前站立平面，再测每个肩、髋到目标踝的距离。四条腿都能
+// 够到的最高位置才是负重时的脊背高度，下一步落在陡坡上也不用拉长小腿。
+function trailPose(a,t,aspect,{p,yaw}=deerRoute(t,aspect)) {
+  const {drive,walk,push,ease,phase}=gait(t,aspect)
+  const goals=a.legs.map(leg=>({leg,...hoofStep(leg,t,aspect)}))
+  const {tilt,roll,level}=incline(goals.map(g=>g.ground))
+  const rotation=new T.Euler(
+    (.035*Math.sin(phase-.321)+tilt)*drive+.124*push,
+    .025*Math.cos(phase)*drive,
+    (.048*Math.sin(phase)+roll)*drive)
+  const lower=mix(p.y,level,drive)+a.body.position.y+.004*Math.sin(t*2.78)-.053*push-.036*ease
+    -(.046*drive+.013*walk)*Math.sin(phase*2-.819)
+  const q=new T.Quaternion().setFromEuler(new T.Euler(0,yaw,0)).multiply(new T.Quaternion().setFromEuler(rotation))
+  let bend=0
+  for(const {leg,aim} of goals){
+    const d=leg.upper.position.clone().applyQuaternion(q).add(p).sub(aim)
+    const reach=leg.fore?.849:.813
+    const limit=Math.sqrt(Math.max(.16,reach*reach-d.x*d.x-d.z*d.z))
+    const load=lower-p.y+d.y-limit
+    const shared=Math.max(0,.049-Math.abs(bend-load))
+    bend=Math.max(bend,load)+shared*shared/.196
+  }
+  return {rotation,goals,height:lower-bend*(1-smooth(77.997,78.467,t))}
+}
+
+// 胸肩会先压下再越过雪棱。对着地前后各 0.1 秒的可达高度做加权平均，并按
+// 高差留出屈膝余量。只缓存固定雪径的高度，蹄印和动作始终按请求时刻精确求解。
+function rideHeight(a,t,aspect) {
+  const levels=a.trail[aspect<.77?1:0]
+  const center=(t-52.8)*60
+  let sum=0,squares=0,total=0
+  for(let i=Math.ceil(center-6);i<=center+6;i++){
+    const weight=(1-((i-center)/6)**2)**3
+    if(!levels[i])levels[i]=trailPose(a,52.8+i/60,aspect).height
+    sum+=levels[i]*weight
+    squares+=levels[i]**2*weight
+    total+=weight
+  }
+  const average=sum/total
+  const ripple=Math.sqrt(Math.max(0,squares/total-average**2)+.006**2)-.006
+  return average-.98*ripple
 }
 
 export function animateDeer(a,f,b) {
@@ -44,8 +98,7 @@ export function animateDeer(a,f,b) {
   const shelter=nuzzle?0:hold(1.523,2.029,2.429,2.819,e)
   const listen=hold(.018,.409,3.127,3.791,e)
   const shake=b.visit?0:hold(2.463,2.761,3.256,3.712,e)
-  const pace=hold(53.194,54.441,59.39,60.768,t)
-  const circle=f.aspect<.77?hold(74.084,74.692,77.146,77.88,t):0
+  const {drive,push,ease,phase:stride}=gait(t,f.aspect)
   const meeting=b.visit?hold(.27,.627,1.671,2.057,e)+hold(2.969,3.313,4.644,5.098,e):0
   const glance=b.visit&&f.aspect>=.77?hold(3.222,3.662,4.127,4.664,e):0
   // 鼻尖靠近手套前换到动作自身的节拍。点击前的等待时长不再改变接触面。
@@ -57,25 +110,28 @@ export function animateDeer(a,f,b) {
   const dip=room?Math.max(idle,shelter):0
   const watch=look*(1-synch)*(1-aside)
   const passage=f.aspect<.77?meeting:.37*meeting
-  const movement=pace+circle+passage
-  const walk=hold(65.192,66.683,71.713,72.427,t)+hold(73.093,73.61,74.22,75.77,t)
-  const phase=b.visit?(e<2.67?(e-1.141)/.547:(e-2.859)/.322)*TAU:(t-53.099)*TAU/trot
-  const push=hold(72.071,72.702,73.213,73.812,t)
-  const ease=hold(60.231,60.793,61.377,62.729,t)
+  const movement=drive+passage
+  const phase=b.visit?(e<2.67?(e-1.141)/.547:(e-2.859)/.322)*TAU:stride
   const photo=b.photo??0,snap=b.snap??0
-  const swing=-Math.sin(phase*2-.819)
-  const skip=movement*.046+walk*.013
-  const lift=skip*swing
   const shakeYaw=Math.sin(e*19.751)*shake*.224
-  a.body.position.y+=lift+.004*pulse(2.78)-.053*push-.049*shelter-.055*idle-.036*ease
-  a.body.rotation.set(.035*movement*Math.sin(phase-.321)+.124*push+.088*idle+.11*shelter+.036*paw,
-    .025*movement*Math.cos(phase)+.153*aside,.048*Math.sin(phase)*movement-.023*nuzzle+.03*paw)
+  const trail=t>=53.051&&t<78.467
+  if(trail){
+    const pose=trailPose(a,t,f.aspect,{p:b.deer,yaw:b.deerYaw})
+    a.body.position.y=rideHeight(a,t,f.aspect)-b.deer.y
+    a.body.rotation.copy(pose.rotation)
+    b.deerFeet=pose.goals
+  }else{
+    a.body.position.y+=.004*pulse(2.78)-.049*shelter-.055*idle-.046*passage*Math.sin(phase*2-.819)
+    a.body.rotation.set(.035*passage*Math.sin(phase-.321)+.088*idle+.11*shelter+.036*paw,
+      .025*passage*Math.cos(phase)+.153*aside,.048*Math.sin(phase)*passage-.023*nuzzle+.03*paw)
+    b.deerFeet=[]
+  }
   a.tail.rotation.set(-.118+.228*Math.sin(clock*4.637)*movement+.177*idle,
     .551*listen+.394*Math.sin(clock*1.411),-.157*Math.sin(phase+.711)*movement)
   const bow=b.visit?.14*movement:movement
   const lower=b.visit?hold(2.119,2.476,2.943,3.477,e):0
   a.neck.rotation.set(.08+.221*bow+.092*Math.sin(phase*2-.14)*bow
-    +.684*ease+1.54*shelter+1.564*idle+1.144*push+.292*nuzzle+.234*photo+.043*pulse(1.648)+.192*lower,
+    +.684*ease+1.54*shelter+1.564*idle+1.091*push+.292*nuzzle+.234*photo+.043*pulse(1.648)+.192*lower,
     -.089*idle+.084*pulse(1.33)+.251*listen+.197*watch-.21*push-.274*nuzzle+shakeYaw
     +.275*glance+(f.aspect<.77?0:.048*lower),
     .066*Math.sin(phase+.61)*movement+.087*snap+.077*listen+.041*idle,'YXZ')
@@ -120,13 +176,10 @@ export function animateDeer(a,f,b) {
     // 横摆时环沿扣底滚动，给两根金属丝留出管径。
     bell.position.add(v(0,.0069*bell.rotation.z**2,0).applyQuaternion(bell.quaternion))
   }
-  const goals=b.deerFeet=[]
-  for(const leg of a.legs) {
+  const goals=b.deerFeet
+  if(!trail)for(const leg of a.legs) {
     const {side,fore}=leg
-    if(t>=53.18&&t<77.928){
-      const {aim,tilt,yaw}=hoofStep(leg,b,t,f.aspect)
-      goals.push({leg,...hoofPose(aim,b.deerYaw+yaw,tilt)})
-    }else if(b.deerStep||b.step){
+    if(b.deerStep||b.step){
       const walk=b.deerStep??b.step
       const stride=clock*18.647+(fore===(side>0)?0:Math.PI)
       const aim=along(b.deer,b.deerYaw,side*.18,0,(fore?.368:-.386)+.141*walk*Math.sin(stride))
@@ -135,26 +188,24 @@ export function animateDeer(a,f,b) {
     }else goals.push({leg,...deerPrints(leg,b,e)})
   }
   // 林缘雪坡很陡。用肩胛和后胯下方四个地表样本估算站立平面，躯干先随坡倾斜。
-  const balance=b.visit?hold(.153,.433,4.956,5.129,e):movement
+  const balance=b.visit?hold(.153,.433,4.956,5.129,e):0
   if(balance>0) {
     const heights=goals.map(({leg})=>{
       const p=along(b.deer,b.deerYaw,.162*leg.side,0,leg.fore?.361:-.389)
       return terrain(p.x,p.z)
     })
-    const [lf,lr,rf,rr]=heights
-    const tilt=clamp(Math.atan2(lr+rr-lf-rf,1.5),-.479,.479)
-    const roll=clamp(Math.atan2(rf+rr-lf-lr,.648),-.231,.231)
-    a.body.position.y+=((lf+lr+rf+rr)*.25-b.deer.y)*balance
+    const {tilt,roll,level}=incline(heights)
+    a.body.position.y+=(level-b.deer.y)*balance
     a.body.rotation.x+=tilt*balance
     a.body.rotation.z+=roll*balance
     let bend=0
     for(const {leg,aim} of goals){
       const d=leg.upper.getWorldPosition(v()).sub(aim)
-      const reach=leg.fore?(b.visit?.871:.944):(b.visit?.856:.925)
+      const reach=leg.fore?.871:.856
       const h=Math.sqrt(Math.max(.16,reach*reach-d.x*d.x-d.z*d.z))
       bend=Math.max(bend,d.y-h)
     }
-    a.body.position.y-=Math.min(.263,bend)*(b.visit?balance:1)
+    a.body.position.y-=Math.min(.263,bend)*balance
   }
   const floorRotation=a.body.getWorldQuaternion(new T.Quaternion()).invert()
   for(const {leg,aim,rotation} of goals) {
