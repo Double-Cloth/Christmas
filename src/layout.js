@@ -11,14 +11,14 @@ const front = [
   ['glass', v(-1.50,3.00,2.39), .347, .846, 0],
   ['gold',  v(-.96,3.56,2.47), .152, .36],
   ['red',   v(-1.96,2.56,2.00), .106, .268],
-  ['bow',   v(1.23,5.29,1.55), 1.34, .04],
-  ['ice',   v(-.56,7.27,.87), .105, .569],
+  ['bow',   v(1.23,5.29,1.68), 1.34, .04],
+  ['ice',   v(-.672,7.27,1.091), .117, .674],
 ]
 
 // 按方位为各面分别排布。正面左腰有意留空。
 const jewels = [
   // 角度，高度，材质，半径，相对枝尖的距离，特殊挂件编号
-  [27,8.01,'red',.109,.015], [-59,7.78,'gold',.094,-.03],
+  [27,8.01,'red',.109,.015], [-124,7.89,'gold',.094,-.03],
   [66,6.79,'gold',.166,.07], [4,6.44,'gold',.104,-.155],
   [-62,6.10,'red',.143,.015], [87,5.55,'red',.098,-.02],
   [12,4.24,'red',.188,.15,1], [-7,4.57,'polish',.083,-.115],
@@ -31,7 +31,7 @@ const jewels = [
   [-22,1.32,'polish',.079,-.24], [88,3.26,'ice',.093,.02],
   [100,7.48,'polish',.083,.0], [135,7.09,'red',.126,.055],
   [167,7.88,'gold',.105,-.03], [-130,7.31,'gold',.098,.04],
-  [-92,6.74,'ice',.09,.015], [183,6.69,'ice',.111,.055],
+  [-119,6.55,'ice',.09,.015], [183,6.69,'ice',.111,.055],
   [106,6.05,'gold',.13,.056], [-142,6.03,'red',.154,.08,2],
   [-101,5.46,'gold',.126,-.13], [152,5.92,'gold',.166,.076],
   [177,5.49,'red',.087,.01], [122,5.15,'bow',.9,.08],
@@ -42,12 +42,12 @@ const jewels = [
   [-147,2.76,'red',.109,.02], [-132,2.54,'gold',.102,-.07],
   [-107,2.36,'red',.171,.08,4], [129,3.13,'gold',.103,.046],
   [155,3.32,'red',.123,.065], [186,2.44,'red',.209,.04],
-  [140,2.67,'bow',.96,.064], [98,2.47,'gold',.136,.014],
+  [140,2.67,'bow',.96,.064], [118,2.16,'gold',.136,.018],
   [116,1.67,'polish',.091,.04], [158,1.66,'gold',.208,.066],
   [-108,1.41,'gold',.115,-.072], [-152,1.76,'ice',.095,.037],
   [-179,1.36,'gold',.125,-.05], [-125,5.12,'polish',.079,-.048],
-  [23,7.04,'polish',.071,-.07], [-4,5.30,'red',.087,-.205],
-  [83,4.83,'polish',.086,-.082], [-75,5.08,'bow',.78,-.055],
+  [23,7.04,'polish',.071,-.07], [-94,5.09,'red',.087,-.054],
+  [83,4.83,'polish',.086,-.082],
 ]
 
 export function planTree() {
@@ -70,9 +70,22 @@ export function planTree() {
   // 让小枝向挂球两侧生长，保留纪念球正面的取景通道。
   function inside(point, padding=0) {
     for(const o of ornaments) {
-      if(Math.abs(o.point.y-point.y)>o.size+padding+.2) continue
+      if(o.type==='bow' && o.point.y===5.29) {
+        const y=o.point.y-point.y
+        if(y>-.38 && y<1.37 && point.z>1.45-padding) {
+          const x=point.x-o.point.x
+          if (y<.26 && Math.abs(x)<.66+padding) return true
+          if (y>.01 && Math.abs(x-.337*y)<.201+padding && y<1.19) return true
+          if (y>.01 && Math.abs(x+.605*y)<.164+padding && y<.80) return true
+        }
+      }
+      if(Math.abs(o.point.y-point.y)>o.size+padding+.24) continue
+      if(o.type==='ice' && Math.abs(o.point.y-point.y)<o.radius*3.24+padding) {
+        if(Math.hypot(point.x-o.point.x,point.z-o.point.z)<o.radius+padding)return true
+        if(o.point.y===7.27 && Math.abs(o.point.x-point.x)<.194+padding && point.z>.94)return true
+      }
       if(point.distanceToSquared(o.point)<(o.size+padding)**2) return true
-      if(o.type==='glass' && point.z>o.point.z-.06
+      if(o.type==='glass' && point.z>o.point.z-.073
         && Math.abs(point.x-o.point.x)<.43+padding && Math.abs(point.y-3.04)<.42+padding) return true
     }
     return false
@@ -93,6 +106,11 @@ export function stringLights(plan,twigs) {
     const y=clamp(1.58+t*7.11+wave*Math.min(1.,(1.-t)*5.,.29+t*6.),1.32,8.73)
     const dip=i%9<3?rand(.26,.66):rand(-.116,.208)
     const aim=polar(Math.max(.08,span(y)-dip-(i<5?.46:0)),a,y)
+    // 左腰把铜线绕到第二层枝下，在纪念球上方留出完整的深绿枝面。
+    if(aim.z>0&&aim.x<-.11&&aim.x>-1.82&&y>4.21&&y<5.65) {
+      aim.x*=.73
+      aim.z*=i%5===2?.88:.56
+    }
     let point=aim, error=Infinity
     for (const twig of twigs) {
       const p=twig.b
@@ -104,6 +122,10 @@ export function stringLights(plan,twigs) {
     }
     const outward=i%9<3?-.07:rand(-.043,.095)
     const pos=point.clone().add(polar(outward,a,rand(.018,.098)))
+    if(i===78)pos.set(-1.803,3.537,1.898)
+    if(i===79)pos.set(-1.127,3.511,1.847)
+    if(i===267)pos.set(-.902,7.137,.988)
+    if(i===269)pos.set(-.463,7.51,1.064)
     for(const o of plan.ornaments) {
       const space=o.size+.113
       if(pos.distanceTo(o.point)<space) {
@@ -112,9 +134,14 @@ export function stringLights(plan,twigs) {
       }
     }
     if(pos.x<-.98 && pos.x>-2.01 && pos.y>2.54 && pos.y<3.51) pos.z=Math.min(pos.z,1.94)
-    steps.push(pos)
+    // 树尖的空间很小，让相邻玻璃灯罩之间也有间隙，铜丝从底座接出。
+    for(let pass=0;pass<3;pass++)for(const other of lights) {
+      const gap=pos.distanceTo(other.pos)
+      if(gap<.102)pos.addScaledVector(pos.clone().sub(other.pos),.106/(gap||1)-1)
+    }
+    steps.push(pos.clone().add(v(0,-.038,0)))
     const phase=rand(0,TAU)
-    const power=rand(.53,1.32)
+    const power=rand(.53,1.32)*(i===267||i===269?.62:1)
     const speed=i%10===0?TAU/rand(3,7):0
     const outer=clamp(1.2-(span(pos.y)-Math.hypot(pos.x,pos.z))*2)
     lights.push({pos,phase,power,speed,outer})

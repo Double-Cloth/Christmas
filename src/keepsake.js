@@ -10,65 +10,101 @@ const glass=reflection+/* glsl */`
     vec3 R=reflect(-V,N);
     float face=sat(dot(N,V));
     float edge=1.-face;
-    float fres=.009+.58*pow(edge,3.9);
+    float fres=.006+.55*pow(edge,3.9);
     float blue=pow(sat(dot(R,normalize(vec3(-.92,.55,-.41)))),7.);
-    float glint=pow(sat(dot(R,normalize(vec3(-.93,.48,-.48)))),65.);
-    float arc=exp(-sq((R.y-.79)*21.))*lobe(R,vec3(.59,.714,.22),.225);
-    float lamp=2.4*lobe(R,vec3(.56,.807,.22),.069)+lobe(R,vec3(.74,.67,.08),.044);
-    float streak=pane(R,.036)*.076;
-    vec3 tint=mix(vec3(.19,.32,.48),vec3(.68,.8,.96),blue);
-    float lining=.93*exp(-sq(face*18.))+.53*exp(-sq((face-.186)*43.));
-    float light=sat(.36+.42*N.y-.28*N.x);
-    float alpha=sat(fres+lining*(.31+light)+.35*blue+.57*glint+streak+.39*arc+.87*lamp);
-    vec3 C=tint*(.44+blue*.64)+room(R,.08)*.284;
-    C+=vec3(.44,.52,.66)*glint;
-    C+=vec3(1.,.58,.193)*(arc+lamp)*uLight;
-    C+=mix(vec3(.52,.39,.18),vec3(.75,.81,.95),light)*lining;
+    float glint=pow(sat(dot(R,normalize(vec3(-.93,.48,-.48)))),57.);
+    float arc=exp(-sq((R.y-.83+.127*R.z)*53.))*lobe(R,vec3(.539,.784,.314),.286);
+    float lamp=1.86*lobe(R,vec3(.561,.782,.314),.042)+lobe(R,vec3(.74,.67,.08),.029);
+    float streak=pane(R,.031)*.095;
+    float filament=lobe(R,vec3(-.88,.17,-.964),.146)*1.19;
+    vec3 tint=mix(vec3(.152,.277,.429),vec3(.68,.8,.96),blue);
+    // 薄壳表面的菲涅耳亮边和内壁反光之间留出一道清晰的深线。
+    float gradient=max(fwidth(face)*.36,.028);
+    float rim=exp(-sq((face-.066)/max(.061,gradient)));
+    float lining=exp(-sq((face-.216)/gradient));
+    float light=sat(.47+.41*N.y-.26*N.x);
+    vec3 silver=mix(vec3(.69,.431,.19),vec3(.74,.84,1.),light);
+    float line=(rim*.91+lining*.59)*(.54+.54*light);
+    float alpha=sat(fres+line+.26*blue+.62*glint+streak+.74*arc+.89*lamp+.51*filament);
+    vec3 C=tint*(.35+blue*.59)+room(R,.08)*.259;
+    C+=vec3(.44,.52,.66)*(glint+.81*filament);
+    C+=vec3(1.,.59,.213)*(1.62*arc+lamp)*bulbPower(.26,.91);
+    C+=silver*line;
     gl_FragColor=vec4(min(C,vec3(1.63)),alpha);
   }
 `
 const winter=common+/* glsl */`
   varying vec3 n,p,local;
   uniform float evergreen;
+  float shadow(vec2 p,vec2 size,float softness) {
+    vec2 q=max(abs(p)-size,vec2(0.));
+    return exp(-dot(q,q)/(softness*softness));
+  }
   void main(){
     vec3 N=normalize(n);
-    vec3 V=normalize(cameraPosition-p);
     float light=sat(dot(N,normalize(vec3(-.48,.77,.42))));
     float grain=noise2(local.xz*183.+local.y*72.);
-    vec3 C=ice*(.11+.52*light)+.038;
-    vec3 amber=vec3(1.,.444,.139)*uWindow*(.38+uHome*.57);
-    C+=amber*exp(-sq(length(local.xz-vec2(-.037,.49))*2.43))*.78;
-    C*=.29+.71*smoothstep(-.98,-.551,local.y);
-    if(evergreen>.5) C*=uFir*vec3(2.,2.7,3.8);
-    C*=.76+.44*grain;
-    C+=ice*.19*step(.92,grain)*light;
+    float surface=smoothstep(-.788,-.589,local.y);
+    float level=smoothstep(-.959,-.624,local.y);
+    vec3 C=ice*(.126+.55*light)+.028;
+    vec3 amber=vec3(1.,.484,.164)*uWindow*(.31+uHome*.66);
+    float doorstep=exp(-sq(length(local.xz-vec2(-.208,.49))*3.24));
+    C+=amber*doorstep*surface*(.69+.48*sat(N.y));
+    C*=.085+.914*level;
+    C+=ice*.019*smoothstep(-1.,-.71,local.y);
+    if(evergreen>.5) C*=uFir*vec3(1.86,2.43,3.74);
+    if(local.y<-.51 && evergreen<.5) {
+      vec2 q=mat2(.912,-.409,.409,.912)*(local.xz+vec2(.039,.071));
+      float house=shadow(q,vec2(.458,.394),.061);
+      float porch=shadow(q-vec2(.161,.491),vec2(.193,.133),.034);
+      float tree=shadow(local.xz-vec2(.556,.313),vec2(.014),.099)
+        +shadow(local.xz+vec2(.586,-.264),vec2(.012),.075);
+      C*=1.-.73*sat(max(house,porch)+tree*.84);
+      float window=shadow(q-vec2(-.183,.552),vec2(.129,.072),.072);
+      window*=.52+.48*smoothstep(0.,.043,abs(q.x+.178));
+      C+=amber*window*level*.39;
+    }
+    C*=.74+.45*grain;
+    C+=ice*.24*step(.922,grain)*light;
     gl_FragColor=vec4(C,1.);
   }
 `
 
 function littleTree(parent,x,z,h,wood,frost) {
-  const root=group(parent,v(x,-.606,z))
+  const root=group(parent,v(x,-.694,z))
   root.scale.setScalar(h)
   const rand=random(Math.floor(z*400))
   mesh(root,new T.CylinderGeometry(.008,.028,.98,8),wood,v(0,.48,0))
   const leaves=[],snow=[]
+  function spray(a,angle,r,k,load){
+    const end=a.clone().add(polar(r,angle,-.37*r))
+    const center=a.clone().lerp(end,.57).add(v(0,-r*.068,0))
+    const side=polar(r*k,angle+Math.PI*.5)
+    const l=center.clone().add(side),q=center.clone().sub(side)
+    const high=center.clone().add(v(0,r*.168,0))
+    const low=center.clone().add(v(0,-r*.138,0))
+    leaves.push(a,l,low,a,low,q,l,end,low,low,end,q)
+    const top=load?snow:leaves
+    top.push(a,high,l,a,q,high,high,end,l,q,end,high)
+    if(load && r>.09) {
+      const bank=mesh(root,sphere(1,8),frost,high)
+      bank.scale.set(k*r*.93,r*.132,r*.371)
+      bank.rotation.order='YXZ'
+      bank.rotation.set(.31,angle,.08)
+    }
+    return center
+  }
   for(let i=0;i<81;i++){
     const t=(i+.5)/81
-    const a=i*2.4
-    const r=.224*(1.07-t)**.85*rand(.64,1.26)
+    const a=i*2.39996
+    const r=.229*(1.07-t)**.86*rand(.67,1.19)
     const b=v(0,.144+.863*t,0)
-    const d=polar(r,a,-.25*r)
-    const end=b.clone().add(d)
-    const center=b.clone().lerp(end,.56)
-    const side=polar(r*.313,a+Math.PI*.5)
-    const l=center.clone().add(side), q=center.clone().sub(side)
-    const high=center.clone().add(v(0,r*.203,0))
-    const low=center.clone().add(v(0,-r*.19,0))
-    leaves.push(b,l,low,b,low,q,l,end,low,low,end,q)
-    const top=rand()<.84?snow:leaves
-    top.push(b,high,l,b,q,high,high,end,l,q,end,high)
-    if(top===snow && i%3===0) {
-      mesh(root,sphere(1,7),frost,high).scale.set(.33*r,.215*r,.35*r)
+    const load=rand()<.79
+    const c=spray(b,a,r,.268,load)
+    for(const sign of [-1,1]){
+      spray(c,a+sign*rand(.48,1.12),r*rand(.281,.54),.28,load&&rand()<.69)
+      const start=b.clone().lerp(c,.67)
+      spray(start,a+sign*rand(.91,1.34),r*rand(.21,.46),.269,rand()<.44)
     }
   }
   for(const [points,m] of [[leaves,wood],[snow,frost]]){
@@ -84,23 +120,23 @@ function littleTree(parent,x,z,h,wood,frost) {
 function engraving(parent,material) {
   const g=group(parent)
   const rand=random(318)
-  const loc=(a,h)=>polar(Math.sqrt(1.002-h*h),a,h)
-  const line=(pts,r=.004)=>mesh(g,tube(pts,r,Math.max(6,pts.length*2),4),material)
+  const loc=(a,h)=>polar(Math.sqrt(1.003-h*h),a,h)
+  const line=(pts,r=.0044)=>mesh(g,tube(pts,r,Math.max(6,pts.length*2),4),material)
   const outline=[]
   for(let i=0;i<=124;i++){
-    const a=.78+(TAU-1.48)*i/124
+    const a=.711+(TAU-1.422)*i/124
     outline.push(loc(a,-.547+.028*Math.sin(a*5.49)))
   }
   line(outline)
   for(let i=0;i<24;i++) {
-    const a=.812+(TAU-1.62)*i/23
+    const a=.758+(TAU-1.516)*i/23
     const y=-.547+.028*Math.sin(a*5.49)
     const h=rand(.09,.265)
-    line([loc(a,y),loc(a,y+h*.6),loc(a,y+h)],.0033)
+    line([loc(a,y),loc(a,y+h*.6),loc(a,y+h)],.0043)
     for (let k=0;k<3;k++){
       const r=h*(.36-k*.068)
       const base=y+h*(.15+k*.25)
-      line([loc(a-r,base),loc(a,base+h*.25),loc(a+r,base)],.003)
+      line([loc(a-r,base),loc(a,base+h*.25),loc(a+r,base)],.0039)
     }
   }
   joinParts(g)
@@ -150,25 +186,30 @@ export function makeKeepsake(hero,m) {
   const frost=shader(worldVertex,winter,{evergreen:{value:0}},{side:T.DoubleSide})
   const wood=shader(worldVertex,winter,{evergreen:{value:1}},{side:T.DoubleSide})
   const landscape=group(globe)
-  const h=-.576
-  const pond=surface(80,16,(s,t)=>{
-    const a=s*TAU
-    return polar(Math.sqrt(.998-h*h)*t,a,h+(.037*Math.cos(4*a)*t+.037*Math.sin(9*t+a*3)*t+.036)*(1.-t))
+  // 让雪在门前稍稍隆起，在球壁处过渡到一条崎岖的弧线。
+  const h=-.579
+  const shoreline=a=>-.717+.028*Math.cos(4.*a+.45)+.016*Math.sin(9.*a+1.6)
+  const pond=surface(112,24,(s,t)=>{
+    const a=s*TAU, coast=shoreline(a)
+    const rough=(.026*Math.sin(13*t+4*a)+.014*Math.sin(18*a-t*7)+.011*Math.cos(t*31+a*5))*t*(1-t)
+    const y=h+.032+(coast-h-.032)*t**4+rough
+    return polar(Math.sqrt(.997-coast*coast)*t,a,y)
   })
   mesh(landscape,pond,frost)
-  const under=surface(80,16,(s,t)=>{
-    const y=h-t*.423
-    return polar(Math.sqrt(Math.max(0.,.998-y*y)),s*TAU,y)
+  const under=surface(112,24,(s,t)=>{
+    const a=s*TAU
+    const y=shoreline(a)*(1-t)-.998*t
+    return polar(Math.sqrt(Math.max(0.,.997-y*y)),a,y)
   })
   mesh(landscape,under,frost)
-  littleTree(landscape,.574,.34,.913,wood,frost)
-  littleTree(landscape,-.572,.268,.647,wood,frost)
+  littleTree(landscape,.556,.313,1.004,wood,frost)
+  littleTree(landscape,-.586,.264,.696,wood,frost)
   joinParts(landscape)
   const house=cabin(globe,true)
   house.position.set(-.039,h+.015,-.071)
   house.scale.setScalar(.435)
   house.rotation.y=-.422
-  engraving(globe,m.metal)
+  engraving(globe,m.inlay)
   flurries(globe)
   const shell=mesh(globe,sphere(1,116),shader(worldVertex,glass,{}, {
     transparent:true, depthWrite:false, side:T.FrontSide,

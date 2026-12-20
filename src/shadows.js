@@ -58,7 +58,7 @@ export const shading=/* glsl */`
   }
 
   vec3 contact(vec3 c,vec3 p) {
-    if(dot(p.xz,p.xz)>96. || p.y>9.21) return c;
+    if(dot(p.xz,p.xz)>96. || p.y>8.98) return c;
     float direct=visibility(moonMap,(moonView*vec4(p,1.)).xyz,.0039);
     float sky=visibility(skyMap,(skyView*vec4(p,1.)).xyz,.0082);
     float sun=1.-direct;
@@ -68,7 +68,7 @@ export const shading=/* glsl */`
     vec3 shadow=vec3(.96,.991,1.);
     shadow*=1.-sun*mix(.145,.56,cool);
     shadow*=1.-fill*.524;
-    vec3 colored=mix(shadow,vec3(1.),light);
+    vec3 colored=mix(shadow,vec3(1.),max(light,smoothstep(8.68,8.98,p.y)));
     return c*colored;
   }
 `

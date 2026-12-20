@@ -27,10 +27,17 @@ const lampFragment=common + /* glsl */ `
   varying vec3 n,eye;
   void main(){
     float f=sat(dot(normalize(n),normalize(eye)));
-    #ifdef HOLDER
-      gl_FragColor=vec4(vec3(.088,.054,.021)*(.4+f*intensity),1.);
+    #if defined(HOLDER)
+      gl_FragColor=vec4(vec3(.044,.026,.013)*(.41+f*intensity)+ice*.059*pow(f,10.),1.);
+    #elif defined(GLASS)
+      vec3 N=normalize(n);
+      vec3 R=reflect(-normalize(eye),N);
+      float glint=pow(sat(dot(R,moon)),9.);
+      float rim=pow(1.-f,1.74);
+      vec3 c=ice*glint+vec3(.54,.29,.108)*intensity*(.29+rim);
+      gl_FragColor=vec4(c,sat(.73*glint+.69*rim));
     #else
-      vec3 c=mix(vec3(2.58,.87,.12),vec3(6.54,3.87,1.46),smoothstep(.15,.91,f));
+      vec3 c=mix(vec3(2.16,.75,.094),vec3(8.91,5.89,2.61),smoothstep(.09,.86,f));
       gl_FragColor=vec4(c*intensity,1.);
     #endif
   }
@@ -67,8 +74,8 @@ const haloFragment=common + /* glsl */ `
     float light=.022*exp(-r*r*3.7)+.18*exp(-r*r*15.)+.28*exp(-r*r*62.);
     if(star>.5){
       float caustic=abs(sin(atan(radial.x,radial.y)*2.5));
-      light=.032*exp(-r*r*6.)+.18*exp(-r*r*31.)+.95*exp(-r*r*153.);
-      light+=.93*exp(-sq(caustic*r*32.)-r*7.1);
+      light=.029*exp(-r*r*6.)+.13*exp(-r*r*40.)+.88*exp(-r*r*183.);
+      light+=.78*exp(-sq(caustic*r*49.)-r*8.2);
     }
     gl_FragColor=vec4(vec3(1.,.45,.114)*brightness*light*(1.-smoothstep(.75,1.,r)),1.);
   }
@@ -97,12 +104,12 @@ const additive={blending:T.AdditiveBlending,transparent:true,depthWrite:false,de
 
 export function makeLights(scene,plan) {
   const g=group(scene)
-  const wire=mesh(g,new T.TubeGeometry(plan.cord,1248,.0048,5,false),
+  const wire=mesh(g,new T.TubeGeometry(plan.cord,1495,.00335,5,false),
     shader(worldVertex,common+/* glsl */`
       varying vec3 n;
       void main(){
         float a=sat(dot(normalize(n),moon));
-        gl_FragColor=vec4(vec3(.036,.018,.008)*(.53+2.4*a),1.);
+        gl_FragColor=vec4(vec3(.029,.014,.006)*(.51+2.1*a),1.);
       }
     `))
   const bulb=[],flicker=[]
@@ -111,8 +118,11 @@ export function makeLights(scene,plan) {
     flicker.push(phase,speed,outer,power)
   }
   const fields={bulb:[bulb,4],flicker:[flicker,4]}
-  const bulbs=instances(g,sphere(.0237,9).scale(1,1.17,1),shader(lampVertex,lampFragment),fields)
-  const socket=instances(g,new T.CylinderGeometry(.014,.018,.039,6),
+  const bulbs=instances(g,sphere(.0215,9).scale(1,1.18,1),shader(lampVertex,lampFragment),fields)
+  const glass=instances(g,sphere(.029,10).scale(1,1.28,1),shader(lampVertex,lampFragment,{},
+    {defines:{GLASS:1},transparent:true,depthWrite:false}),fields)
+  glass.renderOrder=1
+  const socket=instances(g,new T.CylinderGeometry(.016,.013,.037,7),
     shader(lampVertex,lampFragment,{}, {defines:{HOLDER:1}}),fields)
   bulb.push(0,9.442,0,1)
   flicker.push(0,0,1,1)

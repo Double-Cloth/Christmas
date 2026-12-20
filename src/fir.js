@@ -18,8 +18,8 @@ const basis = common + /* glsl */ `
     if(lantern.y<0.) return 0.;
     vec3 to=lantern.xyz-pos;
     float d=dot(to,to);
-    float lum=max(0.,.0067/(d+.0067)-.028);
-    float hemi=.39+.61*sat(dot(normal,normalize(to)));
+    float lum=max(0.,.0088/(d+.0088)-.025);
+    float hemi=.29+.71*sat(dot(normal,normalize(to)));
     return lum*hemi*bulbPower(lantern.w,daylight.y);
   }
 `
@@ -39,12 +39,14 @@ const needleVertex = basis + /* glsl */ `
     float facing=sat(.45+dot(n,moon)*.55);
     float rim=pow(1.-abs(dot(eye,n)),3.);
     float refl=pow(sat(dot(normalize(eye+moon),n)),19.);
-    float base=traits.z*detail.z*(.37+.63*edge)*(.52+.48*sat(n.y));
-    vec3 pigment=mix(uFir*vec3(.84,1.,.85),uFir*vec3(3.6,1.19,.824),t*t);
-    c=pigment*base*(.32+tip*.64)*(.25+edge*.362)*uSky;
+    float base=traits.z*detail.z*(.39+.61*edge)*(.46+.54*sat(n.y));
+    vec3 pigment=mix(uFir*vec3(.82,1.,.75),uFir*vec3(4.39,1.23,.71),t*t);
+    c=pigment*base*(.27+tip*.75)*(.26+edge*.371)*uSky;
     c+=ice*uMoon*shade*(.25+.75*edge)*(
-      pigment*base*1.8*facing+tip*(.121*rim+.82*refl+.033*facing*facing));
-    c+=(.65+.76*tip)*vec3(.54,.308,.053)*localLight(p,n)*detail.z;
+      pigment*base*1.65*facing+tip*(.151*rim+1.04*refl+.046*facing*facing));
+    float transmit=sat(-dot(n,moon))*.065+pow(sat(n.y),6.)*.092;
+    c+=vec3(.58,.83,1.)*shade*edge*transmit*t*t*uMoon;
+    c+=(.59+1.12*tip)*vec3(.68,.34,.052)*localLight(p,n)*detail.z;
     gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
   }
 `
@@ -83,7 +85,8 @@ const snowVertex = basis + /* glsl */ `
   varying vec3 world, facing;
   void main() {
     mat3 frame=localFrame(normalize(axis),0.);
-    float clump=noise2(4.*position.xz+traits.z)*.39+.784;
+    float clump=noise2(3.27*position.xz+traits.z)*.471+.701;
+    clump+=.129*noise2(7.44*position.xz-traits.z);
     vec3 xyz=vec3(position.xy*traits.xy,position.z*length(axis));
     xyz.y*=position.y<0.?.57:1.;
     vec3 p=origin+frame*xyz*clump;
@@ -92,8 +95,8 @@ const snowVertex = basis + /* glsl */ `
     float edge=daylight.y;
     float diff=sat(dot(n,moon)*.68+.31);
     float upper=.23+.77*sat(.45+.55*n.y);
-    c=uSnow*ice*(upper*(.087+.225*edge+.072*daylight.x)*uSky
-      + 1.12*daylight.x*diff*diff*uMoon);
+    c=uSnow*ice*(upper*(.087+.244*edge+.09*daylight.x)*uSky
+      + 1.27*daylight.x*diff*diff*uMoon);
     c+=fire*localLight(p,n)*1.64;
     world=p;
     facing=n;
@@ -145,13 +148,14 @@ function needles(count,level) {
     const turn=rand(-.6,.58)
     width.applyAxisAngle(dir,turn)
     baseNormal.applyAxisAngle(dir,turn)
-    const w=rand(.0054,.0097)*[1.65,1.12,.91][level]
+    const w=rand(.0043,.0087)*[1.88,1.2,.83][level]
     const lum=rand(.856,1.12)
-    const point=t=>dir.clone().multiplyScalar(length*t).add(v(0,length*.15*t*t,.014*t*t))
+    const arch=.043+.187*Math.sin(8.*z+side*.69)
+    const point=t=>dir.clone().multiplyScalar(length*t).add(v(0,length*arch*t*t,.018*t*t))
     const rings=[[0],[0,.62],[0,.28,.66,.89,.966]][level]
     for(const [j,t] of rings.entries()) {
       const p=point(t)
-      const half=w*(.77+.29*Math.sin(t*3.82))
+      const half=w*(.76+.29*Math.sin(t*4.38))
       const n=baseNormal.clone().addScaledVector(dir,-t*.17).normalize()
       const idx=push(p.clone().addScaledVector(width,-half),n.clone().addScaledVector(width,-.37).normalize(),z,t,lum,-1)
       push(p.clone().addScaledVector(width,half),n.clone().addScaledVector(width,.37).normalize(),z,t,lum,1)
@@ -254,7 +258,7 @@ export function makeFir(scene,plan) {
   batch(scene,new T.CylinderGeometry(1,1,1,5,1,true),bark,wood.filter(o=>o.r<=.029),shade,plan,'wood')
   const flakes=levels(scene,[new T.SphereGeometry(1,5,4),new T.SphereGeometry(1,9,6),
     new T.SphereGeometry(1,16,11)],frost,snow,shade,plan,'snow')
-  const leaves=levels(scene,[needles(25,0),needles(39,1),needles(55,2)],needlesMat,twigs,shade,plan,'twig')
+  const leaves=levels(scene,[needles(25,0),needles(43,1),needles(67,2)],needlesMat,twigs,shade,plan,'twig')
   function update(eye,quality) {
     leaves.update(eye,quality)
     flakes.update(eye,quality)

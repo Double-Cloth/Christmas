@@ -18,14 +18,14 @@ function faces(triangles) {
 
 function makeStar(parent,m) {
   const g=group(parent,v(.003,9.442,0))
-  g.rotation.y=-.103
+  g.rotation.y=-.087
   const main=[],border=[]
   const eye=shader(worldVertex,reflection+/* glsl */`
     void main(){
       vec3 N=normalize(n), V=normalize(cameraPosition-p);
       float a=sat(dot(N,V));
       float t=1.-smoothstep(0.,.61,uWish)*(1.-smoothstep(4.4,4.59,uWish));
-      float glow=uStar*mix(pow(a,10.),.21+.79*pow(a,1.2),t)*(5.6+11.*finale());
+      float glow=uStar*mix(pow(a,10.),.19+.81*pow(a,1.2),t)*(8.9+10.*finale());
       gl_FragColor=vec4(vec3(1.,.67,.33)*glow+vec3(.41,.19,.041),1.);
     }
   `)
@@ -50,7 +50,7 @@ function makeStar(parent,m) {
         mesh(g,tube(ridge,.0049,6,6),m.edging)
       }
     }
-    mesh(g,sphere(.045,20),eye,v(0,0,sign*.184))
+    mesh(g,sphere(.042,24),eye,v(0,0,sign*.184))
     mesh(g,ring(.047,.005),m.metal,v(0,0,sign*.187))
     mesh(g,etching(.009),m.bronze,v(.014,-.22,sign*.035))
   }
@@ -78,7 +78,10 @@ function crystalGeometry(){
     const h=v(0,-3.06,0)
     triangles.push([a,c,b],[c,d,b],[c,e,f],[c,f,d],[e,h,f])
   }
-  return faces(triangles)
+  const geo=faces(triangles)
+  const edges=triangles.flatMap(()=>[1,0,0,0,1,0,0,0,1])
+  attribute(geo,'corner',edges,3)
+  return geo
 }
 
 function snowflake(ball,item) {
