@@ -1,6 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
+import { createHash } from 'node:crypto'
+import { posix } from 'node:path'
 import { runInNewContext } from 'node:vm'
 import { load } from 'js-yaml'
 
@@ -151,4 +153,179 @@ test('部署按成功环境记录而非分支最新提交排序，兼容首次�
   await assert.rejects(guard({online:'d'.repeat(40)}),/分叉部署/)
   await assert.rejects(guard({status:404}),/HTTP 404/)
   await assert.rejects(guard({status:503}),/HTTP 503/)
+})
+
+test('发布仅在站点核验之后，不检出、不安装、不运行下载的成品',()=>{
+  const job=jobs['release-windows']
+  assert.deepEqual(job.needs,['ci','package-windows','deploy-pages','verify-pages'])
+  const actions=job.steps.filter(s=>s.uses)
+  assert.equal(actions.length,1)
+  assert.match(actions[0].uses,/^actions\/download-artifact@/)
+  assert.equal(actions[0].with.name,'${{ needs.package-windows.outputs.windows_name }}')
+  assert.equal(actions[0].with['digest-mismatch'],'error')
+  const publish=step('release-windows','publish')
+  assert.equal(publish.env.GH_TOKEN,'${{ github.token }}')
+  assert.doesNotMatch(publish.run,/npm\s|require\(['"]\.|gh\s+auth|--clobber/)
+  assert.deepEqual([...publish.run.matchAll(/execFileSync\('([^']+)'/g)].map(match=>match[1]),['gh'])
+})
+
+const digest=bytes=>createHash('sha256').update(bytes).digest('hex')
+const file='starfall-noel-windows-x64.exe',sums='SHA256SUMS.txt'
+const expectedTag='v2.0.0-build.32-'+current.slice(0,12)
+const marker=Buffer.from(JSON.stringify({commit:current}))
+function portable(stamp){
+  const data=Buffer.alloc(180)
+  data.write('MZ')
+  data.writeUInt32LE(96,60)
+  data.write('PE',96)
+  data.writeUInt16LE(0x14c,100)
+  data.writeUInt16LE(0x10b,120)
+  data.writeUInt32LE(stamp,160)
+  return data
+}
+
+// 模拟私有仓库的草稿、已有 Latest、下载和两阶段上传。除内存对象外没有写入目标。
+function repository(){
+  const origin='https://example.invalid/'+repo
+  const baseline={id:7,tag_name:'v1',draft:false,prerelease:false,html_url:origin+'/releases/tag/v1'}
+  const state={writes:[],notes:[],assets:[],latest:old,downloads:0}
+  let files
+  function api(path){
+    if(path.startsWith('releases?'))return [[baseline],state.release?[state.release]:[]]
+    if(path==='releases/latest')return state.latest===current?state.release:baseline
+    if(path.startsWith('git/matching-refs/tags/')){
+      const name=path.split('/').at(-1)
+      const sha=name==='v1'?state.latest:state.target
+      return sha?[{ref:'refs/tags/'+name,object:{type:'commit',sha}}]:[]
+    }
+    if(path==='compare/'+state.latest+'...'+current+'?per_page=1')return {status:state.latest===old?'ahead':'behind'}
+    if(path==='releases/8/assets?per_page=100')return [state.assets.map(({bytes,...meta})=>meta)]
+    throw new Error('未预期的 API '+path)
+  }
+  function execFileSync(command,args,options){
+    assert.equal(command,'gh')
+    if(args[0]==='api'){
+      const path=args[1].slice(('repos/'+repo+'/').length)
+      assert.equal(args[1],'repos/'+repo+'/'+path)
+      if(path.startsWith('releases/assets/')){
+        assert.equal(args.at(-1),'Accept: application/octet-stream')
+        state.downloads++
+        return Buffer.from(state.assets.find(item=>item.id===Number(path.split('/').at(-1))).bytes)
+      }
+      return Buffer.from(JSON.stringify(api(path)))
+    }
+    assert.equal(args[0],'release')
+    assert.equal(args[2],expectedTag)
+    assert.equal(args[args.indexOf('--repo')+1],repo)
+    assert.equal(args.includes('--clobber'),false)
+    if(args[1]==='create'){
+      assert.equal(state.release,undefined)
+      assert.equal(args[args.indexOf('--target')+1],current)
+      assert.ok(args.includes('--draft'))
+      assert.equal(args.at(-1),'-')
+      state.writes.push('草稿')
+      state.release={id:8,tag_name:args[2],body:options.input,html_url:origin+'/releases/tag/'+args[2],
+        draft:true,prerelease:false,target_commitish:current}
+    }else if(args[1]==='upload'){
+      const name=posix.basename(args[3])
+      if(state.stop===name)throw new Error('中断上传 '+name)
+      assert.equal(state.release.draft,true)
+      assert.ok(!state.assets.some(a=>a.name===name))
+      state.writes.push(name)
+      const bytes=Buffer.from(files.get(name))
+      state.assets.push({name,bytes,id:20+state.assets.length,state:'uploaded',size:bytes.length,
+        digest:'sha256:'+digest(bytes),browser_download_url:origin+'/releases/download/'+expectedTag+'/'+name})
+    }else if(args[1]==='edit'&&args.includes('--notes-file')){
+      assert.equal(state.release.draft,true)
+      assert.equal(state.assets.length,0)
+      state.writes.push('更新空草稿')
+      state.release.body=options.input
+    }else if(args[1]==='edit'){
+      assert.ok(args.includes('--draft=false')&&args.includes('--latest'))
+      assert.equal(state.release.draft,true)
+      assert.equal(state.assets.length,2)
+      assert.ok(state.downloads>=2)
+      if(state.stop==='发布')throw new Error('中断发布')
+      state.writes.push('发布')
+      state.target=current
+      state.latest=current
+      state.release.draft=false
+    }else throw new Error('未预期的 CLI '+args.join(' '))
+  }
+  state.run=async(stamp=1)=>{
+    const exe=portable(stamp)
+    files=new Map([[file,exe],[sums,Buffer.from(digest(exe)+'  '+file+'\n')]])
+    if(state.badLocal)files.set(sums,Buffer.from('错误摘要'))
+    await execute('release-windows','publish',{
+      GITHUB_RUN_NUMBER:'32',GITHUB_RUN_ID:'105',GITHUB_SERVER_URL:'https://example.invalid',PACKAGE_DIR:'/artifact',
+      EXE_HASH:digest(exe),SITE_HASH:digest(marker),PAGE_URL:page,VERSION:'2.0.0'
+    },{
+      'node:path':posix,'node:crypto':{createHash},'node:child_process':{execFileSync},
+      'node:fs':{
+        appendFileSync:(_,text)=>state.notes.push(text),
+        readdirSync:()=>[...files.keys()].map(name=>({name,isFile:()=>true})),
+        readFileSync:name=>files.get(posix.basename(name)),
+        writeFileSync:(path,data)=>{assert.equal(path,'/artifact/'+sums);files.set(sums,data)}
+      }
+    },async(url,options)=>{
+      assert.equal(String(url),page+'starfall-build.json')
+      assert.equal(options.headers,undefined)
+      return {status:200,arrayBuffer:async()=>state.stale?Buffer.from('过期'):marker}
+    })
+  }
+  return state
+}
+
+test('先建同 SHA 的草稿，回读两份附件才发布，成品时间戳改变仍复用已发布版本',async()=>{
+  const state=repository()
+  await state.run()
+  assert.deepEqual(state.writes,['草稿',file,sums,'发布'])
+  assert.equal(state.downloads,2)
+  const {body}=state.release
+  assert.ok([page,current,'未做代码签名','Get-FileHash',file].every(value=>body.includes(value)))
+  await state.run(2)
+  assert.deepEqual(state.writes,['草稿',file,sums,'发布'])
+  assert.equal(state.downloads,4)
+  assert.ok(state.notes.join('').includes(state.assets[0].browser_download_url))
+})
+
+test('草稿为空、仅有 EXE 或两份附件齐全时均可从中断处恢复，不覆盖原件',async()=>{
+  for(const stop of [file,sums,'发布']){
+    const state=repository()
+    state.stop=stop
+    await assert.rejects(state.run(),/中断/)
+    assert.ok(state.notes.join('').includes(old))
+    assert.ok(state.notes.join('').includes(current))
+    assert.equal(state.release.draft,true)
+    state.stop=null
+    await state.run(2)
+    const expected=stop===file?['草稿','更新空草稿',file,sums,'发布']:['草稿',file,sums,'发布']
+    assert.deepEqual(state.writes,expected)
+    const [exe,checksum]=state.assets
+    assert.ok(exe.bytes.equals(portable(stop===file?2:1)))
+    assert.equal(checksum.bytes.toString(),digest(exe.bytes)+'  '+file+'\n')
+  }
+})
+
+test('阻止旧站点、更新的 Latest、错误标签、损坏附件和不完整正式版，失败时不做写入',async()=>{
+  for(const [change,reason] of [
+    [{stale:true},/站点已变化/],[{latest:newer},/Latest 已更新/],
+    [{target:old},/标签已指向其他提交/],[{badLocal:true},/校验清单损坏/]
+  ]){
+    const state=Object.assign(repository(),change)
+    await assert.rejects(state.run(),reason)
+    assert.deepEqual(state.writes,[])
+  }
+  const state=repository()
+  await state.run()
+  state.writes=[]
+  const [exe,checksum]=state.assets
+  exe.bytes[170]++
+  await assert.rejects(state.run(),/远端下载内容损坏/)
+  exe.bytes[170]--
+  state.assets.push(checksum)
+  await assert.rejects(state.run(),/多余或重名/)
+  state.assets=[exe]
+  await assert.rejects(state.run(),/正式版附件不完整/)
+  assert.deepEqual(state.writes,[])
 })
