@@ -139,8 +139,10 @@ export const common = /* glsl */ `
   }
   vec3 mist(vec3 c, vec3 p) {
     float d = length(p-cameraPosition);
-    float haze = 1.-exp(-max(0.,d-26.)*.0195);
-    vec3 air = mix(vec3(.032,.074,.168),vec3(.008,.024,.06),smoothstep(-2.,13.,p.y));
+    float haze = 1.-exp(-max(0.,d-20.)*.021);
+    float valley = smoothstep(12.,40.,d)*(1.-smoothstep(1.6,8.,p.y));
+    haze = mix(haze,1.,.31*valley);
+    vec3 air = mix(vec3(.023,.059,.135),vec3(.007,.023,.055),smoothstep(1.,13.,p.y));
     return mix(c,air*uSky, haze);
   }
 `

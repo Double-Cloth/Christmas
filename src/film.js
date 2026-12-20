@@ -63,7 +63,10 @@ const finish = common + shading + /* glsl */ `
   void main(){
     vec3 col=texture2D(sceneMap,tex).rgb;
     float z=viewZ(tex);
-    float circle=mix(1.9*smoothstep(23.,59.,z),
+    vec4 q=cameraToWorld*vec4(tex*2.-1.,texture2D(depthMap,tex).r*2.-1.,1.);
+    vec3 p=q.xyz/q.w;
+    float edge=smoothstep(6.,10.,length(p.xz))*smoothstep(.7,2.9,p.y);
+    float circle=mix(.85*edge+1.44*smoothstep(18.,51.,z),
       min(10.,18.*max(0.,abs(1.-focusDistance/z)-.165)),focusAmount);
     circle*=uHeight/1080.;
     if(circle>.38){
@@ -71,14 +74,14 @@ const finish = common + shading + /* glsl */ `
       for(int i=0;i<14;i++){
         float t=float(i)+.5;
         vec2 uv1=tex+vec2(cos(t*2.4),sin(t*2.4))*sqrt(t/14.)*circle*pixel;
-        float cap=mix(29.,focusDistance*1.72,focusAmount);
+        float cap=mix(23.,focusDistance*1.72,focusAmount);
         float w=smoothstep(.81,.997,viewZ(uv1)/min(z,cap));
         sum+=texture2D(sceneMap,uv1).rgb*w;
         weight+=w;
       }
       col=sum/weight;
     }
-    col=contact(col,tex,texture2D(depthMap,tex).r);
+    col=contact(col,p);
     col+=texture2D(bloomMap,tex).rgb*bloom;
     col=film(col);
     gl_FragColor=linearToOutputTexel(vec4(col,1.));
@@ -125,14 +128,14 @@ export function createFilm(canvas, camera) {
     glowB.setSize(glowA.width, glowA.height)
     uniforms.uHeight.value = height
     maps.pixel.value.set(1 / width, 1 / height)
-    horizontal.material.uniforms.stepSize.value.set(1.25 / glowA.width, 0)
-    vertical.material.uniforms.stepSize.value.set(0, 1.25 / glowA.height)
+    horizontal.material.uniforms.stepSize.value.set(1.0 / glowA.width, 0)
+    vertical.material.uniforms.stepSize.value.set(0, 1.0 / glowA.height)
   }
 
   function render(scene, distance, macro, effects = true) {
     maps.focusDistance.value = distance
     maps.focusAmount.value = effects ? macro : 0
-    maps.bloom.value = effects && hdr ? .32 * settings.light.bloom : 0
+    maps.bloom.value = effects && hdr ? .275 * settings.light.bloom : 0
     shadows.uniforms.cameraToWorld.value.multiplyMatrices(camera.matrixWorld,camera.projectionMatrixInverse)
     renderer.info.reset()
     renderer.setRenderTarget(sceneBuffer)

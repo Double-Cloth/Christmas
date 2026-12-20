@@ -57,9 +57,7 @@ export const shading=/* glsl */`
     return 1.-(sum/12.)*(1.-fade);
   }
 
-  vec3 contact(vec3 c,vec2 tex,float depth) {
-    vec4 homogeneous=cameraToWorld*vec4(tex*2.-1.,depth*2.-1.,1.);
-    vec3 p=homogeneous.xyz/homogeneous.w;
+  vec3 contact(vec3 c,vec3 p) {
     if(dot(p.xz,p.xz)>96. || p.y>9.21) return c;
     float direct=visibility(moonMap,(moonView*vec4(p,1.)).xyz,.0039);
     float sky=visibility(skyMap,(skyView*vec4(p,1.)).xyz,.0082);

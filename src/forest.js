@@ -1,185 +1,197 @@
 import * as T from 'three'
-import { attribute, common, mesh, polar, random, shader, TAU, v } from './shared.js'
+import { attribute, common, polar, random, shader, TAU, v } from './shared.js'
 import { terrain } from './clearing.js'
 
-// 远树共用若干组真实三维枝冠，按距离减少每条积雪枝的截面和分叉。
+// 林缘也有可绕看的枝干。用弯曲的截面包住枝簇，下侧松针垂落，上面只在能承雪的位置隆起。
 function winterFir(level, rand) {
-  const verts = [], tones = [], triangles = []
-  const width = rand(.176, .236)
-  const bends = rand(-.027, .027)
-  const height = rand(.033, .144)
-  const sides = [6, 4, 3][level]
-  const sections = [5, 3, 2][level]
-  const count = [184, 113, 73][level]
-  const p = v()
-  function point(x,y,z,br) {
+  const verts=[], tones=[], faces=[], normals=[]
+  const width=rand(.183,.236), bend=rand(-.026,.026)
+  const foot=rand(.077,.173)
+  const count=[119,101,83,68][level]
+  const forks=[12,8,4,0][level]
+  function point(x,y,z,nx,ny,nz,tone) {
     verts.push(x,y,z)
-    tones.push(br)
+    normals.push(nx,ny,nz)
+    tones.push(tone)
   }
-  function join(base, m) {
-    for (let i = 0; i < m; i++) {
-      const j = base + (i + 1) % m
-      triangles.push(base+i,j,base+i+m,j,j+m,base+i+m)
+  function connect(m) {
+    const base=tones.length-2*m
+    for(let k=0;k<m;k++) {
+      const i=base+k,j=base+(k+1)%m
+      faces.push(i,j,i+m,j,j+m,i+m)
     }
   }
-  for (let j=0;j<=9;j++) {
-    const y=j/9
-    for (let k=0;k<6;k++) {
-      const a=k*TAU/6
-      const r=.0095*(1.04-y)
-      point(Math.sin(a)*r+bends*y*y,y,Math.cos(a)*r,.03)
+  for(let j=0;j<=9;j++) {
+    const t=j/9
+    const r=.0095*(1.04-t)
+    for(let k=0;k<6;k++) {
+      const a=k*TAU/6, s=Math.sin(a), c=Math.cos(a)
+      point(s*r+bend*t*t,t,c*r,s,.15,c,.034)
     }
-    if (j>0) join((j-1)*6,6)
+    if(j)connect(6)
   }
-
-  function limb(origin, a, length, slope, size, depth) {
-    const dx = Math.sin(a), dz = Math.cos(a)
-    const lift = rand(.012,.117)
-    const snow = rand(.3,1.31)
-    const base = tones.length
-    const n = depth ? 3 : sections
-    const scale = length * size*(depth?.81:.95)
-    const m = depth ? 4 : sides
-    for (let j=0;j<=n;j++) {
-      const t=j/n
-      const R=scale*(.56+.59*Math.sin(t*3.68))*(1-t*.62)
-      const drift = rand(-1,1)*R*.19
-      const y=origin.y+length*(t*slope-lift*Math.sin(t*2.97))
-      p.set(origin.x+dx*t*length+dz*drift, y, origin.z+dz*t*length-dx*drift)
-      const b = (.44+.56*t)*snow
-      for (let i=0;i<m;i++) {
-        const d=TAU*i/m
-        const radius = R*rand(.65,1.34)
-        const w = Math.sin(d)*radius
-        const h = Math.cos(d)*radius
-        const br = h>radius*.22 ? b*rand(.81,1.2) : rand(.012,.077)
-        point(p.x+dz*w,p.y+h*(h>0?.97:1.32),p.z-dx*w,br)
+  function branch(o,a,len,slope,size,depth) {
+    const dx=Math.sin(a),dz=Math.cos(a)
+    const sag=rand(.098,.247)
+    const curl=rand(-.092,.092)
+    const snow=rand(.28,1.13)
+    const section=depth?[5,3,2][level]:[9,7,4,3][level]
+    const sides=depth?[6,4,3][level]:[8,6,5,4][level]
+    const along=t=>{
+      const shift=curl*len*Math.sin(t*3.6)
+      return v(o.x+dx*len*t+dz*shift,
+        o.y+len*(slope*t-sag*Math.sin(t*2.78)-depth*.163*t*t),
+        o.z+dz*len*t-dx*shift)
+    }
+    for(let j=0;j<=section;j++) {
+      const t=j/section
+      const p=along(t)
+      const b=snow*rand(.52,1.19)*(.45+.55*t)
+      const r=size*len*(.62+.65*Math.sin(t*3.35))*(1.-.82*t)*rand(.74,1.3)
+      const slopeY=slope-2.78*sag*Math.cos(t*2.78)-depth*.326*t
+      for(let i=0;i<sides;i++){
+        const a=TAU*i/sides
+        const s=Math.sin(a),c=Math.cos(a)
+        const w=r*s*rand(.79,1.17)
+        const h=r*c*(c>0 ? .4+b : rand(.83,1.65))
+        const tone=c>.27?b:rand(.012,.085)
+        point(p.x+dz*w,p.y+h,p.z-dx*w,dz*s-dx*slopeY*c,c,-dx*s-dz*slopeY*c,tone)
       }
-      if(j) join(base+(j-1)*m,m)
+      if(j)connect(sides)
     }
-    if (level===0 && depth===1) {
-      // 近处林木的枝边分裂为下垂的小枝，打破积雪边缘的长直线。
-      for (let i=0;i<7;i++) {
-        const t=rand(.23,.99)
-        const x=origin.x+dx*t*length
-        const z=origin.z+dz*t*length
-        const y=origin.y+length*(t*slope-lift*Math.sin(t*2.97))
-        const end=a+rand(-1.15,1.15)
-        const len=rand(.17,.47)*length
-        const w=len*rand(.14,.37)
-        const j=tones.length
-        point(x+dz*w,y+w*.74,z-dx*w,rand(.13,.49)*snow)
-        point(x-dz*w,y-w*.51,z+dx*w,rand(.04,.13))
-        point(x+Math.sin(end)*len,y-len*rand(.07,1.02),z+Math.cos(end)*len,rand(.012,.29))
-        triangles.push(j,j+1,j+2)
+    if(depth) {
+      // 枝边最细的下垂梢，深色的须梢从积雪下面探出来。
+      for(let j=0;j<[9,4,0][level];j++) {
+        const t=rand(.21,.98)
+        const p=along(t)
+        const len2=len*rand(.183,.451)
+        const w=len2*rand(.08,.187)
+        const b=a+(j%2?-1:1)*rand(.18,1.42)
+        const x=Math.sin(b),z=Math.cos(b)
+        const d=len2*rand(.33,1.37)
+        const base=tones.length
+        point(p.x-z*w,p.y+w,p.z+x*w,x,.58,z,.16*snow)
+        point(p.x+z*w,p.y-w,p.z-x*w,x,-.32,z,.034)
+        point(p.x+x*len2,p.y-d,p.z+z*len2,x,-.66,z,.014)
+        faces.push(base,base+1,base+2)
+        if(level===0){
+          point(p.x+x*len2*.84,p.y-d+rand(-.28,.18)*len2,p.z+z*len2*1.094,x,-1,z,.021)
+          faces.push(base,base+1,base+3)
+        }
       }
+      return
     }
-    if(depth || level===2) return
-    const parts=level===0 ? 10 : 3
-    for(let i=0;i<parts;i++) {
-      const t=rand(.12,.82)
-      const branch=v(origin.x+dx*t*length,origin.y+length*(t*slope-lift*Math.sin(t*2.97)),origin.z+dz*t*length)
-      limb(branch,a+(i%2?-1:1)*rand(.39,1.13),length*rand(.26,.54)*(1.-.43*t),slope+rand(-.44,.21),rand(.109,.208),1)
+    for(let i=0;i<forks;i++) {
+      const t=.095+.79*(i+rand(.01,.99))/forks
+      const b=a+(i%2?-1:1)*rand(.48,1.17)
+      branch(along(t),b,len*rand(.27,.61)*(1.-.43*t),slope*.53+rand(-.61,.13),rand(.113,.225),1)
     }
   }
-  for (let i=0;i<count;i++) {
-    const y=height + (.999-height)*(i/count)
-    const a=i*2.4+rand(-.22,.22)
-    const length=width*(1.01-y)**.76 *rand(.64,1.28)
-    limb(v(bends*y*y,y,0),a,length,rand(-.63,.137)+y*.16,rand(.076,.176),0)
+  for(let i=0;i<count;i++) {
+    const y=foot+(.998-foot)*(i/count)
+    const a=i*2.39996+rand(-.27,.27)
+    const length=width*(1.015-y)**.77*rand(.63,1.14)
+    branch(v(bend*y*y,y,0),a,length,rand(-.34,.08)+y*.18,
+      rand(.079,.137)*[.82,1,1.4,1.87][level],0)
   }
   const g=new T.BufferGeometry()
   attribute(g,'position',verts,3)
+  attribute(g,'normal',normals,3)
   attribute(g,'tone',tones,1)
-  g.setIndex(triangles)
-  g.computeVertexNormals()
+  g.setIndex(faces)
   return g
 }
 
-const forestVertex = common + /* glsl */ `
+const forestVertex=common+/* glsl */`
   attribute float tone;
-  varying vec3 c,p;
+  centroid varying vec3 c,p;
   void main() {
     vec4 pos=instanceMatrix*vec4(position,1.);
     vec3 n=normalize(mat3(instanceMatrix)*normal);
-    float light=.25+.75*max(dot(n,moon),0.);
-    float open=mix(.41,1.,smoothstep(.01,.81,position.y));
-    c=mix(vec3(.001,.003,.007),vec3(.104,.204,.382),
-      sat(tone*(.28*uSky+.84*uMoon*light)*open));
+    float light=.17+.83*max(dot(n,moon),0.);
+    float open=mix(.44,1.,smoothstep(.09,.79,position.y));
+    float edge=smoothstep(.04,.19,length(position.xz));
+    c=mix(vec3(.0006,.0021,.0042),vec3(.124,.245,.464),
+      sat(tone*(.34*uSky+1.13*uMoon*light)*open*(.61+.89*edge)));
     p=pos.xyz;
     gl_Position=projectionMatrix*viewMatrix*pos;
   }
 `
-const forestFragment = common + /* glsl */ `
-  varying vec3 c,p;
+const forestFragment=common+/* glsl */`
+  centroid varying vec3 c,p;
   void main(){
-    vec3 result=mist(max(c,.001),p);
-    result*=.73+.27*noise2(p.xy*6.+p.z*4.);
-    result*=.73+.27*smoothstep(.35,3.,p.y);
-    gl_FragColor=vec4(result,1.);
+    vec3 result=max(c,.0003);
+    result*=.64+.45*noise2(p.xy*9.+p.z*6.);
+    result*=.65+.35*smoothstep(.35,3.,p.y);
+    gl_FragColor=vec4(mist(result,p),1.);
   }
 `
 
 export function makeForest(scene) {
-  const rand = random(92)
-  const material = shader(forestVertex, forestFragment, {}, { side: T.DoubleSide })
-  const sets = Array.from({length: 9}, (_, i) => ({
-    geometry: winterFir(Math.floor(i/3),rand), entries: [],
+  const rand=random(92)
+  const material=shader(forestVertex,forestFragment,{}, {side:T.DoubleSide})
+  const sets=Array.from({length:12},(_,i)=>({
+    geometry:winterFir(Math.floor(i/3),random(860+i%3)),entries:[],
   }))
-  const tmp = new T.Object3D()
+  const tmp=new T.Object3D()
   function tree(x,z,h,level) {
-    const y=terrain(x,z)-.63
+    const y=terrain(x,z)-.76
     tmp.position.set(x,y,z)
     tmp.rotation.y=rand(0,TAU)
-    tmp.scale.set(h*rand(.85,1.3),h,h*rand(.83,1.24))
+    tmp.scale.set(h*rand(1.,1.37),h,h*rand(1.,1.34))
     tmp.updateMatrix()
-    const set = sets[level*3+Math.floor(rand(0,3))]
-    set.entries.push({ mat:tmp.matrix.clone(), sphere:new T.Sphere(v(x,y+h*.46,z),h*.61) })
+    const variation=Math.floor(rand(0,3))
+    const entry={mat:tmp.matrix.clone(),sphere:new T.Sphere(v(x,y+h*.46,z),h*.61),level}
+    for(let l=level;l<=Math.min(3,level+1);l++)sets[l*3+variation].entries.push(entry)
   }
-  // 手排几棵前景冷杉，在右侧林隙里露出小屋。
-  for (const [x,z,h] of [
-    [-12.97,-2.37,14.83],[-13.2,-8,11.4],[-16.5,-14.8,12],[-12.8,-16.7,8.6],
-    [-9.4,-19.3,7.6],[20.3,-16,10.4],[20,-20.5,11.6],[10.6,-24.6,6.6],
-    [17.95,-23.4,7.4],[14.48,-21.1,4.69],[10.72,-20.5,2.74],[9.6,-27.6,4.3],[25.5,-18.2,13.1],
+  // 前景只用几棵大树框住林间空地，在右边的林隙里露出小屋。
+  for(const [x,z,h] of [
+    [-12.96,-2.37,14.83],[-13.2,-8,10.64],[-16.5,-14.8,12],[-12.8,-16.7,8.6],
+    [-9.4,-19.3,7.6],[20.3,-16,8.36],[20,-20.5,9.3],[10.6,-24.6,6.6],
+    [17.95,-23.4,7.4],[15.1,-21.1,5.32],[10.36,-20.5,2.56],[9.6,-27.6,4.3],[25.5,-18.2,11.2],
   ]) tree(x,z,h,0)
-  for (let i=0;i<520;i++) {
-    const d=i<76?rand(22,39):i<242?rand(37,57):rand(51,88)
+  for(let i=0;i<830;i++){
+    const d=i<124?rand(22,39):i<378?rand(37,57):rand(51,88)
     const a=i*2.39996+rand(-.25,.25)
     const p=polar(d,a)
     const k=p.x/(18-p.z)
-    if (p.z<0 && k>.241 && k<.402 && p.z>-33) continue
-    if (d<32 && p.z<0 && Math.abs(k)<.25) continue
-    let h=rand(5.1,15.2)*(1+Math.sin(a*5.2)*.16)
-    if (p.z<0 && Math.abs(k)<.41) h*=.63
-    tree(p.x,p.z,h,d<25?0:d<46?1:2)
+    if(p.z<0&&k>.224&&k<.425&&p.z>-33)continue
+    if(d<32&&p.z<0&&Math.abs(k)<.25)continue
+    let h=rand(6.7,13.9)*(1+Math.sin(a*5.2)*.16)
+    if(p.z<0&&Math.abs(k)<.41)h*=.54
+    if(p.z<0&&k>.41)h*=.74
+    tree(p.x,p.z,h,d<32?1:d<48?2:3)
   }
   for(const [x,z,h] of [
     [-12.3,-21.7,6.72],[-11.3,-23.8,7.81],[-15.4,-31.4,11.8],[-12.3,-9.7,7.3],
-    [-21.2,-21.1,13.1],[-15.4,-12.7,9.8],[18.9,-16.1,8.9],[12.27,-17.96,3.6],
+    [-21.2,-21.1,13.1],[-15.4,-12.7,9.8],[18.9,-16.1,8.9],[13.16,-17.96,3.71],
     [10.7,-22.4,6.52],[9.74,-22.16,3.15],[16.27,-17.4,5.3],[19.1,-19.4,9.8],
-  ]) tree(x,z,h,1)
+  ])tree(x,z,h,1)
   for(const set of sets) {
-    set.object = new T.InstancedMesh(set.geometry, material, set.entries.length)
+    set.object=new T.InstancedMesh(set.geometry,material,set.entries.length)
     scene.add(set.object)
+    set.object.count=0
     set.object.frustumCulled=false
     set.object.instanceMatrix.setUsage(T.DynamicDrawUsage)
   }
-  const frustum = new T.Frustum()
-  const transform = new T.Matrix4()
-  function update(camera) {
+  const frustum=new T.Frustum()
+  const transform=new T.Matrix4()
+  function update(camera,quality) {
     frustum.setFromProjectionMatrix(transform.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse))
-    for (const { entries,object } of sets) {
+    const eye=camera.position
+    const radius=Math.hypot(eye.x,eye.z)
+    for (const [i,{entries,object}] of sets.entries()) {
       let count=0
-      for(const {mat,sphere} of entries) {
-        if (!frustum.intersectsSphere(sphere)) continue
-        const p=sphere.center, eye=camera.position
-        // 镜头拉远时不让身后的远树突然遮住主体。
-        if (p.x*eye.x+p.z*eye.z > 0 && Math.abs(p.x*eye.z-p.z*eye.x)<11*Math.hypot(eye.x,eye.z)) continue
+      for(const {mat,sphere,level} of entries) {
+        const use=quality<.85?Math.min(3,level+1):level
+        if(use!==Math.floor(i/3)||!frustum.intersectsSphere(sphere))continue
+        const p=sphere.center
+        if(p.x*eye.x+p.z*eye.z>0&&Math.abs(p.x*eye.z-p.z*eye.x)<9*radius)continue
         object.setMatrixAt(count++,mat)
       }
       object.count=count
-      object.instanceMatrix.needsUpdate=true
+      if(count)object.instanceMatrix.needsUpdate=true
     }
   }
-  return { update }
+  return {update}
 }
