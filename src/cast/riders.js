@@ -81,7 +81,8 @@ export function animateDeer(a,f,b) {
     -.117*listen+.156*nuzzle+.096*watch+.228*snap+.089*shake*Math.sin(e*23.827),'YXZ')
   a.nose.position.z+=.012*Math.sin(clock*11.667)*(idle+push+shelter)+(.007+.004*pulse(11.667))*nuzzle
   const melt=hold(2.844,3.073,3.668,4,e)*(1-nuzzle)
-  a.hornSnow.scale.setScalar(1-.14*melt)
+  a.hornSnow.scale.y=1-.072*melt
+  a.hornSnow.position.y-=.004*melt
   for(const [i,ear] of a.ears.entries()){
     const side=i*2-1
     const twitch=arc(.112,.476,e-.167*i)+arc(75.744,76.154,t-.249*i)
