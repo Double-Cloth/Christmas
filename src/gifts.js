@@ -2,7 +2,7 @@ import * as T from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { clamp, common, group, instances, mesh, mix, random, shader, smooth, uniforms, v } from './shared.js'
 import { joinParts } from './craft.js'
-import { makeWrapping } from './wrapping.js'
+import { landTime, makeWrapping, wrapBounce } from './wrapping.js'
 import { slots } from './selection.js'
 import { reflection, worldVertex } from './materials.js'
 import { fallenNeedles, terrain } from './clearing.js'
@@ -51,7 +51,7 @@ const paperFragment=reflection+/* glsl */`
 `
 
 const clearSpace=[[-1.63,3.85,-.19],[.86,4.33,.16],[2.25,3.81,.22]]
-const release=[63.15,67.15,70.55],touch=[66.04,69.63,72.12]
+const release=[63.15,67.15,70.55]
 const cloth={train:'#124632',musicBox:'#711e35',letter:'#74253b',whale:'#103d5e',camera:'#265043',cleats:'#53333d'}
 
 export function clearances({w,h,d}) {
@@ -177,7 +177,7 @@ function parcel(parent,spec,index,m,clearing) {
     const active=gift?.slot===slot
     const age=active?gift.age:0
     const press=hover===slot&&story==null
-    const arrival=t-touch[index]
+    const arrival=t-landTime[index]
     const portrait=active&&gift.id==='camera'
     const destination=portrait?photoStage:travel
     const sidestep=portrait&&index<2
@@ -192,10 +192,7 @@ function parcel(parent,spec,index,m,clearing) {
     body.rotation.y=mix(yaw,portrait?photoAngle:turn,moving)
     clearing.contact(index,pos.x,pos.z,smooth(-.18,.012,arrival)*Number(body.visible),moving*(destination.z-z))
     const tap=lidTap(action,index)
-    const settle=arrival>=0?Math.sin(arrival*23)*Math.exp(-arrival*7):0
-    const help=index===1?Math.exp(-(((t-69.84)*6)**2)):index===0?Math.exp(-(((t-66.57)*8)**2)):0
-    const snoot=index===2?Math.exp(-(((t-73.26)*7)**2)):0
-    const shake=settle+help+snoot+tap
+    const shake=wrapBounce(index,t,tap)
     if(!body.visible)return
     body.position.y-=.011*tap
     if(lining!==box.id) {

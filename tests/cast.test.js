@@ -16,7 +16,7 @@ import { v } from '../src/shared.js'
 import { makeCast } from '../src/cast/index.js'
 import { EYE, LIGHT } from '../src/cast/sculpt.js'
 import { capLift, pressureUniforms } from '../src/cast/pressure.js'
-import { along, blocking, goldBeat, hold, liftFrame } from '../src/cast/blocking.js'
+import { along, blocking, goldBeat, hold, liftFrame, parcelBeat } from '../src/cast/blocking.js'
 import { hoofContact, hoofOffset, trot } from '../src/cast/riders.js'
 import { forks, handhold, loaded, perchRadius, perchWidth } from '../src/cast/climb.js'
 import { rigging } from '../src/cast/hoist.js'
@@ -753,6 +753,86 @@ function stageGift(id) {
   contents.prepare(round)
   return {packs,round,contents}
 }
+
+test('正反 60 Hz 松鼠先抓白盒盖再踩稳，指腹跟住结翼回弹，落雪后再回树杈',()=>{
+  const {packs,round}=stageGift('train')
+  const box=packs.boxes.ivory,lid=box.lid.parent,fold=box.body.getObjectByName('结翼3')
+  const target=branchContact().get('home')
+  const toes=squirrel.legs.map(l=>vertices(squirrel,l.end,p=>p.y<-.009))
+  const nails=squirrel.arms.map(l=>vertices(squirrel,l.end))
+  const ray=new Raycaster(v(),v(0,-1,0)),up=v(0,1,0),point=v()
+  for(const dir of [1,-1]){
+    const traces=[null,null]
+    let hanging=0,standing=0,help=0,step=0
+    for(let frame=0;frame<=355;frame++){
+      const t=66.263+(dir===1?frame:355-frame)/60
+      const b=run(t)
+      packs.update({story:t,work:b,round})
+      box.body.updateWorldMatrix(true,true)
+      const toLid=lid.matrixWorld.clone().invert()
+      const grab=b.parcel?.grip===1
+      if(grab){
+        for(const [i,arm] of squirrel.arms.entries()){
+          const p=world(arm.end)
+          ray.ray.origin.copy(p)
+          const first=ray.intersectObject(box.body,true)[0]
+          assert.ok(first&&Math.abs(first.distance-.049)<.001)
+          const plane=toLid.clone().multiply(arm.end.matrixWorld)
+          const depth=Math.min(...nails[i].map(q=>point.copy(q).applyMatrix4(plane).y-.136))
+          assert.ok(Math.abs(depth)<.001)
+          assert.equal(arm.upper.userData.stretch,1)
+        }
+      }
+      if(t>=68.16&&t<=70.099){
+        const pin=fold.localToWorld(v().fromBufferAttribute(fold.geometry.attributes.position,5*63+35))
+        const arm=squirrel.arms[0]
+        const d=Math.min(...nails[0].map(q=>point.copy(q).applyMatrix4(arm.end.matrixWorld).distanceTo(pin)))
+        assert.ok(d<.002)
+        assert.equal(arm.upper.userData.stretch,1)
+        help++
+      }
+      for(const [j,leg] of squirrel.legs.entries()){
+        const mark=b.squirrelFeet[j]
+        const foot=leg.end.localToWorld(leg.pad.clone())
+        near(mark.point,foot,.001)
+        assert.equal(leg.upper.userData.stretch,1)
+        if(!mark.weight){
+          assert.equal(mark.kind,'air')
+          if(t>=parcelBeat.catch&&t<parcelBeat.stand){
+            assert.ok(grab)
+            hanging++
+          }
+          traces[j]=null
+          continue
+        }
+        if(mark.kind==='branch'){
+          near(foot,target.tip.localToWorld(target.feet[j].clone()),.003)
+        }else if(mark.kind==='snow'){
+          near(foot,v(foot.x,terrain(foot.x,foot.z),foot.z),.001)
+          step++
+        }else{
+          assert.equal(mark.kind,'lid')
+          ray.ray.origin.copy(foot).addScaledVector(up,.032)
+          const first=ray.intersectObject(box.body,true)[0]
+          assert.ok(first&&Math.abs(first.distance-.032)<.001)
+          const plane=toLid.clone().multiply(leg.end.matrixWorld)
+          let gap=Infinity
+          for(const q of toes[j]){
+            point.copy(q).applyMatrix4(plane)
+            assert.ok(point.x>.32&&point.x<.575&&point.z>.128&&point.z<.49)
+            gap=Math.min(gap,point.y-.136)
+          }
+          assert.ok(Math.abs(gap)<.001)
+          foot.applyMatrix4(toLid)
+          standing++
+        }
+        if(traces[j])near(foot,traces[j],.001)
+        traces[j]=foot
+      }
+    }
+    assert.ok(hanging>=32&&standing>=340&&help>=115&&step>=15)
+  }
+})
 
 test('正反 60 Hz 雪兔分跳上观车板，趾垫不出边，收起时左轨下缘让开两条铜槽',()=>{
   const {packs,round,contents}=stageGift('train')
