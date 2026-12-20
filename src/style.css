@@ -189,13 +189,19 @@ button.panel:focus-visible {
   letter-spacing: .025em; white-space: nowrap;
 }
 #play small { padding: 2px 0 2px 12px; border-left: 1px solid #eef6ff5c; }
+#play.raised {
+  max-width: calc(100% - var(--left) - var(--right));
+  height: auto; min-height: var(--bar); padding-block: 4px;
+  justify-content: center; flex-wrap: wrap; row-gap: 0;
+}
 #player {
   max-width: calc(100% - var(--left) - var(--right) - 168px);
   width: min(546px, 55vw); font-size: 14px; letter-spacing: .025em;
 }
 #player time { min-width: 38px; text-align: center; }
+#player time, #player small { flex: none; }
 #player small { margin-left: 4px; }
-#skip { width: 54px; letter-spacing: .08em; }
+#skip { width: 54px; min-width: max-content; padding-inline: 4px; white-space: nowrap; letter-spacing: .08em; }
 #seek {
   appearance: none; background: none; display: block; height: 44px; width: auto; min-width: 44px;
   padding: 0; margin: 0 6px 0 16px; flex: 1; cursor: pointer; touch-action: none; border-radius: 22px;
@@ -356,6 +362,12 @@ button.panel.raised { bottom: calc(var(--bottom) + var(--row)); }
 #player.tight #skip { width: 44px; font-size: 13px; }
 #player.tight #seek { margin: 0 2px 0 5px; }
 #player.tight small, #player.tight time { margin-left: 0; min-width: 32px; font-size: 12px; letter-spacing: 0; }
+#player.tight small { margin-left: 2px; }
+#player.stacked { flex-wrap: wrap; height: auto; padding-top: 7px; }
+#player.stacked :is(time,small) {
+  order: -1; width: 50%; margin: 0; text-align: right; box-sizing: border-box;
+}
+#player.stacked small { text-align: left; padding-left: 4px; }
 @media (orientation: portrait) {
   #play.raised ~ #hint { bottom: calc(var(--bottom) + 2 * var(--row)); }
 }
@@ -366,6 +378,10 @@ button.panel.raised { bottom: calc(var(--bottom) + var(--row)); }
   #caption.final-line { font-size: 13px; letter-spacing: .052em; }
 }
 @media (max-width: 286px) {
+  :root { --edge: 8px; }
+  #play { padding-inline: 8px; gap: 4px; letter-spacing: 0; }
+  #play small { padding-left: 5px; }
+  #player.tight #seek { margin-inline: 3px 0; }
   #back { padding-inline: 9px; gap: 4px; font-size: 13px; }
 }
 @media (max-height: 460px) and (orientation: landscape) {

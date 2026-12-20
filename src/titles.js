@@ -269,6 +269,12 @@ export function titles(rig,picker,contents) {
           size=caption.getBoundingClientRect()
         }
       }
+      // 大字或矮横屏里，短句也可能因侧栏太窄而超出上边缘。此时借用整幅可读宽度。
+      const room=Math.min(area.tools.top,area.bounds.top)-12-Math.max(area.top+2,short?12:pad)
+      if(size.height>room){
+        caption.classList.add('paragraph')
+        return paragraph(kind,pad)
+      }
       width=Math.ceil(size.width)
       height=Math.ceil(size.height)
     }else if(item===null||caption.classList.contains('paragraph'))return
