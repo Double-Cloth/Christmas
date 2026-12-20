@@ -306,14 +306,14 @@ function roosts(root,plan) {
     mid.y-=rise
     // 轴座从右侧绕到横梁正下方，给回收中的左索让出侧摆余量。
     if(b===rigging.pin)mid.x+=.119
-    // 冰晶下的脚杈绕向灯背，红球下的脚杈从灯座下面绕到承重爪心。
+    // 冰晶下的脚杈绕向灯背。红球下的主杈向外弓起，给线头留出从灯座下方穿过的空间。
     if(id==='rebound')mid.add(v(.038,-.44,-.151))
     if(id==='ice1')mid.x+=.178
     if(id==='down3')mid.z-=.101
     if(id==='ice2')mid.x-=.156
     // 绒结两条长尾会随风摆到枝梢前面。两级承重木沿左下侧拐弯，留出完整的摆幅。
     if(tie)mid.set(1.086,mid.y+.015,2.088)
-    if(id==='red')mid.y-=.126
+    if(id==='red')mid.add(v(0,.104,.215))
     const path=tie?[origin,mid,end.clone().add(v(-.31,-.128,-.126)),end]:[origin,mid,end]
     const curve=new T.CatmullRomCurve3(path)
     const bearingWeight=id||mount
@@ -378,6 +378,7 @@ function roosts(root,plan) {
           tip.lerp(stem,.664)
           tip.y=Math.max(end.y-.019,tip.y)
         }
+        if(id==='red3'&&i===3)tip.y+=.041
         rails.push({a:stem,b:tip,r:.043})
         // 第二条横向攀枝的扇形针尖伸到主梢两侧，另给宽端留出横向弧度。
         if(id==='climb2'){
@@ -481,6 +482,7 @@ function roosts(root,plan) {
         const inward=(id==='down3'||id==='rebound')&&side===1
         const q=tie?along(axle,bearing,.043,y*1.26,z*.71):
           along(axle,bearing,inward?-.018-x*.57:x,y,z)
+        if(id==='climb2'&&side===1&&i===2)q.y-=.059
         s.string(tip,'#392d23',WOOD,[[...p,.011],[...q,.001]],{sides:5,rings:3})
         spray(tip,null,p,q,stem(.463,.972)*(dock?.45:tie?.395:inward?.616:id==='mirror'?.623:1),bed.y-(folded?.098:dock?.044:.017))
       }
