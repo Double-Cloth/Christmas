@@ -395,7 +395,8 @@ jobs:
             const length=localFile()
             await guard()
             const link=server+'/'+repo+'/commit/'+sha
-            const stamp='<!-- starfall:'+run+':'+sha+':'+length+':'+EXE_HASH+' -->'
+            const mark=(bytes,hash)=>'<!-- starfall:'+run+':'+sha+':'+bytes+':'+hash+' -->'
+            const stamp=mark(length,EXE_HASH)
             const body=['《星落圣诞夜》 '+tag,'[提交 '+sha+']('+link+') · [打开网页版]('+page+')',
               '下载 '+exe+' 和 '+sums+' 到同一目录，Windows x64 便携版无需安装，当前未做代码签名。',
               '先在该目录打开 PowerShell，运行下列命令，将 Hash 与校验清单中同名文件的 SHA256 逐字比对。相符后再双击运行。',
@@ -432,6 +433,11 @@ jobs:
               await guard()
               const ready=findRelease()
               check(ready?.draft&&ready.id===release.id,'草稿身份发生变化')
+              // 站点和版本复核期间，维护者也可能编辑草稿。只发布刚刚验过的那两份附件。
+              check(ready.body?.includes(mark(size,digest)),'草稿的运行标记已变化')
+              const confirmed=inspect(ready,size,digest)
+              check(confirmed.size===2&&[exe,sums].every(name=>confirmed.get(name).id===assets.get(name).id),
+                '草稿附件发生变化，停止发布')
               gh(['release','edit',tag,'--repo',repo,'--draft=false','--latest'])
               release=findRelease()
               check(release&&!release.draft&&latest()?.release.id===release.id,'发布后未确认 Latest 与本次提交一致')
