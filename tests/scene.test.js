@@ -182,3 +182,49 @@ test('巡游降速不影响直接拖动，松手余量与帧率无关，短途�
     assert.deepEqual(rig.freeView(), rig.front())
   }
 })
+
+test('幼枝三个短梢扎在母轴节点上，次生针根逐一落在对应短梢上', () => {
+  const root = new Group()
+  makeFir(root, planTree())
+  const mesh = root.children.find(o => o.geometry?.attributes.growth?.getW(0) < 0)
+  const { position, detail } = mesh.geometry.attributes
+  // 局部的第三维存在 detail.x。position.z 是沿母枝的生长位置，枝梢和针根须共用它。
+  const point = i => new Vector3(position.getX(i), position.getY(i), detail.getX(i))
+  const center = i => point(i).add(point(i + 1)).add(point(i + 2)).add(point(i + 3)).multiplyScalar(.25)
+  const joints = new Map()
+  const buds = []
+  for (let i = 0; i < position.count; i++) {
+    if (detail.getW(i) || detail.getY(i)) continue
+    const at = position.getZ(i)
+    if (joints.has(at)) {
+      buds.push(i)
+      i += 11  // 短梢有三个四边形截面
+    } else {
+      joints.set(at, center(i))
+      i += 3
+    }
+  }
+  assert.equal(buds.length, 3)
+  for (const [j, start] of buds.entries()) {
+    const at = position.getZ(start)
+    const foot = center(start)
+    const end = center(start + 8)
+    assert.ok(joints.get(at)?.distanceTo(foot) < 1e-7)
+    assert.ok(end.distanceTo(foot) > .14)
+    assert.ok(center(start + 4).distanceTo(foot.clone().lerp(end, .5)) < 1e-7)
+    const next = buds[j + 1] ?? position.count
+    const stem = new Line3(foot, end)
+    let last = 0, needles = 0
+    for (let i = start; i < next; i++) {
+      assert.equal(position.getZ(i), at)
+      if (detail.getW(i) !== -1 || detail.getY(i)) continue
+      const base = point(i).lerp(point(i + 1), .5)
+      const t = stem.closestPointToPointParameter(base)
+      assert.ok(t > last && t < 1)
+      assert.ok(stem.at(t, new Vector3()).distanceTo(base) < 1e-7)
+      last = t
+      needles++
+    }
+    assert.equal(needles, 9)
+  }
+})

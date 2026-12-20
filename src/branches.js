@@ -440,7 +440,9 @@ export function youngShoots(twigs) {
       const first=i<2, upper=smooth(1.82,4.49,y)
       const size=bud(.823,1.15)*Math.min(.431,y*.381)*(1-.28*upper)
       const b=a.clone().add(polar(size,angle,bud(.26,.87)*size))
-      const begin=trunkTime(y)+(first?.092:.039)+bud(.01,.105)
+      // 斜出的短枝先舒开，直立的长梢多等一拍，让顶芽领着侧枝往上长。
+      const lag=(.06+.19*smooth(.15,.31,b.y-a.y))*smooth(.54,.985,y)*(1-upper)
+      const begin=trunkTime(y)+(first?.092:.039)+bud(.01,.105)+lag
       const end=begin+(first?.83:.56)-.139*upper
       const target=polar(Math.min(1.28,span(y)*.83),angle,Math.max(y,1.38))
       let cover,nearest=Infinity

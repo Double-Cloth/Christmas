@@ -75,10 +75,11 @@ const needleVertex = basis + /* glsl */ `
     if(sprout<=0.){gl_Position=vec4(2.,2.,2.,1.);return;}
     vec3 shoot=axis;
     if(baby) {
-      float unfold=smoothstep(.09,.91,f);
+      float unfold=smoothstep(.064,.84,f);
       shoot=mix(vec3(axis.x*.069,length(axis)*.84,axis.z*.069),axis,unfold);
-      // 主轴加粗后向外伸展，避免低处幼针过早被树皮吞没。
-      shoot.xz*=1.+.871*smoothstep(11.97,15.92,uGrowth)*(1.-smoothstep(1.54,2.85,origin.y));
+      // 主轴加粗时先舒开幼针，低层木枝伸长时再往外展，直到成冠接替。
+      float reach=.871*smoothstep(11.97,15.92,uGrowth)+.469*smoothstep(14.38,16.07,uGrowth);
+      shoot.xz*=1.+reach*(1.-smoothstep(1.54,2.85,origin.y));
     }
     vec3 z=normalize(shoot);
     mat3 frame=localFrame(z,traits.y);
@@ -96,7 +97,7 @@ const needleVertex = basis + /* glsl */ `
     vec3 p=origin+sprout*(shoot*min(position.z,f/.8)+frame*vec3(position.xy*spread,detail.x)*traits.x*sqrt(spread));
     if(baby){
       float d=min(position.z,f/.8);
-      p.y-=length(shoot)*.154*sprout*smoothstep(.18,.91,f)*sin(d*PI);
+      p.y-=length(shoot)*(.156+.107*traits.y)*sprout*smoothstep(.18,.91,f)*sin(d*PI);
     }
     p=yieldBranch(p);
     p+=breeze(p,daylight.y*.41*detail.y*spread*sprout);
@@ -127,7 +128,7 @@ const needleVertex = basis + /* glsl */ `
     if(baby){
       // 低处幼枝还没被树冠盖住时，雪地反光仍可照到针尖。
       float reflected=smoothstep(13.14,15.46,uGrowth)*(1.-smoothstep(1.55,2.65,origin.y));
-      c+=(vec3(.022,.054,.027)+vec3(.029,.061,.043)*reflected)
+      c+=(vec3(.022,.054,.027)+vec3(.049,.118,.083)*reflected)
         *(1.-smoothstep(15.53,18.28,uGrowth))*(.41+.59*t);
     }
     gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
@@ -299,6 +300,43 @@ function needles(count,level,segments=1) {
     if(j<segments){
       const next=b-k+(k+1)%4
       indices.push(b,next,b+4,next,next+4,b+4)
+    }
+  }
+  // 幼株在已有枝节上抽出三支短梢。梢根和母枝共用轴向参数，展开、回弯与退叶时保持相接。
+  const forks=segments===6?[[2,1,.153],[3,-1,.187],[4,1,.149]]:[]
+  for(const [slot,side,size] of forks){
+    const z=slot/segments
+    const axis=v(side*size,rand(.027,.068),rand(.062,.115))
+    const x=v(-axis.z,0,axis.x).normalize(),y=x.clone().cross(axis).normalize()
+    for(let j=0;j<=2;j++)for(let k=0;k<4;k++){
+      const a=k*TAU/4
+      const n=x.clone().multiplyScalar(Math.cos(a)).addScaledVector(y,Math.sin(a))
+      const base=axis.clone().multiplyScalar(j*.5).addScaledVector(n,.0052-.0017*j)
+      const b=push(base,n,z,0,.59)
+      if(j<2){
+        const next=b-k+(k+1)%4
+        indices.push(b,b+4,next,next,b+4,next+4)
+      }
+    }
+    for(let i=0;i<9;i++){
+      const f=(i+rand(.26,.91))/9
+      const root=axis.clone().multiplyScalar(f)
+      const dir=axis.clone().normalize().multiplyScalar(.42+.53*f)
+        .addScaledVector(x,i%2?.77:-.83).addScaledVector(y,rand(-.38,.83)).normalize()
+      const width=v(-dir.z,0,dir.x).normalize(),n=width.clone().cross(dir).normalize()
+      const length=rand(.071,.117),lum=rand(.79,1.13)
+      for(const q of [0,.58,1]){
+        const mid=root.clone().addScaledVector(dir,length*q).addScaledVector(y,.013*q*q)
+        if(q===1){
+          const tip=push(mid,n,z,q,lum)
+          indices.push(tip-2,tip-1,tip)
+        }else{
+          const w=.0056*(1-.19*q)
+          const left=push(mid.clone().addScaledVector(width,-w),n,z,q,lum,-1)
+          push(mid.clone().addScaledVector(width,w),n,z,q,lum,1)
+          if(q)indices.push(left-2,left-1,left,left-1,left+1,left)
+        }
+      }
     }
   }
   attribute(geo,'position',points,3)
