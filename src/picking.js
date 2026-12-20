@@ -127,8 +127,10 @@ export function projector(camera,plan,tree,ornaments,cast,gifts,contents,house,s
         const part=item.targets.find(t=>t.surface===obj)
         if(part)return ready&&contents.enabled(g,part.action)?part.action:'inside'
       }
-      for(const {node,radius,action,surface} of item.targets){
-        if(!shown(node)||surface||!contents.enabled(g,action))continue
+      // 长鞋尖可能比拾取球更靠近镜头。先认整只鞋的实体，再给小屏保留原来的触摸余量。
+      // 相纸不扩大范围，空白处不会把下面的纸翻出来。
+      for(const {node,radius,action,surface,padded} of item.targets){
+        if(!shown(node)||surface&&!padded||!contents.enabled(g,action))continue
         const p=position(node),r=radius*pack.scale
         if(solid&&solid.distance+r<camera.position.distanceTo(p))continue
         consider(action,p,r,0,touch?4:2)

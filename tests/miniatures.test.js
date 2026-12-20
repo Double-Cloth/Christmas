@@ -2,6 +2,8 @@ import { after, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { Scene } from 'three'
 import { makeCamera } from '../src/camera.js'
+import { makeCast } from '../src/cast/index.js'
+import { planTree } from '../src/layout.js'
 import { eyeOf, giftView } from '../src/cinematography.js'
 import { makeContents } from '../src/contents.js'
 import { makeGifts } from '../src/gifts.js'
@@ -25,7 +27,7 @@ function studio(renderer){
   const scene=new Scene(),mats=materials(),clearing={contact(){},value:1}
   const gifts=makeGifts(scene,mats,clearing)
   const contents=makeContents(gifts,{scene,mats,clearing,renderer})
-  return {gifts,contents,rig:makeCamera()}
+  return {scene,mats,gifts,contents,rig:makeCamera()}
 }
 
 // 按观众实际秒计算连续镜头速度，保留动作切换的第一帧。没有剪接时每一帧都须检查。
@@ -112,6 +114,57 @@ test('减少动态时列车不压缩到最后一小段急驶，停拍与加速�
       previous=next
     }
     assert.ok(Math.abs((previous-distance(0,true))/railLength-2)<1e-8)
+  }
+})
+
+// 按角色着色器的两根关节权重逐点还原轮廓，耳尖、尾梢与脚底均须留在画内。
+function extent(actor,camera){
+  const bones=actor.mat.uniforms.bones.value
+  const p=v(),a=v(),b=v()
+  let limit=0
+  for(const part of actor.blocks){
+    const {bone,position}=part.geometry.attributes
+    for(let i=0;i<position.count;i++){
+      p.fromBufferAttribute(position,i)
+      a.copy(p).applyMatrix4(bones[bone.getX(i)])
+      if(bone.getZ(i)>0)a.lerp(b.copy(p).applyMatrix4(bones[bone.getY(i)]),bone.getZ(i))
+      a.project(camera)
+      limit=Math.max(limit,Math.abs(a.x),Math.abs(a.y))
+    }
+  }
+  return limit
+}
+
+test('射门前及进球、跳起、落地、回球的中景留住场边两位伙伴的完整轮廓',()=>{
+  const {scene,mats,gifts,contents,rig}=studio()
+  const cast=makeCast(scene,mats,planTree())
+  const story=makeStory({pool:['cleats'],seed:777},7177),{s}=story
+  contents.prepare(s.round)
+  for(const slot of slots){
+    story.free()
+    story.open(slot)
+    const gift=s.gift,pack=gifts.boxes[slot],item=contents.models[slot]
+    for(const reduced of [false,true])for(const action of [null,'left','right']){
+      gift.action=action
+      gift.operation++
+      for(const t of action?[1.95,2.113,2.27,2.484,2.618,2.735,3.072,3.6]:[0]){
+        gift.elapsed=t
+        gift.show=performances.cleats.show+t
+        gift.age=untying+gift.show
+        const frame={story:null,time:playSeconds('gift',gift.age),gift,round:s.round,reduced,quality:1}
+        gifts.update(frame)
+        contents.update(frame)
+        cast.update(frame)
+        for(const [w,h]of [[1366,768],[320,960]]){
+          rig.resize(w,h)
+          rig.direct(giftView(gift,pack,item,rig.freeView(),w/h,reduced))
+          for(const name of ['rabbit','squirrel']){
+            const bound=extent(cast.actors[name],rig.camera)
+            assert.ok(bound<.97,`${slot} ${action} ${w}×${h} 第 ${t} 秒 ${name} 越过安全区 ${bound}`)
+          }
+        }
+      }
+    }
   }
 })
 
