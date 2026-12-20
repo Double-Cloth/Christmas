@@ -62,6 +62,32 @@ test('五位角色都具备独立关节、近景细节和动态拾取锚点',()=
   assert.equal(robin.wings.length,2)
 })
 
+test('雪兔和松鼠仰起下巴时颏底与头顶闭合，截面朝向和外轮廓保持不变',()=>{
+  for(const actor of [rabbit,squirrel]){
+    const {geometry}=actor.blocks[0],head=actor.head.userData.bone
+    const {position,bone}=geometry.attributes
+    const faces=geometry.index.array,tri=new Triangle()
+    const ends=actor===rabbit?[[-.116,.039,.031,.035],[.14,-.024,.001,.001]]:
+      [[-.095,.046,.014,.011],[.123,-.018,.001,.001]]
+    for(const [y,z,rx,rz]of ends){
+      let area=0,count=0
+      const points=[tri.a,tri.b,tri.c]
+      for(let k=0;k<faces.length;k+=3){
+        if(bone.getX(faces[k])!==head)continue
+        for(let i=0;i<3;i++)points[i].fromBufferAttribute(position,faces[k+i])
+        if(points.some(p=>Math.abs(p.y-y)>1e-6))continue
+        assert.ok(tri.getNormal(v()).y*Math.sign(y)>.999)
+        assert.ok(points.some(p=>Math.abs(p.x)<1e-6&&Math.abs(p.z-z)<1e-6))
+        area+=tri.getArea()
+        count++
+      }
+      assert.equal(count,64)
+      const ellipse=Math.PI*rx*rz
+      assert.ok(area>.998*ellipse&&area<1.002*ellipse)
+    }
+  }
+})
+
 test('五双眼睛沿各自眼眶闭合，高光和眼珠同层，老人留一眼回应',()=>{
   for(const [id,actor] of Object.entries(cast.actors)){
     const {eyeBounds,blink}=actor.mat.uniforms

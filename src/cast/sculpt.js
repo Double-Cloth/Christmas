@@ -193,7 +193,7 @@ function spline(rows,t,k) {
   return b+.5*s*(c-a+s*(2*a-5*b+4*c-d+s*(3*(b-c)-a+d)))
 }
 
-function skin(nx,ny,fn,wrap=true) {
+function skin(nx,ny,fn,wrap=true,caps=null) {
   const geo=new T.BufferGeometry(),p=[],uv=[],index=[]
   for(let j=0;j<=ny;j++){
     for(let i=0;i<=nx;i++){
@@ -205,6 +205,19 @@ function skin(nx,ny,fn,wrap=true) {
         const k=j*(nx+1)+i,l=k+nx+1
         index.push(k,k+1,l,l,k+1,l+1)
       }
+    }
+  }
+  // 头顶和下颌沿原截面闭合。共用边上的顶点和法线，让仰头时的绒面一直延续到颏底。
+  if(caps){
+    for(const [end,axis]of caps.entries()){
+      const start=end*ny*(nx+1),center=p.length/3
+      for(let i=0;i<nx;i++){
+        const j=start+i
+        if(end)index.push(center,j,j+1)
+        else index.push(center,j+1,j)
+      }
+      p.push(axis[4]??0,axis[0],axis[3]??0)
+      uv.push(.5,end)
     }
   }
   geo.setIndex(index)
@@ -232,7 +245,7 @@ function profile(rows,opt) {
     const p=v(x,spline(rows,t,0),z)
     // 凹面、眉骨等局部起伏先进入曲面本身，法向统一由最后的截面计算。
     return opt.relief?opt.relief(p,s,t):p
-  })
+  },true,opt.caps?[rows[0],rows.at(-1)]:null)
 }
 
 // 弧形毛束、长耳、鹿角与针脚共用顺滑截面。沿弧长平行移动法向以免在拐点翻面。
@@ -515,4 +528,3 @@ export function chain(studio,parent,points) {
   }
   return {nodes,bind}
 }
-
