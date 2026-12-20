@@ -21,7 +21,7 @@ function span(a,b,r,name) {
   return {a,b,n,margin,bounds,name}
 }
 
-for(const [id,first,last] of [['red',94,98],['ice1',159,162],['star1',165,170]]){
+for(const [id,first,last] of [['red',94,98],['ice1',159,162],['ice',216,220],['star1',165,170]]){
   test(id+' 受载、复位及再落脚时，灯线、铜套、玻璃与支杈保有净空',()=>{
     const {beds,sprigs}=cast.bench.roost
     const {twig,tip,nest}=sprigs.find(s=>s.id===id)
@@ -35,7 +35,7 @@ for(const [id,first,last] of [['red',94,98],['ice1',159,162],['star1',165,170]])
       for(let i=j*7;i<(j+1)*7;i++)parts.push(span(path.getPointAt(i/steps),path.getPointAt((i+1)/steps),radius,'灯线 '+i))
     }
     const p=v(),q=v(),src=v(),other=v(),tri=new Triangle(),box=new Box3()
-    for(const story of [35.32,35.46,36.75,37.563,37.683,48.697,48.809,56.956,57.35,57.467,80]){
+    for(const story of [35.32,35.46,36.75,37.337,37.563,37.683,39.135,39.311,39.651,48.697,48.809,56.956,57.35,57.467,80]){
       cast.update({story,time:story,aspect:16/9,quality:1})
       let faces=0
       for(const {geometry:g}of bed.blocks){

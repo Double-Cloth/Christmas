@@ -5,7 +5,7 @@ import { trunkTime } from '../branches.js'
 import { along, hold, liftFrame, threadBeat } from './blocking.js'
 import { bank, carrier, cup, drawbar } from './tow.js'
 import { sled } from './reel.js'
-import { ballNest, forks, handhold, loaded, perchRadius, perchWidth } from './climb.js'
+import { ballNest, forks, handhold, iceSeat, loaded, perchRadius, perchWidth } from './climb.js'
 import { rigging, saddle } from './hoist.js'
 import { winch } from './winch.js'
 import { cradle, swing } from './star.js'
@@ -248,7 +248,7 @@ function steplift(s,bin) {
 // 接枝起点绑定到实木。根部与梢部用两根关节插值，载荷只影响末端，左右落脚杈随之下沉。
 function roosts(root,plan) {
   let random=sequence(734)
-  const stem=sequence(19)
+  const tips=sequence(19)
   let frost=sequence(1147)
   const shells=(plan?.ornaments??[]).filter(item=>item.type!=='bow')
   const beds=[],sprigs=[],rails=[]
@@ -277,7 +277,8 @@ function roosts(root,plan) {
     }
   }
   function branch(a,b,rise=.046,cushion=false,id=null,bird=null) {
-    if(count+(id==='red'?3:2)>48){
+    const cup=id==='ice1'
+    if(count+(id==='red'||cup?3:2)>48){
       beds.push(s.finish())
       s=workshop(root,'roosts')
       count=1
@@ -296,7 +297,7 @@ function roosts(root,plan) {
     const dock=id==='landing'
     const lamp=id==='ice1'||id==='red'||id==='star1'
     const mount=b===rigging.guide||b===saddle||b===rigging.pin
-    const folded=id==='red'||id?.startsWith('star')||id==='step2'||id==='ice'||id?.startsWith('down')
+    const folded=id==='red3'||id==='rebound'||id==='red'||id?.startsWith('star')||id==='step2'||id==='ice'||id?.startsWith('down')
     // 让两支从右侧抽出的栖枝接到横木同侧，给前后趾留出扣枝的凹口。
     const end=bird&&bird!=='nest'?along(z,boughs[bird].yaw,.221,0,0):id||bird||mount?z:z.clone().lerp(origin,-.108)
     const mid=origin.clone().lerp(end,.56)
@@ -304,7 +305,10 @@ function roosts(root,plan) {
     // 轴座从右侧绕到横梁正下方，给回收中的左索让出侧摆余量。
     if(b===rigging.pin)mid.x+=.119
     // 冰晶下的脚杈绕向灯背，红球下的脚杈从灯座下面绕到承重爪心。
+    if(id==='rebound')mid.add(v(.038,-.44,-.151))
     if(id==='ice1')mid.x+=.178
+    if(id==='down3')mid.z-=.101
+    if(id==='ice2')mid.x-=.156
     if(id==='red')mid.y-=.126
     const curve=new T.CatmullRomCurve3([origin,mid,end])
     const bearingWeight=id||mount
@@ -323,7 +327,9 @@ function roosts(root,plan) {
       q.y+=random(-.052,.026)
       if(mount)q.lerp(p,.612*smooth(.32,.82,u))
       if(dock)q.lerp(p,.637)
+      if(id==='rebound')q.lerp(p,.441)
       if(id==='ice1'||id==='red')q.lerp(p,.431)
+      if(id==='down3')q.z=Math.min(q.z,end.z+.029)
       if(id==='down1')q.lerp(p,.47*smooth(.7,.93,u))
       if(bird)q.y=Math.min(q.y,end.y-.043)
       rails.push({a:p,b:q,r:.011})
@@ -348,9 +354,11 @@ function roosts(root,plan) {
           ['climb1','climb2','climb3'].includes(id)?smooth(.66,.843,u):
           ['step1','return1','down3'].includes(id)?smooth(.397,.557,u):0
         tip.lerp(stem,.417*droop)
+        if(id==='down3')tip.lerp(stem,.46*smooth(.39,.71,u))
+        if(id==='ice2')tip.x=Math.min(tip.x,stem.x+.018)
         if(id==='star3'||id==='star5')tip.addScaledVector(f,-.143*droop)
         tip.y-=.064*droop
-        if(lamp){
+        if(lamp||id==='rebound'||id==='ice2'||id==='ice3'){
           tip.lerp(stem,.539)
           tip.y-=.063
         }
@@ -406,28 +414,31 @@ function roosts(root,plan) {
     if(!id)return
     const {yaw}=forks[id]
     const bed=loaded(id,0)
-    if(id==='red'){
+    if(id==='red'||cup){
       // 从两段承重木上伸出一对弯钩，围住薄铜圈。玻璃搁在铜圈的内上沿。
-      const ball=ballNest(),rim=.053,wire=.008
+      const ball=cup?iceSeat():ballNest(),rim=cup?.063:.053,wire=cup?.0064:.008
       const seat=ball.clone()
-      seat.y-=Math.sqrt((.092+wire)**2-rim*rim)
+      // 按七棱锥斜率求切点，补偿 35 边托圈的弦高，七条棱同时落在内沿。
+      const slope=.764/(3.06-1.54)
+      seat.y-=cup?3.06*(plan?.ornaments?.[4]?.radius??.117)+.000267-(rim-wire*Math.hypot(1,slope))/slope:Math.sqrt((.092+wire)**2-rim*rim)
       const cradle=s.joint(tip,...seat.clone().sub(origin))
       count++
       cradle.userData.bind=new T.Matrix4().makeTranslation(-seat.x,-seat.y,-seat.z)
       sprig.nest={cradle,seat,ball}
-      s.band(cradle,'#b3814d',METAL,rim,wire,seat.toArray(),{rot:[Math.PI*.5,0,0],sides:32})
+      s.band(cradle,'#b3814d',METAL,rim,wire,seat.toArray(),{rot:[Math.PI*.5,0,0],sides:cup?35:32})
       for(const side of sides){
         const rows=[
           [...along(bed,yaw,side*perchWidth,-.032,.087),.016],
           [...along(bed,yaw,side*.069,-.026,.181),.014],
           [...along(seat,yaw,side*.045,-.078,-.069),.011],
-          [...along(seat,yaw,side*.044,-.012,-.029),.008],
-          [...along(seat,yaw,side*.044,0,-.029),.006],
+          [...along(seat,yaw,side*(cup?.054:.044),-.012,-.029),.008],
+          [...along(seat,yaw,side*(cup?.054:.044),0,-.029),.006],
         ]
         s.string(tip,'#693a22',WOOD,rows,{sides:8,rings:14,tint:grain,bind:t=>[tip,cradle,smooth(.49,.91,t)]})
       }
     }
     const {back,below,radius}=handhold
+    const stem=id==='rebound'?sequence(3527672951):tips
     const cross=x=>along(bed,yaw,x,below,back)
     rails.push({a:cross(-.123),b:cross(.123),r:.066})
     // 横生的短杈由爪心向下扣住。木芯向两边收细后分叉，前掌落在两支平行的着力段。
@@ -454,16 +465,22 @@ function roosts(root,plan) {
         [[side*.092,-.017,.094],[side*.111,-.033,.201],[side*fan,h,length]]
       for(const [i,[x,y,z]]of shoots.entries()){
         const p=along(axle,bearing,side*.017,-.011,dock?z-.073:folded?-.016+i*.049:z-.116)
-        const q=along(axle,bearing,x,y,z)
+        // 靠近回收绳和外侧飞羽的两个脚杈，短梢朝树心抽针。
+        const inward=(id==='down3'||id==='rebound')&&side===1
+        const q=along(axle,bearing,inward?-.018-x*.57:x,y,z)
         s.string(tip,'#392d23',WOOD,[[...p,.011],[...q,.001]],{sides:5,rings:3})
-        spray(tip,null,p,q,stem(.463,.972)*(dock?.45:1),bed.y-(folded?.098:dock?.044:.017))
+        spray(tip,null,p,q,stem(.463,.972)*(dock?.45:inward?.616:1),bed.y-(folded?.098:dock?.044:.017))
       }
     }
   }
   // 每组改接的支架之后从原来的随机序列继续，其他木芯上的短梢和积雪保持原位。
   const nextBed={
+    red:[3368571366,1573575358],
     ice1:[2721583096,3978782532],
     ice2:[1563065250,1020505458],
+    ice3:[3187654872,4290584190],
+    ice:[1276995262,2400824068],
+    down1:[630006992,511063946],
     landing:[2720668390,3498990166],
     home:[306055504,4072631527],
     star2:[4134036318,843695717],
@@ -485,6 +502,9 @@ function roosts(root,plan) {
     a.z*=d
     // 结心固定在偏高的枝尖，下方足杈单独选低处木芯，连接段从腹下绕出。
     a.y-=id==='bow'?.392:.124
+    // 回跳用的短杈从飞行路线内侧绕出，最高一枝从上方木芯平伸，避开垂线。
+    if(id==='rebound')a.set(2.4,3.399,1.684)
+    if(id==='ice')a.set(-.26,6.918,.735)
     // 末级仍从帽檐会顶起的母枝长出，枝头向树内侧收，避开起升通道。
     if(id==='down3')a.set(-1.03,1.694,1.982)
     if(id==='landing')a.set(-.568,2.646,1.873)
@@ -524,11 +544,15 @@ function roosts(root,plan) {
       const occupied=bird&&b.robinRest?.id===bird
       tip.position.y=(id?-forks[id].sag*(loads?.[id]??0):occupied?-talon.sag*b.robinRest.load:0)-lift
       if(nest){
-        // 承重枝伸出母枝后，木钩再向两侧分开。红球随托圈一同展开。
+        // 承重枝伸出母枝后，木钩再向两侧分开。红球和冰晶随各自的托圈展开。
         const {cradle,seat,ball}=nest
         const unfold=binding?.end??start+.597
         cradle.scale.setScalar(Math.max(.0001,smooth(unfold+.05,unfold+.658,t)))
-        if(f.story>=16&&t<35.45){
+        if(id==='ice1'&&f.story>=16&&t<37.55){
+          b.ice.copy(cradle.localToWorld(ball.clone().sub(seat)))
+          b.iceScale=twig.scale.x*cradle.scale.x
+          b.iceTurn=forks.ice1.yaw-forks.ice.yaw
+        }else if(id==='red'&&f.story>=16&&t<35.45){
           b.red.copy(cradle.localToWorld(ball.clone().sub(seat)))
           b.redScale=twig.scale.x*cradle.scale.x
         }

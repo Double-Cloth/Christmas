@@ -235,7 +235,7 @@ test('换种和倒拖后枝、雪和演员支点共用同一组负重值，支�
   }
 })
 
-test('脚蹬让行仅转开 33 枚针梢和一盏灯，支点逆转后原版针尖、挂点、灯座和铜线逐点一致',()=>{
+test('冰晶让开 16 枚针梢，脚蹬让开 33 枚和一盏灯，逐组逆转后原版针尖、挂点、灯座和铜线逐点一致',()=>{
   assert.deepEqual([wood.length,twigs.length,snow.length],[5647,18611,9800])
 
   // f8aba61 默认骨架，按生成顺序保留到 10⁻⁷ 场景单位，覆盖所有针尖和 3601 个线缆采样。
@@ -252,6 +252,20 @@ test('脚蹬让行仅转开 33 枚针梢和一盏灯，支点逆转后原版针�
     assert.ok(Math.abs(tip.distanceTo(pivot)-length)<1e-12)
     moved.add(i)
   }
+  // 冰晶的两处落点、下锥、挂环和铜托涉及 16 枚针梢，后两簇连同枝根等长旋转。
+  // 先锁定当前所有针尖，再逆转这 16 处，复核加装铜托前的整树指纹。
+  assert.equal(hash(twigs.map(p=>round(p.b))),'14ec138ba2cd872c0f7746d8009a3e4e8579bceacf509881ee3719bebf04811b')
+  for(const [i,angle]of [[13710,.72],[14436,.39],[14438,.39],[17960,-1.12]])undo(i,twigs[i].a,angle)
+  for(const [first,last,angle]of [[16459,16464,-.37],[17874,17879,1.07]]){
+    for(let i=first;i<=last;i++)undo(i,twigs[first].a,angle)
+  }
+  assert.equal(moved.size,16)
+  for(const i of moved){
+    assert.equal(twigs[i].b.y,original[i].b.y)
+    assert.ok(twigs[i].b.distanceTo(original[i].b)>.04)
+  }
+  assert.equal(hash(original.map(p=>round(p.b))),'354c1ca74471f52336083a8509c9118e39d201ceb67750e8e0fa9d564c5100ae')
+  moved.clear()
   for(const [i,angle] of [
     [5383,-.39],[5390,.39],[5398,-.72],[5400,-.72],[5402,-.39],[5414,.72],[5416,.72],
     [5426,1.42],[5428,1.42],[8993,.72],[9002,-.39],[9004,.72],[18064,.72],[18066,.72],
@@ -266,7 +280,6 @@ test('脚蹬让行仅转开 33 枚针梢和一盏灯，支点逆转后原版针�
     assert.equal(p.y,original[i].b.y)
     assert.ok(p.distanceTo(original[i].b)>.04)
   }
-  assert.equal(hash(twigs.map(p=>round(p.b))),'354c1ca74471f52336083a8509c9118e39d201ceb67750e8e0fa9d564c5100ae')
   const current=stringLights(plan,twigs)
   assert.equal(hash(current.lights.map(l=>round([...l.pos,l.t]))),'d0401b04b39682a3135860ad01131bc1be140e9e2e305382fcf2ba0af4353c71')
   assert.equal(hash(current.cord.getPoints(3600).map(round)),'820604c5d2441956488d50b3950dda7f27bea423c19cdeb51e7ffa4d3af8b0b8')

@@ -46,6 +46,7 @@ export function growFir(plan) {
   const rand = random(112), flurry = random(562)
   const twigs = [], wood = [], snow = [], sources = [], branches=[], leaders=[]
   const delays=random(7323),turns=[]
+  const iceTip=plan.ornaments[4].point.clone().addScaledVector(up,-.35)
   const cable=v(-1.171,1.734,2.901),landing=v(-.785,2.712,2.55)
   let layer=0, branch=null
   const green = (a,b,gauge,twist,hue,begin,end,parent,at=0,free=false) => {
@@ -124,8 +125,10 @@ export function growFir(plan) {
     }
     if(!cut)powder(a,b,scale*1.03,frost,endTime+.202,first,second)
     // 绞盘上方的侧枝顺着脚蹬外缘伸展。确定各自的针数和雪量后整簇转向，避免后续随机序列错位。
-    if(!cut&&b.distanceToSquared(landing)<.225**2){
-      const turn=a.z<landing.z-.211?-.67:.669
+    const crystal=b.distanceToSquared(iceTip)<.285**2
+    const hinge=parent?.b===plan.ornaments[4].anchor&&at>.8
+    if(!cut&&(hinge||crystal||b.distanceToSquared(landing)<.225**2)){
+      const turn=hinge?1.07:crystal?-.37:a.z<landing.z-.211?-.67:.669
       turns.push({a,bend,b,leaf,bank,turn,last:twigs.length,cap:snow.length})
     }
   }
@@ -255,6 +258,7 @@ export function growFir(plan) {
     green(middle,anchor,.95,0,1,t+.29,t+.46,fork)
     const end=anchor.clone().addScaledVector(u,.195).addScaledVector(up,.095)
     // 低处挂环的短梢绕着木钩转开，给上行脚蹬让路。
+    if(item===plan.ornaments[11])end.sub(anchor).applyAxisAngle(up,-1.12).add(anchor)
     if(end.distanceToSquared(cable)<.157**2)end.sub(anchor).applyAxisAngle(up,.954).add(anchor)
     const hook=stick(anchor,end,.014,.004,t+.36,t+.52,fork)
     green(anchor,end,.86,0,.93,t+.46,t+.65,hook)
@@ -307,11 +311,13 @@ export function growFir(plan) {
 // 脚蹬经过树腰、停靠横杈、蹬离的三处空间。小针梢从根部扇开，连同原先承着的雪一起转。
 function combShoots(plan,twigs,snow) {
   const way=[[v(-1.23,1.69,2.894),.211],[v(-.813,2.713,2.632),.406],[v(-.697,3.077,2.673),.25]]
+  // 两个接力落点的冰尖先沉下去，再随双掌向上离枝。
+  way.push([v(.141,5.621,2.11),.253],[v(-.255,6.511,1.84),.247])
   const inside=p=>way.some(([c,r])=>p.distanceToSquared(c)<r*r)
   const turns=new Map()
   for(const twig of twigs) {
     const {a,b,center}=twig
-    if(!twig.free||b.z<2.2||!inside(b))continue
+    if(!twig.free||b.z<1.49||!inside(b))continue
     for(const t of [.39,-.39,.72,-.72,1.1,-1.1,1.42,-1.42,1.79,-1.79]){
       const tip=b.clone().sub(a).applyAxisAngle(up,t).add(a)
       const mid=a.clone().lerp(tip,.49)

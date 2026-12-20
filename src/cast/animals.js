@@ -360,8 +360,8 @@ const balance=[
   [31.862,.584,.594,.932],[32.884,.697,.365,1.017],[33.643,.766,.232,.977],
   [34.13,.118,-.057,.364],[34.521,.142,.079,.482],[34.958,.194,.118,.535],
   [35.374,.782,.134,.712],[35.665,1.08,.091,1.14],[36.297,.986,.106,1.25],
-  [36.887,.972,.183,1.117],[37.267,.53,.391,.896],[37.677,-.35,.322,.312],
-  [38.136,.265,.254,.384],[38.61,.275,.442,.723],[39.291,.587,.309,1.1],
+  [36.887,.972,.183,1.117],[37.267,.53,.391,.896],[37.462,.814,.206,1.102],
+  [37.674,1.243,.274,1.21],[37.851,.991,.342,1.149],[38.136,.828,.223,1.022],[38.57,1.467,.279,1.216],[38.847,.978,.406,1.156],[39.291,.587,.309,1.1],
   [39.604,.64,.516,.859],[40.042,1.111,.733,1.911],[40.463,.22,.315,2.283],
   [40.892,.372,.452,1.507],[41.457,1.057,.306,1.393],[42.42,1.33,.23,1.408],
   [43.843,1.416,.165,1.181],[44.493,1.332,.727,1.298],[44.783,1.378,.627,1.328],[44.989,1.434,.321,1.534],
@@ -425,7 +425,9 @@ export function animateSquirrel(a,f,b) {
   const red=hold(35.453,35.608,36.95,37.134,t)
   const faceRed=hold(35.389,35.59,37.218,37.359,t)
   const passRed=hold(57.264,57.443,57.567,57.737,t)
-  const ice=hold(37.552,37.749,39.335,39.628,t)
+  const ice=hold(37.611,37.743,39.35,39.554,t)
+  const holding=hold(37.321,37.572,39.749,39.975,t)
+  const liftIce=hold(38.856,39.076,39.174,39.348,t)
   const globe=hold(41.219,41.507,rigging.release,47.928,t)
   const riding=t>=41.284&&t<=47.763
   const lift=hold(45.482,45.929,47.436,47.768,t)
@@ -444,7 +446,7 @@ export function animateSquirrel(a,f,b) {
   a.cone.position.set(0,.16,.183)
   a.cone.scale.setScalar(Math.max(.0001,cozy))
   a.cone.rotation.y=clock*.92
-  const bearing=Math.max(ice,red,globe,star)
+  const bearing=Math.max(holding,red,globe,star)
   a.head.position.z-=.024*ice+.067*hold(41.042,41.235,47.854,48.003,t)+.064*grab+.021*peek
   a.head.position.y+=.024*peek
   a.body.rotation.set(.061+.38*stride*(1-.966*bearing)+.318*tumble+.011*ice-.047*globe-.253*star+.12*tug+.156*grab-.117*peek-.119*recover,
@@ -478,6 +480,11 @@ export function animateSquirrel(a,f,b) {
   a.head.rotation.y-=.741*guide+.281*red+.48*passRed
   a.head.rotation.x+=(.211-.468*hold(36.18,36.54,36.65,36.976,t))*faceRed+.051*passRed
   a.body.rotation.x-=.159*tug
+  // 提起冰晶前略收颏。回身跳下时先把头和肩退出吊杆，再探向下一处落脚点。
+  a.head.position.z-=.049*holding
+  a.body.rotation.x-=.119*holding+.178*hold(39.372,39.593,39.749,39.967,t)
+  a.head.rotation.y-=.274*ice+.656*hold(39.351,39.603,39.812,39.965,t)
+  a.head.rotation.x+=.115*ice-.168*liftIce
   if(e>=0){
     const spring=arc(.39,.617,e)+arc(1.175,1.373,e)+arc(2.821,3.052,e)+arc(3.585,3.792,e)
     const draw=hold(.946,1.169,1.288,1.529,e)+hold(2.651,2.933,3.103,3.271,e)
@@ -587,6 +594,9 @@ export function animateSquirrel(a,f,b) {
     const side=i*2-1
     const rest=v(side*(.069-.024*cozy),.131+.051*cozy+.097*stride*Math.sin(gait+i*Math.PI),.155+.044*climb)
     rest.y+=.19*tailLift+.042*(b.snap??0)-Math.min(0,seat)
+    rest.x+=side*.069*hold(37.16,37.325,41.438,41.507,t)
+    rest.z-=.014*holding
+    rest.y+=.023*hold(37.198,37.437,39.766,40.019,t)
     rest.x+=.054*side*tailLift
     let target,contact=0
     if(grab){
@@ -614,7 +624,14 @@ export function animateSquirrel(a,f,b) {
       a.arms[i].upper.position.z+=.042*raise+.027*red
       contact=red
     }
-    if(ice){target=along(b.ice,b.squirrelYaw,.091*side,-.016,-.105);contact=ice}
+    if(ice){
+      // 七个晶面左右不对称，按各自掌垫到棱面的距离收拢。
+      const reach=i===1?.9928:.9952
+      target=along(b.ice,b.squirrelYaw,(.0911*reach+.029*(1-ice))*side,-.0213*reach,-.0882*reach-.048*(1-ice))
+      a.arms[i].upper.position.z+=.046*ice+.039*liftIce
+      a.arms[i].upper.position.y+=.023*ice+.086*liftIce
+      contact=ice
+    }
     if(route?.grip){
       const {step,limb,grip}=route
       const amount=hold(.01+.058*i,.156+.042*i,.596+.017*i,.852+.047*i,step)
@@ -677,6 +694,8 @@ export function animateSquirrel(a,f,b) {
       contact=edge
     }
     let hint=edge?v(side*(.557+1.116*edge),-1+1.58*edge,-.35-.29*edge):null
+    const reachOut=hold(40.63,40.887,41.317,41.507,t)
+    if(reachOut)hint=v(side*(.557+1.63*reachOut),-1,-.35+.61*reachOut)
     if(bendRed)hint=v(side*(.557+1.969*bendRed),-1+.292*bendRed,-.35-.5*bendRed)
     const high=i===0?b.listen?.elbow:0
     if(high)hint=v(-.557-1.016*high,-1+2.15*high,-.35+1.5*high)

@@ -515,7 +515,7 @@ test('踏板、双爪、攀枝和接礼的拟音对齐实际受力，腾空期�
     assert.ok(both(marks,'branch')&&marks[0].id===marks[1].id)
     assert.ok(at(t-.002).squirrelFeet.some(p=>!p.weight))
     return marks[0].id
-  }),['climb2','climb3','climb4','climb5','bow','climb5','red3','red','ice1','ice2','ice3','ice','down1','down3'])
+  }),['climb2','climb3','climb4','climb5','bow','climb5','red3','red','rebound','ice1','ice2','ice3','ice','down1','down3'])
   for(const [key,index,voice,start] of [
     ['bow',3,'ribbon',33],['red',14,'hook',36],['ice',4,'crystal',39],['globe',0,'hook',47],
   ]){
