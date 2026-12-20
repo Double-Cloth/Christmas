@@ -150,7 +150,6 @@ test('松鼠逐枝双手贴住套筒，转脸和收掌都让开星角，手臂�
   const times=Array.from({length:219},(_,i)=>48.53+i/60)
   for(const t of [...times,...times.toReversed()]){
     const b=run(t)
-    if(!b.starGrip&&t<51)continue
     local.copy(star.matrixWorld).invert()
     const gap=[Infinity,Infinity]
     for(const d of points){
@@ -202,6 +201,51 @@ test('知更鸟抬头寻环，衔住前张喙，对准提耳后受力再起飞�
           p.applyMatrix4(local)
           if(insideStar(p))assert.fail(`${t} 秒羽毛碰到星角 ${p.toArray()}`)
         }
+      }
+    }
+  }
+})
+
+test('金星从绞盘上行时空叉避开星面，归巢枝不横穿扶星和回程的松鼠',()=>{
+  const {beds,sprigs}=cast.bench.roost
+  const list=[]
+  const {head,eyes,nose}=cast.actors.squirrel
+  const local=new Matrix4(),p=v(),q=v()
+  for(const bed of beds){
+    const ids=new Set()
+    for(const s of sprigs){
+      if(!bed.nodes.includes(s.twig)||!s.id?.startsWith('star')&&s.id!=='crown'&&s.bird!=='nest')continue
+      ids.add(s.twig.userData.bone)
+      ids.add(s.tip.userData.bone)
+    }
+    const bones=bed.mat.uniforms.bones.value
+    for(const mesh of bed.blocks){
+      const {position,bone}=mesh.geometry.attributes
+      for(let i=0;i<position.count;i++){
+        const k=bone.getX(i)
+        if(!ids.has(k))continue
+        list.push({a:v().fromBufferAttribute(position,i),from:bones[k],to:bones[bone.getY(i)],w:bone.getZ(i)})
+      }
+    }
+  }
+  assert.ok(list.length>2000)
+  for(const dir of [1,-1]){
+    for(let i=0;i<=167;i++){
+      const n=dir===1?i:167-i
+      const t=n<108?48.114+n/30:55.166+(n-108)/30
+      run(t)
+      local.copy(star.matrixWorld).invert()
+      const center=at(head),chin=at(nose),left=at(eyes[0]),right=at(eyes[1])
+      for(const {a,from,to,w} of list){
+        p.copy(a).applyMatrix4(from)
+        if(w)p.lerp(q.copy(a).applyMatrix4(to),w)
+        if(Math.abs(p.y-center.y)<.219&&(p.distanceToSquared(center)<.11**2||
+          p.distanceToSquared(chin)<.023**2||p.distanceToSquared(left)<.027**2||p.distanceToSquared(right)<.027**2)){
+          assert.fail(`${t} 秒枝尖擦脸 ${p.toArray()}`)
+        }
+        if(Math.abs(p.y-star.position.y)>.59)continue
+        p.applyMatrix4(local)
+        if(insideStar(p)||tubeGap(p)<0)assert.fail(`${t} 秒空载脚杈碰星 ${p.toArray()}`)
       }
     }
   }

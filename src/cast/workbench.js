@@ -192,6 +192,7 @@ function roosts(root,plan) {
     const start=Math.max(17.875+.102*origin.x,trunkTime(origin.y)+1.195)
     const bind=t=>[twig,tip,smooth(0,1,t)]
     sprigs.push({twig,tip,binding,start,id,bird,origin})
+    const nearStar=id?.startsWith('star')||id==='step2'
     const end=id||bird?z:z.clone().lerp(origin,-.108)
     const mid=origin.clone().lerp(end,.56)
     mid.y-=rise
@@ -225,9 +226,11 @@ function roosts(root,plan) {
         if(shells.some(o=>tip.distanceToSquared(o.point)<(o.radius+.054)**2))continue
         // 朝攀爬通道的短梢向下抽针，尾根随换脚贴近枝面时，针尖仍在承重段下方。
         const snow=u<.66&&i%3!==0&&Math.abs(tip.y-stem.y)<.57*tip.distanceTo(stem)
-        const droop=['climb1','climb2','climb3','star1'].includes(id)?smooth(.66,.843,u):
+        const droop=id==='star5'?smooth(.137,.331,u):nearStar?smooth(.29,.493,u):
+          ['climb1','climb2','climb3'].includes(id)?smooth(.66,.843,u):
           ['step1','return1','down3','landing'].includes(id)?smooth(.397,.557,u):0
         tip.lerp(stem,.417*droop)
+        if(id==='star3'||id==='star5')tip.addScaledVector(f,-.143*droop)
         tip.y-=.064*droop
         const fixed=()=>bind(u)
         s.string(twig,'#3b342a',WOOD,[[...stem,.012],[...tip,.002]],{bind:fixed,sides:5,rings:2})
@@ -280,16 +283,20 @@ function roosts(root,plan) {
       const point=(u,r=perchRadius)=>[...along(axle,bearing,0,0,u),r]
       const fan=stem(.039,.084),h=stem(.001,.028),length=stem(.255,.312)
       const rows=[[...cross(side*perchWidth),.022],point(-.035,.027),point(.001),point(.034),point(.073),
-        point(.099),point(.131),point(.159,.02),
-        [...along(axle,bearing,side*fan*.39,-.003,.203),.009],
-        [...along(axle,bearing,side*fan,h,length),.0003]]
+        point(.099),point(.131)]
+      // 扶星一侧的脚杈过了前掌便向下分梢。末端略向木芯回弯，给上行的星角和耳尖让路。
+      const split=nearStar?[[.011,-.019,.151],[.017,-.051,.154],[.026,h-.119,.128]]:
+        [[0,0,.159],[side*fan*.39,-.003,.203],[side*fan,h,length]]
+      for(const [j,offset]of split.entries())rows.push([...along(axle,bearing,...offset),[.02,.009,.0003][j]])
       s.string(tip,side===1?'#452f21':'#382a1e',WOOD,rows,
         {sides:12,rings:27,side:v(Math.cos(bearing),0,-Math.sin(bearing)),tint:grain})
-      for(const [x,y,z] of [[.092,-.017,.094],[.111,-.033,.201],[fan,h,length]]) {
-        const p=along(axle,bearing,side*.017,-.011,z-.116)
-        const q=along(axle,bearing,side*x,y,z)
+      const shoots=nearStar?[[.061,-.07,.008],[.027,-.096,.035],[.071,-.103,.053]]:
+        [[side*.092,-.017,.094],[side*.111,-.033,.201],[side*fan,h,length]]
+      for(const [i,[x,y,z]]of shoots.entries()){
+        const p=along(axle,bearing,side*.017,-.011,nearStar?-.016+i*.049:z-.116)
+        const q=along(axle,bearing,x,y,z)
         s.string(tip,'#392d23',WOOD,[[...p,.011],[...q,.001]],{sides:5,rings:3})
-        spray(tip,null,p,q,stem(.463,.972),bed.y-.017)
+        spray(tip,null,p,q,stem(.463,.972),bed.y-(nearStar?.098:.017))
       }
     }
   }
