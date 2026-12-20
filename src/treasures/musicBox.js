@@ -732,7 +732,8 @@ export function makeMusicBox(ctx) {
   const lidLight=projection(ctx)
   const flower=group(scene.dolls[0].doll,v(0,.079,0))
   const nut=group(scene.dolls[1].doll,v(0,.079,0))
-  const candle=group(scene.lamp,v(0,.052,0))
+  // 从左上格的玻璃面选取提灯，避免把铰窗中缝当成灯芯。其余三格与灯框认真实表面。
+  const candle=group(scene.lamp,v(-.013,.064,.019))
   const focus=v(),up=v(0,1,0)
   b.ready()
 
@@ -820,7 +821,7 @@ export function makeMusicBox(ctx) {
     },
     targets:[
       {node:key.grip,radius:.071,action:'wind',label:'转动黄铜发条'},
-      {node:candle,radius:.053,action:'lamp',label:'切换提灯的明暗'},
+      {node:candle,surface:scene.lamp,padded:true,radius:.053,action:'lamp',label:'切换提灯的明暗'},
       {node:flower,radius:.061,action:'figures',label:'让雪兔和松鼠靠在一起'},
       {node:nut,radius:.059,action:'figures',label:'让松鼠和雪兔靠在一起'},
       {node:globe.target,radius:.116,action:'dome',label:'轻碰穹顶扬起细雪'},

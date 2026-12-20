@@ -8,6 +8,7 @@ import { eyeOf, giftView } from '../src/cinematography.js'
 import { makeContents } from '../src/contents.js'
 import { makeGifts } from '../src/gifts.js'
 import { materials } from '../src/materials.js'
+import { projector } from '../src/picking.js'
 import { performances, slots } from '../src/selection.js'
 import { makeStory, untying } from '../src/story.js'
 import { playSeconds } from '../src/beats.js'
@@ -433,6 +434,40 @@ test('扳杆等短动作接管后的余像在解锁前消退，下一次操作�
   g.elapsed=0
   centerGift(g)
   assert.equal(g.startOrbit,null)
+})
+
+test('弧窗两侧的提灯按真实灯面响应，固定机位和演奏后按像素取整都能点中',t=>{
+  const {scene,gifts,contents,rig}=studio()
+  const story=makeStory({pool:['musicBox'],seed:777},7177),{s}=story
+  const picker=projector(rig.camera,null,{snow:[]},{},{actors:{}},gifts,contents,null,story)
+  t.after(()=>{delete globalThis.innerWidth;delete globalThis.innerHeight})
+  contents.prepare(s.round)
+  for(const slot of slots)for(const reduced of [false,true]){
+    story.free()
+    story.open(slot)
+    const gift=s.gift,pack=gifts.boxes[slot],item=contents.models[slot]
+    const lamp=item.targets.find(a=>a.action==='lamp').surface
+    for(const played of [false,true]){
+      if(played)assert.ok(story.operate('wind'))
+      story.tick(13)
+      const frame={story:null,time:s.time,gift,round:s.round,reduced,quality:1}
+      gifts.update(frame)
+      contents.update(frame)
+      scene.updateMatrixWorld(true)
+      for(const [w,h]of sizes){
+        globalThis.innerWidth=w
+        globalThis.innerHeight=h
+        rig.resize(w,h)
+        rig.direct(giftView(gift,pack,item,rig.freeView(),w/h,reduced))
+        const position=picker.target('lamp')
+        const pane=picker.project(lamp.localToWorld(v(-.013,.033,.019)))
+        for(const {x,y} of [position,pane]){
+          assert.equal(picker.pick(x,y),'lamp',`${slot} ${w}×${h} 减动 ${reduced}`)
+          assert.equal(picker.pick(Math.round(x),Math.round(y),true),'lamp')
+        }
+      }
+    }
+  }
 })
 
 test('听琴时先看清落脚与触窗，再看上弦全行程，三盒的双环均不出画',()=>{
