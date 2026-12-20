@@ -767,6 +767,16 @@ test('雪兔五跳推篮时双腕压住提耳，松爪后托圈升球并水平�
   }
 })
 
+test('连跳落脚前后的蓄力和离开踏板后的平地换步都连续',()=>{
+  for(const t of [23.588,24.117,24.472,24.513,24.695,24.731,24.912,24.954,25.244,
+    25.298,25.538,25.55,26.2,26.63,28.525,28.945,29.421,29.712]){
+    run(t-.0001)
+    const a=rabbit.nodes.map(world)
+    run(t+.0001)
+    for(const [i,p] of a.entries())near(p,world(rabbit.nodes[i]),.001)
+  }
+})
+
 test('雪兔正反 60 Hz 退步、起跳、剪叉翻板承重、踮脚入环和退回雪面',()=>{
   const {jump,land,depart,hook,snow}=goldBeat
   const {length,depth,thick,beam}=liftFrame

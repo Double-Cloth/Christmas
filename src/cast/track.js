@@ -49,8 +49,12 @@ export function listeningTime({show,close=0,before,age}){
 // 每跳由上一处支点起飞，到达下一处后停稳再蹬地。转向只发生在腾空期间。
 export function hopRoute(t,origin,heading,steps,kind='snow') {
   let from={at:origin,yaw:heading,kind},press=0
-  for(const [start,end,at,yaw,rise,dx=0,dz=0,surface='snow'] of steps){
+  // 连跳的下一次蹬地有时已在落地前开始蓄力。跨段先合成压低量，避免腰部突然下移一截。
+  for(const [start,end] of steps){
     press=Math.max(press,arc(start-.132,start,t),arc(end,end+.127,t))
+    if(t<start-.132)break
+  }
+  for(const [start,end,at,yaw,rise,dx=0,dz=0,surface='snow'] of steps){
     if(t<=start)break
     const turn=yaw-from.yaw
     const to={at,yaw:from.yaw+Math.atan2(Math.sin(turn),Math.cos(turn)),kind:surface}
