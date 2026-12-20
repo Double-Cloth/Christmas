@@ -589,6 +589,8 @@ export function animateSquirrel(a,f,b) {
       const raise=hold(36.161,36.498,36.681,36.934,t)
       const low=hold(36.269,36.501,36.74,36.934,t)
       const at=v(.074*side,-.043,-.081).lerp(v(.081*side,-.072,-.045),low).setLength(.1177)
+      // 伸爪时拇指先绕过玻璃，翻掌后再贴紧。
+      if(i===1)at.z-=.0032*hold(35.486,35.548,35.566,35.603,t)
       target=along(b.red,b.squirrelYaw,...at)
       a.arms[i].upper.position.y+=.048*raise
       a.arms[i].upper.position.z+=.042*raise+.027*red

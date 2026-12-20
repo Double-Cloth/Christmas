@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { Group, Line3 } from 'three'
 import { growFir } from '../src/branches.js'
 import { makeCast } from '../src/cast/index.js'
+import { METAL } from '../src/cast/sculpt.js'
 import { RED } from '../src/cast/blocking.js'
 import { planTree } from '../src/layout.js'
 import { materials } from '../src/materials.js'
@@ -100,4 +101,52 @@ test('红球挂环从枝尖外侧套入，吊杆定长，松手后铜环随枝�
     }
   }
   run(80)
+})
+
+test('树梢展开到松鼠踩实，红球与铜托圈同步下沉，双掌托牢才离座',()=>{
+  const {sprigs,beds}=cast.bench.roost
+  const {twig,nest:{cradle}}=sprigs.find(s=>s.id==='red')
+  const bed=beds.find(rig=>rig.nodes.includes(twig)),rim=[]
+  for(const {geometry:g}of bed.blocks){
+    const {bone,position,finish}=g.attributes
+    for(let i=0;i<position.count;i++){
+      if(bed.nodes[bone.getX(i)]===cradle&&finish.getX(i)===METAL)rim.push(v().fromBufferAttribute(position,i))
+    }
+  }
+  assert.ok(rim.length>=224)
+  const contact=()=>{
+    const center=at(red.body)
+    const matrix=bed.mat.uniforms.bones.value[cradle.userData.bone]
+    let d=Infinity
+    for(const p of rim)d=Math.min(d,q.copy(p).applyMatrix4(matrix).distanceTo(center))
+    return d/red.pivot.scale.y-red.item.radius
+  }
+  let partial=0
+  for(let j=0;j<=90;j++){
+    run(19.5+j/20)
+    const scale=red.pivot.scale.y
+    assert.ok(red.pivot.visible)
+    assert.ok(Math.abs(scale-twig.scale.x*cradle.scale.x)<1e-7)
+    if(scale>.05&&scale<.95)partial++
+    if(scale>.05)assert.ok(Math.abs(contact())<.0008)
+  }
+  assert.ok(partial>3)
+  run(35.27)
+  const idle=at(red.body)
+  for(let j=0;j<=95;j++){
+    const t=35.25+j/240
+    run(t)
+    const c=at(red.body)
+    if(t<35.613)assert.ok(Math.abs(contact())<.0008)
+    if(t>=35.46&&t<35.613)assert.ok(Math.abs(idle.y-c.y-.027)<1e-6)
+    for(const hand of hands){
+      const d=gap(hand,c,red.item.radius)
+      assert.ok(d>0,'取球时拇指擦进玻璃 '+t)
+      if(t>=35.605)assert.ok(d<.001)
+    }
+  }
+  for(const t of [35.77,36.22,36.48,36.95,37.14,57.413,57.476,80]){
+    run(t)
+    assert.ok(contact()>.009,'铜托圈擦进红球 '+t)
+  }
 })
