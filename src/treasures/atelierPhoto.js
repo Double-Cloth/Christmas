@@ -7,26 +7,48 @@ import { block, cylinder, finishMat, line } from './atelier.js'
 
 const imageSize=768, paperWidth=.533, paperHeight=.612
 
-// 只在曝光时拍一张。保留这一次读取的字节，显卡上下文恢复后可直接重新上传原来的成片。
-function expose(ctx) {
-  const {scene,renderer,gifts,root,clearing}=ctx
-  const camera=new T.PerspectiveCamera(36,1,.066,171)
-  camera.position.set(.21,4.19,18.23)
-  camera.lookAt(0,4.55,0)
+// 玻璃朝 +Z，拍摄机朝 -Z。两者的光心和光轴重合，方形底片上下移轴纳入树顶。
+// 用本帧表演完的头部与脚点定视场，第二张跳起和落肩均不依赖上一张的骨骼位置。
+function viewfinder(ctx,glass,plan) {
+  const camera=new T.PerspectiveCamera(36,1,.018,171)
+  camera.position.copy(glass.localToWorld(v(0,0,.071)))
+  camera.lookAt(glass.getWorldDirection(v()).add(camera.position))
   camera.updateMatrixWorld()
+  const bounds=new T.Box2()
+  function include(point,radius=0,top=0){
+    const p=point.clone().applyMatrix4(camera.matrixWorldInverse)
+    const d=Math.max(.01,-p.z)
+    bounds.expandByPoint(new T.Vector2((p.x-radius)/d,(p.y-radius)/d))
+    bounds.expandByPoint(new T.Vector2((p.x+radius)/d,(p.y+top)/d))
+  }
+  include(v(0,10.03,0),.56,.09)
+  for(const [id,radius,top] of [
+    ['deer',.563,.69],['santa',.498,.618],['robin',.183,.226],
+    ['rabbit',.257,.563],['squirrel',.265,.39],
+  ]){
+    const actor=ctx.cast?.actors[id]
+    if(!actor&&!plan)continue
+    include(actor?.head.getWorldPosition(v())??plan.heads[id],radius,top)
+    include(actor?.root.getWorldPosition(v())??plan.marks[id].point,.117)
+  }
+  const {min,max}=bounds
+  const span=Math.max(max.y-min.y,max.x-min.x)*1.068
+  camera.fov=2*Math.atan(span*.5)*180/Math.PI
+  camera.setViewOffset(1,1,(min.x+max.x)*.5/span,-(min.y+max.y)*.5/span,1,1)
+  return camera
+}
+
+// 只在曝光时拍一张。保留这一次读取的字节，显卡上下文恢复后可直接重新上传原来的成片。
+function expose(ctx,glass,plan) {
+  const {scene,renderer}=ctx
+  const camera=viewfinder(ctx,glass,plan)
   const sink=new T.WebGLRenderTarget(imageSize,imageSize,{
     colorSpace:T.SRGBColorSpace,samples:4,generateMipmaps:false,
   })
   const bytes=new Uint8Array(imageSize*imageSize*4)
   const previous=renderer.getRenderTarget()
   const height=uniforms.uHeight.value
-  const exclude=gifts??root
-  const visible=exclude.visible
-  const parcels=clearing?.value
   try {
-    // 合影不拍礼盒，雪面上的盒底方影、雪堆与滑痕也一并隐去。
-    exclude.visible=false
-    if(clearing)clearing.value=0
     uniforms.uHeight.value=imageSize
     ctx.beforeCapture?.(camera)
     renderer.setRenderTarget(sink)
@@ -35,8 +57,6 @@ function expose(ctx) {
   } finally {
     renderer.setRenderTarget(previous)
     sink.dispose()
-    exclude.visible=visible
-    if(clearing)clearing.value=parcels
     uniforms.uHeight.value=height
     ctx.afterCapture?.()
   }
@@ -164,19 +184,20 @@ function photo(parent,back) {
     }
     position.needsUpdate=true
     geo.computeVertexNormals()
+    geo.computeBoundingSphere()
     last=bend?-1:amount
   }
   function set(texture,dev,raised,bend,turn,spread) {
+    mat.uniforms.image.value=texture??null
     pivot.visible=!!texture&&raised>.001
     if(!pivot.visible)return
-    mat.uniforms.image.value=texture
     mat.uniforms.development.value=dev
     face.position.y=paperHeight*raised*.5
     face.rotation.y=turn
     pivot.rotation.z=spread*-.087
     eject(raised,bend)
   }
-  return {pivot,pick,corner,set}
+  return {pivot,pick,corner,page,set}
 }
 
 function clip(parent,m) {
@@ -196,7 +217,7 @@ function clip(parent,m) {
   return root
 }
 
-export function makePrints(ctx,body) {
+export function makePrints(ctx,body,glass) {
   const back=handwriting()
   // 背面出片口向观察者。整个相夹和滚轮始终跟随相机的实际旋转。
   const slot=group(body,v(-.004,.106,-.175))
@@ -204,6 +225,8 @@ export function makePrints(ctx,body) {
   const front=photo(slot,back), rear=photo(slot,back)
   const clipper=clip(slot,ctx.mats)
   const keeper=clip(rear.pivot,ctx.mats)
+  clipper.name='出片夹'
+  keeper.name='旧片夹'
   keeper.position.set(.179,.006,0)
   const rail=cylinder(slot,ctx.mats.bronze,.007,1,.226,-.022,0,'z',13)
   const peg=cylinder(slot,ctx.mats.gold,.009,1)
@@ -214,13 +237,13 @@ export function makePrints(ctx,body) {
   const archive=[]
   let draft=null,draftId=-1,ever=-1
   const targets=[
-    {action:'flip',node:front.pick,radius:.235,label:'翻转相片'},
-    {action:'previous',node:rear.corner,radius:.065,label:'切换上一张相片'},
+    {action:'flip',node:front.pick,surface:front.page,radius:.235,label:'翻转相片'},
+    {action:'previous',node:rear.corner,surface:rear.page,radius:.065,label:'切换上一张相片'},
   ]
   function capture(frame) {
     if(frame.serial===draftId||frame.serial===ever)return
     draft?.dispose()
-    draft=expose(ctx)
+    draft=expose(ctx,glass,frame.portrait)
     draftId=frame.serial
   }
   function onAction(action,state) {
@@ -253,7 +276,7 @@ export function makePrints(ctx,body) {
       draft=null
       if(archive.length>2)archive.pop().dispose()
     }
-    if(!shooting&&draft){
+    if(draft&&(!shooting||close>=.35)){
       draft.dispose()
       draft=null
       draftId=-1
@@ -272,28 +295,31 @@ export function makePrints(ctx,body) {
     const swap=Math.sin(change*Math.PI)
     const travel=exposing?.111*smooth(.66,.908,t)+.889*smooth(1.034,1.889,t):1
     const extend=travel*ready
-    const exit=exposing?smooth(1.866,2.225,t):ready
+    const exit=exposing?smooth(1.866,2.225,t)*ready:ready
     const recoil=exposing&&t>2.22?.047*Math.sin((t-2.22)*21)*Math.exp(-(t-2.22)*5):0
     const lean=mix(-Math.PI*.5,-.157,exit)+recoil
     front.set(current,exposing?smooth(2.08,4.8,t):1,extend,.066*(1-exit),turning*Math.PI,0)
     front.pivot.rotation.x=lean
-    // 先让纸的下边缘通过压辊，最后由接住它的滑夹竖起。翻面时让出后盖净空。
+    // 由纸张在出片方向上的实际投影决定底边位置。滑夹接住下沿后再抬起，
+    // 竖起时远端始终在压辊外；翻面时滑轨额外让出半张纸宽。
+    const reach=paperHeight*extend*(-Math.sin(lean-recoil)-Math.sin(.157)*exit)
     front.pivot.position.set((.166+swap*.301)*exit,.017*exit,
-      .008+.222*exit+paperHeight*extend*(1-exit)+.273*Math.sin(turning*Math.PI))
+      .008+.222*exit+reach+.273*Math.sin(turning*Math.PI))
     const storage=exposing?smooth(0,.58,t):1
     const file=exposing?storage*(1-smooth(2.228,2.775,t)):0
     const turn=exposing&&state.filedBack?Math.PI*(1-storage):0
     rear.set(behind,1,ready,0,turn,storage)
-    rear.pivot.position.set(.166+(.089-swap*.263)*storage+.291*file,.017+.014*storage,
+    rear.pivot.position.set(.166+(.089-swap*.263)*storage+.46*file,.017+.014*storage,
       .23-.079*storage+.02*file+.267*Math.sin(turn))
     rear.pivot.rotation.x=mix(-.157,-.216,storage)
-    rear.pivot.rotation.y=.87*file
+    rear.pivot.rotation.y=-.122*file
+    keeper.rotation.y=turn
+    keeper.position.set(.179,.006,0).applyQuaternion(keeper.quaternion)
     const grasp=exposing?smooth(1.684,1.951,t):ready
     clipper.visible=rail.visible=peg.visible=axle.visible=grasp>.005&&!!current
-    clipper.position.copy(front.pivot.position)
-    clipper.position.x+=.207
+    clipper.rotation.set(lean,turning*Math.PI,0)
+    clipper.position.set(.207,0,0).applyQuaternion(clipper.quaternion).add(front.pivot.position)
     clipper.position.y-=.033*(1-grasp)
-    clipper.rotation.x=lean
     const x=clipper.position.x,z=clipper.position.z,y=clipper.position.y
     const bottom=-.078
     rail.position.set(.214,bottom,z*.5)

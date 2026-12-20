@@ -87,34 +87,86 @@ function fromBox(b,gift,id,point,angle,t,lift=0) {
   place(b,id,p,yaw+angle,f,lift*Math.sin(Math.PI*f))
 }
 
-function tableau(b,gift) {
-  const {show:t,action,elapsed:e,serial,close}=gift
-  const f=smooth(2.813,4.093,t)*(1-smooth(0,.923,close??0))
-  const alt=(serial||1)%2===0
+// 相机比演员先更新。把站位、面向和头部估计放在同一帧的合影单上，
+// 机身据此预先瞄准；曝光时再用当前骨骼的实际位置检查取景范围。
+export function portrait(gift,root=gift.root) {
+  const {show,action,elapsed:e,serial}=gift
   const snap=action==='shutter'?hold(.068,.523,.823,1.541,e):0
-  const swap=alt?snap:0
-  // 出片时向两边让一步，不遮住相纸。再次按快门，先回到自己的标记再曝光。
-  const waiting=action==='shutter'?smooth(1.247,2.864,e)
-    +(gift.state?.retake||serial>1?1-smooth(.011,.504,e):0)
-    :action?1:serial>0?smooth(4.457,5.588,t):0
+  const swap=(serial||1)%2===0?snap:0
+  const retake=gift.state?.retake??serial>1
+  const parted=action==='shutter'?smooth(1.247,2.864,e)+(retake?1-smooth(.011,.504,e):0)
+    :action?1:(gift.hasPhoto??serial>0)?smooth(4.457,5.588,show):0
+  const waiting=parted*(1-smooth(0,.264,gift.close??0))
+  const origin=root.getWorldPosition(v())
+  const yaw=Math.atan2(origin.x,origin.z)
+  const distance=3.26
+  const middle=along(origin,yaw,0,0,-distance)
+  const marks={}
+  function station(id,x,z,offset=0) {
+    const p=along(middle,yaw,x,0,z)
+    const point=ground(p.x,p.z)
+    const face=yaw+Math.atan2(-x,distance-z)+offset
+    return marks[id]={point,face}
+  }
+  const rabbit=station('rabbit',-1.48-waiting*1.16,.23)
+  const santa=station('santa',-.75-waiting*1.16,.01)
+  const mouse=station('squirrel',.016+waiting*1.17,.21)
+  const deer=station('deer',1.2+waiting*1.17,(gift.slot==='red'?-.19:-.48)+.079*swap,-.03+.12*swap)
+  const shoulder=along(santa.point,santa.face,.37,1.18,.109)
+  mouse.point.lerp(shoulder,swap)
+  const heads={
+    rabbit:along(rabbit.point,rabbit.face,0,.526+.287*swap,.072),
+    santa:along(santa.point,santa.face,.07,1.409,.156),
+    squirrel:along(mouse.point,mouse.face,0,.428,.068),
+    deer:along(deer.point,deer.face,.002-.039*snap,1.376,.685),
+  }
+  // 半按快门时鹿抬起头，角上的鸟随角尖向中间移。
+  heads.robin=along(heads.deer,deer.face,.3-.129*snap,.688+.07*snap,.066+.057*snap)
+  marks.robin={point:along(heads.deer,deer.face,.319,.445,-.162),face:deer.face-.07}
+  const center=Object.values(heads).reduce((p,h)=>p.add(h),v()).divideScalar(5)
+  return {origin,marks,heads,center,snap,swap,waiting}
+}
+
+function tableau(b,gift) {
+  const {marks,snap,swap,waiting,origin}=gift.portrait??portrait(gift)
+  const start=-.27,end=4.09
+  const t=mix(Math.min(end,gift.show),start,smooth(.238,.928,gift.close??0))
+  if(t<=start)return
   const step=Math.sin(Math.PI*waiting)
-  // 三个盒盖的扫掠体不同。拍摄时为头、角、伸手和侧举的耳朵都留出净空。
-  const green=gift.slot==='green', red=gift.slot==='red'
-  const deer=green?ground(1.621+waiting*.811,2.806+swap*.124)
-    :red?ground(.817-waiting*1.104,2.613+swap*.124):ground(2.083+waiting*1.167,2.85+swap*.124)
-  const angle=green?-.251:red?-.591:.041
-  const santa=green?ground(.019+waiting*1.246,3.126):ground(-1.439-1.258*waiting,red?3.044:2.849)
-  place(b,'deer',deer,angle+.126*swap,f)
-  place(b,'santa',santa,green?-.147:.317,f,.018*step*f)
-  const rabbit=ground(green?-.519+waiting*1.304:-.721-1.369*waiting,green?3.282:3.138)
-  place(b,'rabbit',rabbit,.056,f,.133*Math.sin(Math.PI*f)+f*(swap*.287+step*.136))
-  const shoulder=along(santa,.317,.334,1.315,.041)
-  const mouse=ground(green?.734+waiting*1.128:(red?-.188:-.279)-waiting*1.413,green?3.307:3.062).lerp(shoulder,swap)
-  place(b,'squirrel',mouse,-.171,f,.52*Math.sin(Math.PI*f)+.446*Math.sin(Math.PI*swap)+.184*f*step)
-  place(b,'robin',along(deer,angle,.249,1.861,.44),-.42,f,.753*Math.sin(Math.PI*f))
-  b.perch=f
+  // 先让鹿沿树外圈绕出。竖屏时鹿从左边入场，在兔子前面横穿到队伍右侧。
+  const left=b.deer.x<0
+  const walk=smooth(start,2.417,t)
+  const deer=marks.deer
+  const first=b.deer.clone()
+  place(b,'deer',deer.point,deer.face,walk)
+  const course=path(walk,[0,...first],[.267,left?-3.014:3.894,0,3.126],
+    [.66,mix(first.x,deer.point.x,.62),0,left?3.42:3.687],[1,...deer.point])
+  b.deer=ground(course.x,course.z)
+  // 老人先从红盒外侧绕过，再从鹿前走向左侧脚印。兔子分两跳抵达。
+  const f=smooth(1.384,end,t)
+  const arrival=b.santa.clone(),santa=marks.santa
+  place(b,'santa',santa.point,santa.face,f)
+  const route=path(f,[0,...arrival],[.196,3.529,0,3.306],
+    [.56,mix(arrival.x,santa.point.x,.481),0,4.88],[1,...santa.point])
+  b.santa=ground(route.x,route.z,.018*step*f)
+  const hop=smooth(1.73,2.533,t)*.472+smooth(2.659,3.581,t)*.528
+  const rabbit=marks.rabbit
+  place(b,'rabbit',rabbit.point,rabbit.face,hop)
+  b.rabbit=ground(b.rabbit.x,b.rabbit.z,.23*arc(1.73,2.533,t)+.277*arc(2.659,3.581,t)
+    +hop*(swap*.287+step*.136))
+  const reach=smooth(2.472,4.048,t)
+  const mouse=marks.squirrel
+  place(b,'squirrel',mouse.point,mouse.face,reach,
+    .879*Math.sin(Math.PI*reach)+reach*(.446*Math.sin(Math.PI*swap)+.184*step))
+  b.squirrel.z+=.968*Math.sin(Math.PI*reach)
+  const land=smooth(1.529,3.838,t)
+  place(b,'robin',marks.robin.point,marks.robin.face,land,.753*Math.sin(Math.PI*land))
+  b.perch=land
   b.photo=f*(1-waiting)
+  b.photoEye=gift.photoEye??origin
   b.step=f*step
+  b.deerStep=Math.max(b.step,Math.sin(Math.PI*walk))
+  b.santaStep=Math.max(b.step,Math.sin(Math.PI*f))
   b.snap=snap*f
   b.swap=swap*f
 }

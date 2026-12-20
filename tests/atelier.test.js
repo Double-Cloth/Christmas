@@ -171,14 +171,18 @@ test('相机曝光单次读回，归档只保留两张，重开保留成片且�
     setRenderTarget(t){target=t},
     render(scene,camera){
       assert.equal(scene,ctx.scene)
-      assert.equal(ctx.gifts.visible,false)
-      assert.equal(ctx.clearing.value,0)
+      assert.equal(ctx.gifts.visible,true)
+      assert.equal(ctx.clearing.value,1)
       assert.ok(camera.isPerspectiveCamera)
       assert.equal(camera.aspect,1)
+      const lens=ctx.root.getObjectByName('前镜片')
+      assert.ok(lens.localToWorld(v(0,0,.071)).distanceTo(camera.position)<1e-8)
+      assert.ok(camera.getWorldDirection(v()).distanceTo(lens.getWorldDirection(v()))<1e-8)
       renders++
     },
     readRenderTargetPixels(active,x,y,w,h,bytes){
       assert.equal(target,active)
+      assert.equal(w,768)
       assert.equal(w,h)
       assert.equal(bytes.length,4*w*h)
       bytes[0]=++reads
@@ -232,6 +236,10 @@ test('相机曝光单次读回，归档只保留两张，重开保留成片且�
   finish(3)
   assert.equal(disposed,1)
   watch(expose(4))
+  model.update(frame(5.6,'shutter',3.28,state,4,.26))
+  assert.equal(disposed,1)
+  model.update(frame(5.6,'shutter',3.28,state,4,.36))
+  assert.equal(disposed,2)
   model.update(frame(-.44,null,0,state))
   model.update(frame(5.6,null,0,state))
   assert.equal(disposed,2)
@@ -240,5 +248,52 @@ test('相机曝光单次读回，归档只保留两张，重开保留成片且�
   assert.equal(after,4)
   model.dispose()
   assert.equal(disposed,4)
+})
+
+test('相纸从压辊外侧立起，重拍时旧片让出轨道，夹爪随翻面绕下沿转动',()=>{
+  const ctx=miniature('green')
+  ctx.renderer={getRenderTarget(){},setRenderTarget(){},render(){},readRenderTargetPixels(){}}
+  const model=makeCameraGift(ctx),state={}
+  const [front,rear]=model.targets.filter(t=>t.surface).map(t=>t.surface)
+  const clipper=ctx.root.getObjectByName('出片夹')
+  const slot=clipper.parent
+  const point=v(),matrix=new T.Matrix4()
+  function paper(page){
+    matrix.copy(slot.matrixWorld).invert().multiply(page.matrixWorld)
+    const box=new T.Box3(),position=page.geometry.attributes.position
+    let nearest=Infinity
+    for(let i=0;i<position.count;i++){
+      point.fromBufferAttribute(position,i).applyMatrix4(matrix)
+      nearest=Math.min(nearest,point.z)
+      // 取竖起相纸法线的近似方向，把前后两页投影到同一把深度尺。
+      point.z+=point.y*.16
+      box.expandByPoint(point)
+    }
+    assert.ok(nearest>.005,'纸边触碰机背')
+    return box
+  }
+  for(const serial of [1,2]){
+    model.onAction('shutter',state)
+    for(let i=72;i<=576;i++){
+      const f=frame(5.6,'shutter',i/120,state,serial)
+      model.update(f)
+      if(i===72)model.capture(f)
+      ctx.root.updateMatrixWorld(true)
+      if(!front.parent.parent.visible)continue
+      const current=paper(front)
+      if(serial===2){
+        const stored=paper(rear)
+        assert.ok(Math.max(stored.min.x-current.max.x,current.min.z-stored.max.z)>.01,
+          `两个纸面在 ${i}/120 秒相交`)
+      }
+    }
+    model.onAction('flip',state)
+    for(let i=0;i<=80;i++){
+      model.update(frame(5.6,'flip',i/120,state,serial))
+      const edge=front.localToWorld(v(.207,-.306,0))
+      assert.ok(clipper.getWorldPosition(v()).distanceTo(edge)<1e-7)
+    }
+  }
+  model.dispose()
 })
 
