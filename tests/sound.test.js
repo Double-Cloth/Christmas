@@ -240,6 +240,99 @@ function withClock(t,ClockClass){
   t.after(()=>{if(saved)globalThis.AudioContext=saved;else delete globalThis.AudioContext})
 }
 
+test('首次打开系统设备与首块音频之间仍保留开头姿态，开场、压雪和星愿不丢首音',async t=>{
+  let wall=0
+  t.mock.method(performance,'now',()=>wall)
+  class ColdClock extends Clock {
+    constructor(){super();wall+=259}
+  }
+  withClock(t,ColdClock)
+  for(const hz of [30,60,120])for(const mode of ['story','gift','wish','character']){
+    const audio=musicBox(),story=makeStory({seed:7,fixed:{green:'train'}})
+    const {s}=story
+    audio.update(s)
+    if(mode==='gift')story.open('green')
+    if(mode==='story')story.start()
+    if(mode==='wish')story.enter('wish')
+    if(mode==='character')story.character('rabbit')
+    await audio.set(true)
+    const clock=Clock.instance
+    const tick=dt=>{story.tick(audio.sceneStep(dt));audio.update(s)}
+    const edges=()=>clock.starts.filter(([,f])=>f===174*.84)
+    // 第一张绘制可能拿到构造前的时间戳。其后是设备阻塞过的长帧和约两百毫秒的空时钟。
+    tick(1/hz)
+    tick(.259)
+    for(let n=0;n<.2*hz;n++)tick(1/hz)
+    assert.equal(s.t,0)
+    if(mode==='gift')assert.equal(s.gift.age,0)
+    if(mode==='story')assert.equal(clock.starts.filter(([at])=>at===.009).length,6)
+    const firstBlock=128/48000
+    clock.advance(firstBlock)
+    tick(1/hz)
+    for(let n=0;n<hz;n++){clock.advance(1/hz);tick(1/hz)}
+    assert.ok(Math.abs(playSeconds(mode,s.t)-clock.currentTime)<1e-7)
+    if(mode==='gift'){
+      assert.equal(edges().length,1)
+      assert.ok(Math.abs(edges()[0][0]-playSeconds(mode,.072))<1e-7)
+    }
+    assert.equal(audio.sceneStep(.71),.71)
+    await audio.set(false)
+    assert.equal(clock.live.size,0)
+  }
+})
+
+test('设备起动只校准一次，复位、换景、暂停、失败重试和迟到的设备都不挪走之后的时间',async t=>{
+  let wall=0,deny=false
+  t.mock.method(performance,'now',()=>wall)
+  class ColdClock extends Clock{
+    constructor(){super();wall+=215}
+    resume(){return deny?Promise.reject(new Error('本轮拒绝')):super.resume()}
+  }
+  withClock(t,ColdClock)
+  for(const kind of ['复位','先按画布','跳过','手动静音','暂停','拒绝','超时','途中开启']){
+    const story=makeStory({seed:7,fixed:{green:'train'}}),audio=musicBox(),{s}=story
+    audio.update(s)
+    if(kind==='复位')story.enter('return')
+    else if(kind!=='先按画布')story.open('green')
+    if(kind==='途中开启')story.tick(1)
+    deny=kind==='拒绝'
+    await audio.set(true)
+    const clock=Clock.instance
+    if(kind==='复位'){
+      assert.equal(audio.sceneStep(.015),0)
+      assert.ok(Math.abs(audio.sceneStep(.22)-.02)<1e-7)
+    }
+    if(kind==='先按画布'){
+      assert.ok(Math.abs(audio.sceneStep(.225)-.01)<1e-7)
+      story.open('green')
+      assert.equal(audio.sceneStep(.04),0)
+      clock.advance(.006)
+      assert.equal(audio.sceneStep(.016),.006)
+    }
+    if(kind==='手动静音')await audio.set(false)
+    if(kind==='跳过')story.close()
+    if(kind==='暂停'){await audio.pause(true);await audio.pause(false)}
+    if(kind==='拒绝'){
+      assert.equal(audio.status,'blocked')
+      story.tick(audio.sceneStep(.41))
+      deny=false
+      await audio.set(true)
+      assert.equal(clock.starts.filter(([,f])=>f===174*.84).length,0)
+    }
+    if(kind==='超时'){
+      for(let i=0;i<90;i++){story.tick(audio.sceneStep(1/60));audio.update(s)}
+      assert.ok(s.gift.age>.46)
+      assert.equal(clock.live.size,0)
+      clock.advance(.018)
+      audio.update(s)
+      assert.equal(clock.starts.filter(([,f])=>f===174*.84).length,0)
+      assert.ok(clock.live.size>0)
+    }
+    assert.equal(audio.sceneStep(.213),.213,kind)
+    await audio.set(false)
+  }
+})
+
 test('发车首条轨缝读取刚锁定的上弦与扳杆，不沿用上一趟的车速',async t=>{
   withClock(t,Clock)
   const starts=[1/30,1/60,1/120,.215,.412].flatMap(t=>[[t,false],[t,true]])
