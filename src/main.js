@@ -25,7 +25,7 @@ async function start() {
   const { camera } = rig
   const film = createFilm(canvas, camera)
   const scene = new T.Scene()
-  makeClearing(scene)
+  const clearing=makeClearing(scene)
   const forest = makeForest(scene)
   const plan = planTree()
   const fir = makeFir(scene,plan)
@@ -64,18 +64,6 @@ async function start() {
     lights.update(uniforms.uWish.value,effects,reduced)
     film.render(scene,rig.state.radius,rig.state.macro,effects)
   }
-  resize()
-  hint.textContent=settings.captions[matchMedia('(pointer: coarse)').matches?'touch':'desktop']
-  await Promise.all([
-    document.fonts.load('400 22px SnowSerif',settings.captions.home),
-    document.fonts.load('400 14px SnowSans',hint.textContent),
-  ])
-  film.bake(scene,quality)
-  paint(0)
-  document.body.classList.add('ready')
-  hint.classList.toggle('show',!review)
-  window.desktop?.ready()
-
   let last=0, due=0, sampleTime=0, frames=0, pending=0, suspended=false
   function frame(now) {
     if(suspended)return
@@ -87,24 +75,20 @@ async function start() {
     last=now
     time+=dt
     paint(dt)
-    if(time<1.19||dt>.38||rig.moving||quality<.71)return
+    if(time<1.19||dt>.38||rig.moving||resizing||quality<.71)return
     sampleTime+=dt
     frames++
     if(sampleTime<2.21)return
     const fps=frames/sampleTime
-    if(fps<47 && quality>.71) {
-      quality=quality>.9?.86:.7
+    if(fps<47) {
+      quality=fps>=32&&quality>.9?.86:.7
       resize()
       film.bake(scene,quality)
     }
     sampleTime=frames=0
   }
-  let resized=0
-  window.addEventListener('resize',()=>{
-    cancelAnimationFrame(resized)
-    resized=requestAnimationFrame(()=>{if(!lost){resize();paint(0)}})
-  })
-  let minimized=false, lost=false
+  let minimized=false, lost=false, resizing=0, warning=0, started=false
+  const message=document.querySelector('#error')
   function pause() {
     const hidden=document.hidden||minimized||lost
     if(suspended===hidden||review)return
@@ -112,7 +96,7 @@ async function start() {
     ui.audio.pause(hidden)
     cancelAnimationFrame(pending)
     last=due=0
-    if(!hidden)pending=requestAnimationFrame(frame)
+    if(!hidden&&started)pending=requestAnimationFrame(frame)
   }
   document.addEventListener('visibilitychange',pause)
   window.desktop?.onMinimize(value=>{minimized=value;pause()})
@@ -120,13 +104,49 @@ async function start() {
     event.preventDefault()
     lost=true
     pause()
+    film.releaseBuffers()
+    warning=setTimeout(()=>{
+      message.textContent='图形设备暂时不可用，请稍候或重新打开。'
+      message.hidden=false
+    },5500)
   })
   canvas.addEventListener('webglcontextrestored',()=>{
+    clearTimeout(warning)
+    message.hidden=true
     lost=false
+    quality=.7
+    if(started) {
+      resize()
+      film.bake(scene,quality)
+      paint(0)
+    }
     pause()
+  })
+  hint.textContent=settings.captions[matchMedia('(pointer: coarse)').matches?'touch':'desktop']
+  await Promise.all([
+    document.fonts.load('400 22px SnowSerif',settings.captions.home),
+    document.fonts.load('400 14px SnowSans',hint.textContent),
+  ])
+  started=true
+  if(!lost) {
     resize()
     film.bake(scene,quality)
     paint(0)
+  }
+  document.body.classList.add('ready')
+  hint.classList.toggle('show',!review)
+  window.desktop?.ready()
+  window.addEventListener('resize',()=>{
+    if(innerWidth<1||innerHeight<1||lost)return
+    // 拖动窗口时立即修正投影，停手后才重新分配整套离屏缓冲。
+    rig.resize(innerWidth,innerHeight)
+    clearTimeout(resizing)
+    resizing=setTimeout(()=>{
+      resizing=0
+      if(lost)return
+      resize()
+      if(review)paint(0)
+    },review?0:105)
   })
   if(review) {
     window.review = {
@@ -137,7 +157,11 @@ async function start() {
         uniforms.uLight.value=opts.light??1
         ornaments.root.visible=opts.decor??true
         lights.g.visible=opts.lamps??opts.decor??true
+        const changed=gifts.visible!==(opts.decor??true)
         gifts.visible=opts.decor??true
+        clearing.value=gifts.visible?1:0
+        keepsake.snow.visible=effects
+        if(changed)film.bake(scene,quality)
         uniforms.uWish.value=opts.wish??-1
         uniforms.uHome.value=opts.home?1:0
         if(opts.home)rig.frame((opts.angle??-14.324)*Math.PI/180,opts.dist??rig.closeRadius,.078,ornaments.hero.point,1)
@@ -146,8 +170,9 @@ async function start() {
       },
     }
   } else {
-    if(import.meta.env.DEV)window.inspection={rig,ui,film,ornaments,plan,fir,uniforms}
-    requestAnimationFrame(frame)
+    if(import.meta.env.DEV)window.inspection={rig,ui,film,ornaments,plan,fir,uniforms,get quality(){return quality}}
+    pending=requestAnimationFrame(frame)
+    pause()
   }
 }
 start().catch(error=>{
