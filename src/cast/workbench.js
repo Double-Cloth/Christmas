@@ -310,7 +310,7 @@ function roosts(root,plan) {
   beds.push(s.finish())
   function update(f,b) {
     const t=f.story==null||f.story<5?24:f.story
-    const loads=b.perchStep?.loads??(b.rig?{landing:b.rig.across*(1-smooth(47.763,48.023,t))}:null)
+    const loads=b.squirrelHop?.loads??b.perchStep?.loads??(b.rig?{landing:b.rig.across*(1-smooth(47.763,48.023,t))}:null)
     for(const rig of beds)rig.root.visible=t>=16
     if(t<16)return
     for(const {twig,tip,binding,start,id,bird,origin} of sprigs) {

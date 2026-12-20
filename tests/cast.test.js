@@ -745,12 +745,79 @@ test('老人敲三盒正反 60 Hz 依次迈步，帽下木杈随枝抬起，两�
   }
 })
 
-test('三盒两张合影时五双眼睛都睁开并看向当帧的前镜片',()=>{
+function stageGift(id) {
   const scene=new Scene(),mats=materials(),clearing={contact(){},value:1}
   const packs=makeGifts(scene,mats,clearing)
-  const round=makeRound({pool:['camera'],seed:777},7177)
+  const round=makeRound({pool:[id],seed:777},7177)
   const contents=makeContents(packs,{scene,mats,cast,clearing,renderer:{}})
   contents.prepare(round)
+  return {packs,round,contents}
+}
+
+test('球鞋场边正反 60 Hz 绕过后盖、落脚不滑，左右射门都跟球起跳再落回雪面',()=>{
+  const {packs,round,contents}=stageGift('cleats')
+  const actors=[rabbit,squirrel]
+  const soles=actors.map(a=>a.legs.map(l=>vertices(a,l.end,p=>p.y<-.021)))
+  const point=v()
+  for(const [slot,pack] of Object.entries(packs.boxes))for(const aspect of [16/9,390/844]){
+    const {w,d,h}=pack.spec
+    for(const direction of [1,-1]){
+      const action=direction===1?'kick':'left'
+      const last=[[null,null],[null,null]],air=[0,0]
+      for(let i=0;i<=219;i++){
+        const tick=direction===1?i:219-i
+        const show=tick<149?4.91+tick/60:7.631
+        const elapsed=tick<149?0:1.861+(tick-149)/60
+        const gift={id:'cleats',show,age:show+untying,action:elapsed?action:null,
+          elapsed,serial:1,slot,operation:1,close:0,state:{}}
+        const frame={story:null,time:show+elapsed,round,gift,aspect,quality:1}
+        packs.update(frame)
+        contents.update(frame)
+        const b=cast.update(frame)
+        for(const [j,a] of actors.entries()){
+          const p=pack.body.worldToLocal(world(a.root))
+          assert.ok(Math.max(Math.abs(p.x)-w*.5,p.y-h-d-.072,Math.abs(p.z)-d*.5-.684)>.157)
+          if(elapsed){
+            assert.ok(sight(a,gift.match)<.002)
+            assert.ok((j?1:-1)*p.x>w*.5+.386)
+            if(b[a.name+'Hop'].air)air[j]++
+          }
+          for(const [k,leg] of a.legs.entries()){
+            const at=leg.end.localToWorld(leg.pad.clone())
+            const mark=b[a.name+'Feet'][k]
+            near(at,mark.point,.001)
+            assert.equal(leg.upper.userData.stretch,1)
+            assert.equal(a.arms[k].upper.userData.stretch,1)
+            if(!mark.weight){
+              assert.equal(mark.kind,'air')
+              assert.ok(b[a.name+'Hop'].air>0)
+              last[j][k]=null
+              continue
+            }
+            if(last[j][k])near(at,last[j][k],.001)
+            last[j][k]=at
+            if(mark.kind==='branch'){
+              assert.equal(a,squirrel)
+              near(world(a.root),forks.home.at)
+              continue
+            }
+            assert.equal(mark.kind,'snow')
+            let gap=Infinity
+            for(const u of soles[j][k]){
+              point.copy(u).applyMatrix4(leg.end.matrixWorld)
+              gap=Math.min(gap,point.y-terrain(point.x,point.z))
+            }
+            assert.ok(Math.abs(gap)<.01,slot+' '+a.name+' 落脚误差 '+gap)
+          }
+        }
+      }
+      assert.ok(air.every(count=>count>=30&&count<=34))
+    }
+  }
+})
+
+test('三盒两张合影时五双眼睛都睁开并看向当帧的前镜片',()=>{
+  const {packs,round,contents}=stageGift('camera')
   for(const [slot,pack] of Object.entries(packs.boxes))for(const serial of [1,2]){
     const gift={id:'camera',show:5.6,age:5.6+untying,action:'shutter',
       elapsed:.6,serial,slot,operation:serial,close:0,state:{}}

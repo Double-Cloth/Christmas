@@ -43,6 +43,8 @@ function watch(a,f,b) {
     const t=f.gift.show-delay
     const nod=a.name==='deer'?.371:.738
     glance(a,b.photoEye,b.photo*smooth(3.162,3.714,t),nod*b.photo*smooth(3.267,3.81,t),.41)
+  }else if(b.match&&(a.name==='rabbit'||a.name==='squirrel')){
+    glance(a,b.match.ball,b.match.look,.879*b.match.turn,1.068)
   }else if(f.ending!=null&&f.spark){
     const t=f.ending,lag=glanceOrder[a.name]
     const start=homeBeat.steps+lag,finish=homeBeat.arrive+lag*.361

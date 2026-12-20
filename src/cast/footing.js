@@ -144,6 +144,24 @@ export function braceFeet(a,b,t) {
   })
 }
 
+export function leapFeet(a,b,hop) {
+  const {from,to,position,yaw,travel,air}=hop
+  const width=a.name==='rabbit'?.094:perchWidth
+  a.base.position.y-=.021*hop.press
+  b[a.name+'Feet']=a.legs.map((leg,i)=>{
+    const side=2*i-1
+    const target=step=>footTarget(leg,step.at,step.yaw,side,step.kind,width)
+    const takeoff=target(from)
+    if(!air)return plant(leg,side,takeoff)
+    const landing=target(to)
+    const mark=footTarget(leg,position,yaw,side,'air',width,.512*air)
+    mark.normal=takeoff.normal.clone().lerp(landing.normal,travel).normalize()
+    mark.point.y+=mix(takeoff.point.y-from.at.y,landing.point.y-to.at.y,travel)+air*.033
+    mark.weight=0
+    return plant(leg,side,mark)
+  })
+}
+
 export function stirrupSteps(a,b,t) {
   const {enter,board,step,land}=rigging
   const {bar,yaw,landAt,on,leap}=b.rig
