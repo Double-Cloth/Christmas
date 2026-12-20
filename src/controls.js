@@ -54,7 +54,7 @@ export function controls(canvas,rig,tree,plan,ornaments,cast,gifts,contents,hous
     const pending=audio.pause(stop)
     // 同一次继续播放或拖动松手只发起一次恢复，下一次可信操作仍可重试。
     if(!stop&&pending&&event?.isTrusted)resumed.add(event)
-    soundUI()
+    refreshSound(pending)
   }
   function cancelGesture(){
     tracks.clear()
@@ -247,11 +247,15 @@ export function controls(canvas,rig,tree,plan,ornaments,cast,gifts,contents,hous
     byId('sound-pause').toggleAttribute('hidden',status!=='paused')
     byId('sound-off').toggleAttribute('hidden',status!=='muted')
   }
+  function refreshSound(pending){
+    // 隐藏窗口或重建画面时可能暂时没有下一帧。授权结算后按最新意愿再读一次。
+    soundUI()
+    pending?.then(soundUI)
+  }
   function toggleMusic(event) {
     interact()
     mute()
-    audio.set(!audio.enabled,event.isTrusted)
-    soundUI()
+    refreshSound(audio.set(!audio.enabled,event.isTrusted))
   }
   function activateSound(event){
     if(!event.isTrusted||!audio.enabled||hidden||music.contains(event.target)||resumed.has(event))return
@@ -267,8 +271,7 @@ export function controls(canvas,rig,tree,plan,ornaments,cast,gifts,contents,hous
       if(event.button!==0||!event.isPrimary)return
       if((event.type==='pointerdown')!==(event.pointerType==='mouse'))return
     }
-    audio.set(true)
-    soundUI()
+    refreshSound(audio.set(true))
   }
   async function toggleFullscreen() {
     interact()
