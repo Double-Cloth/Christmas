@@ -16,6 +16,8 @@ import { starBeat } from '../src/cast/star.js'
 import { lidTap } from '../src/cast/track.js'
 import { stage } from '../src/cast/staging.js'
 import { makeMusicBox, melody } from '../src/treasures/musicBox.js'
+import { makeCameraGift } from '../src/treasures/camera.js'
+import { materials } from '../src/materials.js'
 
 const plan=planTree()
 const score=soundCues({mode:'story'})
@@ -25,6 +27,50 @@ const near=(actual,target,epsilon=1e-7)=>assert.ok(Math.abs(actual-target)<epsil
 function giftScore(id,slot,action=null,reduced=false,state={}){
   return soundCues({mode:'gift',gift:{id,slot,action,state},reduced})
 }
+
+test('镜筒、转台与滚轮的电机声覆盖完整行程，减少动态保留曝光与回信双叩',()=>{
+  for(const slot of ['green','ivory','red']){
+    const root=new Group()
+    const camera=makeCameraGift({root,slot,mats:materials(),width:1,depth:.78,height:.49,seed:7177})
+    const body=root.getObjectByName('相机机身'),tube=root.getObjectByName('前镜片').parent
+    const wheels=body.children.filter(n=>n.position.z===-.17)
+    let focus
+    body.traverse(n=>{if(n.material?.uniforms?.strength)focus=n.material.uniforms.strength})
+    assert.equal(wheels.length,2)
+    assert.ok(focus)
+    const motors=rows=>rows.filter(([,voice])=>voice==='motor')
+    const extension=motors(giftScore('camera',slot))
+    assert.equal(extension.length,4)
+    const pose=(show,elapsed=0,action=null)=>camera.update({slot,root,show,elapsed,action,state:{},close:0,serial:1})
+    for(const [i,[start,,,,,seconds]] of extension.entries()){
+      const value=[()=>tube.parent.position.z,()=>tube.position.z,()=>body.rotation.y,()=>focus.value][i]
+      const a=start-untying,b=a+sampleSeconds('gift',seconds)
+      pose(a)
+      const rest=value()
+      pose(a+.02)
+      assert.notEqual(value(),rest)
+      pose(b)
+      const end=value()
+      pose(b-.02)
+      assert.notEqual(value(),end)
+      pose(b+.02)
+      near(value(),end)
+    }
+    const normal=giftScore('camera',slot,'shutter')
+    const [[from,,,,,seconds]]=motors(normal)
+    const to=from+sampleSeconds('gift',seconds)
+    pose(5.6,from,'shutter')
+    for(const wheel of wheels)near(wheel.rotation.x,0)
+    pose(5.6,to,'shutter')
+    for(const wheel of wheels)near(Math.abs(wheel.rotation.x),61)
+    near(times(normal,'latch').at(-1),1.951)
+    for(const reduced of [false,true]){
+      assert.deepEqual(times(giftScore('camera',slot,'shutter',reduced),'shutter'),[.6])
+      assert.deepEqual(times(giftScore('letter',slot,'door',reduced),'knock'),[.281,.587])
+    }
+    camera.dispose()
+  }
+})
 
 test('棘爪每落一齿只发一声，普通和减少动态的 21 个音都由对应的簧片拨出',()=>{
   const root=new Group()
