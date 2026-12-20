@@ -159,11 +159,11 @@ export function musicBox() {
     if(gift&&g.action==='engine'&&show.last<.183&&t>=.183&&!s.reduced){
       show.rows=soundCues(s)
     }
-    // 等盒子真正起动再排程。冷启动时音频时钟可能尚未走完第一块数据，
-    // 这时只预排最近一拍，后续木纹摩擦与缎带声留给时钟稳定后的画面。
-    const opening=gift&&!g.action
-    const ahead=opening&&ctx.currentTime<.12?.12:lookAhead
-    if(!opening||t>0)queue(show,studio.effects,t,speed,0,ahead)
+    // 初次点角色或开盒时，首块音频输出前画面可能已跑过数帧。先只排一帧内的拟音，
+    // 等时钟起动再延长预排。主片定位仍和旋律共用原有排程范围。
+    const now=ctx.currentTime
+    const ahead=inStory||now>=.12?lookAhead:now>0?.12:1/30
+    if(!gift||g.action||t>0)queue(show,studio.effects,t,speed,0,ahead)
     if(feedback&&hit!==feedback&&s.time-feedback.at<.2){
       studio.silence(studio.bell)
       for(const cue of feedbackEvent(feedback))studio.play(studio.bell,Math.max(attackAt,ctx.currentTime)+cue[0],cue)
