@@ -62,6 +62,25 @@ test('五位角色都具备独立关节、近景细节和动态拾取锚点',()=
   assert.equal(robin.wings.length,2)
 })
 
+test('叠化、回应和合影按实际摄影机补足面部细节，回到远景不重演姿势',()=>{
+  run(80,16/9,{eye:v(0,90,0)})
+  const pose=values()
+  for(const a of Object.values(cast.actors)){
+    const face=a.head.getWorldPosition(v()),far=v(0,90,0)
+    for(const quality of [.7,.86,1]){
+      cast.details(far,quality)
+      assert.ok(a.blocks[0].visible&&!a.blocks[1].visible)
+      for(const [eye,other]of [[face,far],[far,face],[face,null]]){
+        cast.details(eye,quality,other)
+        assert.ok(a.blocks[0].visible&&a.blocks[1].visible)
+        assert.deepEqual(values(),pose)
+      }
+      cast.details(far,quality)
+      assert.ok(a.blocks[0].visible&&!a.blocks[1].visible)
+    }
+  }
+})
+
 test('雪兔和松鼠仰起下巴时颏底与头顶闭合，截面朝向和外轮廓保持不变',()=>{
   for(const actor of [rabbit,squirrel]){
     const {geometry}=actor.blocks[0],head=actor.head.userData.bone

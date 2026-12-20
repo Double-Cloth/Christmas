@@ -71,8 +71,16 @@ async function start() {
   const snow = makeSnow(scene,plan)
   const ctx={
     scene,mats,plan,clearing,cast,renderer:film.renderer,warm:film.warm,
-    beforeCapture(eye){forest.update(eye,quality);fir.update(eye.position,quality)},
-    afterCapture(){forest.update(camera,quality);fir.update(camera.position,quality)},
+    beforeCapture(eye){
+      forest.update(eye,quality)
+      fir.update(eye.position,quality)
+      cast.details(eye.position,quality,camera.position)
+    },
+    afterCapture(){
+      forest.update(camera,quality)
+      fir.update(camera.position,quality)
+      cast.details(camera.position,quality)
+    },
   }
   const contents=makeContents(gifts,ctx)
   const localShadow=makeLocalShadow(film.renderer)
@@ -187,6 +195,7 @@ async function start() {
       const aim=Array.isArray(view.aim)?new T.Vector3(...view.aim):current.aim
       rig.direct({...current,...view,aim,focus:view.focus??view.radius??current.focus})
     }
+    if(s.action&&!manual||import.meta.env.DEV&&review&&opts.view)cast.details(camera.position,quality)
     if(!s.gift)gifts.update(f)
     if(t!=null) {
       uniforms.uHome.value=t<5?smooth(2.871,4.377,t):t>74?smooth(75.7,77.63,t)*(1-smooth(77.73,78.8,t)):smooth(44.084,45.433,t)*(1-smooth(48.3,48.7,t))
