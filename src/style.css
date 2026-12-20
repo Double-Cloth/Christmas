@@ -239,7 +239,8 @@ button.panel:focus-visible {
   max-width: calc(100% - var(--left) - var(--right)); font-size: 14px;
   transform: translateY(calc(-100% - var(--top) - 16px)); pointer-events: none;
 }
-#choices:focus-within { transform: none; pointer-events: auto; }
+/* 键盘焦点到达时立即显示整组，移出时仍向上收起。 */
+#choices:focus-within { transform: none; pointer-events: auto; transition-property: opacity; }
 #choices:focus-within ~ #read { opacity: 0; pointer-events: none; }
 #choices label { white-space: nowrap; }
 #objects {
