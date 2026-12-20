@@ -95,8 +95,11 @@ export function createFilm(canvas, camera) {
   renderer.info.autoReset = false
   const hdr = renderer.extensions.has('EXT_color_buffer_float')
   const type = hdr ? T.HalfFloatType : T.UnsignedByteType
+  const gl = renderer.getContext()
+  const supported = gl.getInternalformatParameter(gl.RENDERBUFFER, hdr ? gl.RGBA16F : gl.RGBA8, gl.SAMPLES)
+  const samples = Math.max(0, ...Array.from(supported || []).filter(n => n <= 4))
   const sceneBuffer = new T.WebGLRenderTarget(1, 1, {
-    type, depthTexture: new T.DepthTexture(1, 1), samples: Math.min(4, renderer.capabilities.maxSamples),
+    type, depthTexture: new T.DepthTexture(1, 1), samples,
   })
   const glowA = new T.WebGLRenderTarget(1, 1, { type, depthBuffer: false })
   const glowB = glowA.clone()
@@ -121,8 +124,9 @@ export function createFilm(canvas, camera) {
 
   function resize(w, h, quality) {
     const ratio = Math.min(2, devicePixelRatio, Math.sqrt(3650000 / (w * h))) * quality
-    renderer.setPixelRatio(ratio)
-    renderer.setSize(w, h, false)
+    if (canvas.width !== Math.floor(w * ratio) || canvas.height !== Math.floor(h * ratio)) {
+      renderer.setDrawingBufferSize(w, h, ratio)
+    }
     const width = canvas.width, height = canvas.height
     maps.samples.value = quality < .85 ? 7 : quality < .95 ? 10 : 14
     const scale = quality < .85 ? 6 : 4
@@ -155,5 +159,11 @@ export function createFilm(canvas, camera) {
     renderer.setRenderTarget(null)
     resolve.render(renderer)
   }
-  return { renderer, render, resize, bake:shadows.bake }
+  function releaseBuffers() {
+    // 在旧上下文失效时解除离屏目标绑定，恢复时按单采样重新分配。
+    for (const target of [sceneBuffer, glowA, glowB]) target.dispose()
+    shadows.dispose()
+    sceneBuffer.samples = 0
+  }
+  return { renderer, render, resize, releaseBuffers, bake:shadows.bake }
 }

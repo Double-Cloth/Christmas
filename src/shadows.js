@@ -9,7 +9,10 @@ export function shadowRig(renderer) {
     camera.lookAt(target)
     camera.updateMatrixWorld()
     const matrix=new T.Matrix4().multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse)
-    const buffer=new T.WebGLRenderTarget(1,1,{depthTexture:new T.DepthTexture(1,1)})
+    // 只读取深度。颜色附件使用单通道，阴影在这一景深内用十六位已足够。
+    const buffer=new T.WebGLRenderTarget(1,1,{
+      format:T.RedFormat,depthTexture:new T.DepthTexture(1,1,T.UnsignedShortType),
+    })
     return {camera,matrix,buffer}
   }
   const center=v(0,3.57,0)
@@ -21,7 +24,7 @@ export function shadowRig(renderer) {
     cameraToWorld:{value:new T.Matrix4()},softness:{value:1},shadowSamples:{value:12},
   }
   function bake(scene,quality) {
-    const size=quality<.85?1280:quality<.95?1792:2560
+    const size=quality<.85?1024:quality<.95?1536:2048
     uniforms.shadowSamples.value=quality<.85?6:quality<.95?8:12
     for (const light of [moon,fill]){
       const side=light===moon?size:size*.75
@@ -29,10 +32,14 @@ export function shadowRig(renderer) {
       renderer.setRenderTarget(light.buffer)
       renderer.render(scene,light.camera)
     }
-    uniforms.softness.value=2560/size
+    uniforms.softness.value=2048/size
     renderer.setRenderTarget(null)
   }
-  return {uniforms,bake}
+  function dispose() {
+    moon.buffer.dispose()
+    fill.buffer.dispose()
+  }
+  return {uniforms,bake,dispose}
 }
 
 export const shading=/* glsl */`
@@ -61,14 +68,15 @@ export const shading=/* glsl */`
 
   vec3 contact(vec3 c,vec3 p) {
     if(dot(p.xz,p.xz)>96. || p.y>8.98) return c;
-    float direct=visibility(moonMap,(moonView*vec4(p,1.)).xyz,.0039);
+    float field=smoothstep(2.,8.,length(p.xz));
+    float direct=visibility(moonMap,(moonView*vec4(p,1.)).xyz,.0039+.011*field);
     float sky=visibility(skyMap,(skyView*vec4(p,1.)).xyz,.0082);
     float sun=1.-direct;
-    float fill=1.-sky;
+    float fill=(1.-sky)*(1.-field*.49);
     float cool=smoothstep(-.02,.07,c.b-c.r*.8);
     float light=smoothstep(.42,1.38,max(c.r,c.b));
     vec3 shadow=vec3(.96,.991,1.);
-    shadow*=1.-sun*mix(.145,.56,cool);
+    shadow*=1.-sun*mix(.145,.56,cool)*(1.-field*.41);
     shadow*=1.-fill*.524;
     vec3 colored=mix(shadow,vec3(1.),max(light,smoothstep(8.68,8.98,p.y)));
     return c*colored;
