@@ -293,6 +293,7 @@ test('新上下文的音频时钟刚起动时，只先排压雪，木纹摩擦�
   // 重放一次实测冷启动，首帧到第二帧间音频仅推进 20 毫秒。
   story.tick(.057)
   audio.update(s)
+  assert.equal(clock.starts.filter(([,hz])=>hz===174*.84).length,1)
   assert.equal(grain().length,0)
   clock.advance(.02)
   story.tick(.11)
@@ -304,6 +305,34 @@ test('新上下文的音频时钟刚起动时，只先排压雪，木纹摩擦�
   assert.equal(grain().length,1)
   const at=clock.currentTime+playSeconds('gift',.291-s.gift.age)+.023
   assert.ok(Math.abs(grain()[0][0]-at)<1e-7)
+  await audio.set(false)
+})
+
+test('首块音频迟到时，雪兔扬雪声仍跟随起跳帧',async t=>{
+  withClock(t,Clock)
+  const story=makeStory({seed:7}),audio=musicBox()
+  const {s}=story
+  audio.update(s)
+  await audio.set(true)
+  story.character('rabbit')
+  const clock=Clock.instance
+  const [at,voice]=soundCues(s)[0]
+  assert.equal(voice,'powder')
+  const base=clock.starts.length
+  // 浏览器实测曾从 0.127 跳到 0.427 原片秒，第九帧的音频时钟仍是 0。
+  for(const pos of [.12664,.42664,.44,.45336,.46688,at-.031]){
+    story.tick(playSeconds('character',pos-s.t))
+    audio.update(s)
+    assert.equal(clock.starts.length,base)
+  }
+  story.tick(playSeconds('character',at-s.t))
+  audio.update(s)
+  assert.equal(clock.starts.length,base+2)
+  assert.equal(clock.starts[base][0],.009)
+  clock.advance(.021)
+  story.tick(.021)
+  audio.update(s)
+  assert.equal(clock.starts.length,base+2)
   await audio.set(false)
 })
 
