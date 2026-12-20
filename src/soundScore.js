@@ -152,12 +152,12 @@ const display={
     [1.429,'wood',.5,.26],[2.864,'latch',.47,-.23],[3.133,'lace',.78,-.24],
     [3.556,'lace',.63,.23],[4.198,'lace',.66,-.23],[4.788,'lace',.68,.24],
     [5.157,'lace',.62,-.24],[5.447,'lace',.61,.24],[5.811,'grass',.77,.18],
-    [6.194,'net',.38],[6.62,'wood',.45,.34],[7.254,'grass',.45],[7.401,'grass',.67]],
-  train:[[.084,'ribbon',.62],[.775,'motor',.41,0,58,.62],[1.41,'latch',.78,-.25],
-    [1.504,'latch',.74,.25],[2.124,'leaf',.67,-.33],[2.57,'wood',.46],
+    [6.194,'net',.38],[6.62,'wood',.45,.34],[7.241,'grass',.45,-.19],[7.423,'grass',.61,.19]],
+  train:[[.084,'ribbon',.62],motor(.319,1.019,.35,-.18,58),[1.41,'latch',.61,.25],
+    [1.55,'latch',.56,-.25],[1.941,'snow',.32,-.33],[2.762,'wood',.57,-.26],
     [2.982,'rail',.43,-.33],[3.11,'rail',.59,-.26],[3.25,'rail',.51,-.1],
     [3.37,'steam',.58,-.13],[3.451,'rail',.62],[3.542,'ratchet',.54,.19],
-    [3.843,'ratchet',.47,.21],[3.85,'steam',.48],[4.163,'rail',.42,.13],[4.728,'wood',.49,.13]],
+    [3.843,'ratchet',.47,.21],[3.85,'steam',.48],[4.163,'rail',.42,.13],[4.772,'wood',.49,.13]],
   musicBox:[[.084,'ribbon',.52],[.586,'ratchet',.43,-.18],[.857,'ratchet',.49,.194],
     [1.148,'latch',.56],[1.689,'motor',.37,.06,55,1.26],[2.953,'latch',.32,.17],
     [4.824,'wood',.54,.23],[5.547,'glass',.39,.19,86],[5.731,'tine',.71,-.12,78],
@@ -232,9 +232,11 @@ const actions={
   mist:[[.011,'jet',.78],[.919,'chime',.54,.19,86]],
 }
 function shooting(side,speed) {
-  return [[.429,'grass',.91,-.23*side],[.887,'lace',.46,.19*side],[1.04,'kick',.99,.067*side],
-    [1.95,'net',1,-.24*side],[2.124,'net',.44,-.22*side],[2.437,'jingle',.5,0,86],
-    [2.658,'grass',.68,-.26*side],[3.515,'grass',.64,.12*side]]
+  // 两位观众始终守在自己的边线，落雪的左右声像不随射门脚交换。回看整段用同一倍数。
+  return [[.437,'grass',.83,-.23*side],[.887,'lace',.46,.19*side],[1.04,'kick',.99,.067*side],
+    [1.95,'net',1,-.24*side],[2.134,'net',.4,-.22*side],[2.417,'jingle',.36,0,86],
+    [2.484,'snow',.48,-.36],[2.618,'snow',.4,.36],[2.658,'grass',.27,-.26*side],
+    [3.54,'grass',.54,.12*side]]
     .map(([at,...cue])=>[at*speed,...cue])
 }
 
@@ -280,7 +282,8 @@ export function feedbackEvent({key,n,type}) {
 function opening({id,slot='green'},reduced){
   const rows=boxes[id]
   if(reduced){
-    const accents=id==='musicBox'?rows.filter(([t,voice])=>t>untying&&['glass','wood','tine'].includes(voice)):[rows.at(-1)]
+    const accents=id==='musicBox'||id==='train'
+      ?rows.filter(([t,voice])=>t>untying&&['glass','wood','tine'].includes(voice)):[rows.at(-1)]
     return [[.768,'ribbon',.51],[2.187,'paper',.57],...accents]
   }
   const at=(id==='camera'?portraitPress:press)[slot]
@@ -313,6 +316,11 @@ export function soundCues(s) {
   if(a==='wind')return rows.filter(([,voice],i)=>voice==='tine'||i===1||i===3)
   if(a==='shutter')return rows.filter(([at,voice])=>voice==='shutter'||at===1.034||at===1.951)
   if(a==='door')return rows.filter(([at,voice])=>voice==='knock'||voice==='fold'||voice==='paper'||at===2.341)
-  if(a==='engine')return rows.filter(([,voice])=>voice==='whistle'||voice==='latch')
+  if(a==='engine'){
+    let joint=0
+    return rows.filter(([,voice])=>voice==='rail'?joint++%4===0:['whistle','latch','wood'].includes(voice))
+  }
+  if(g.id==='cleats')return rows.filter(([at,voice],i)=>
+    voice==='kick'||voice==='snow'||voice==='net'&&at===1.95*(a==='replay'?2:1)||i===rows.length-1)
   return rows.filter(([at],i)=>!i||at-rows[i-1][0]>.449).slice(0,5)
 }
