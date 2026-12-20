@@ -6,7 +6,7 @@ import { terrain } from '../clearing.js'
 import { homeBeat } from '../beats.js'
 import { gifts } from '../layout.js'
 import { along, arc, goldBeat, hold, parcelBeat, path, pose } from './blocking.js'
-import { basketSteps, braceFeet, forkSteps, leapFeet, stirrupSteps } from './footing.js'
+import { basketSteps, braceFeet, footTarget, forkSteps, leapFeet, plant, stirrupSteps } from './footing.js'
 import { rigging } from './hoist.js'
 import { starBeat } from './star.js'
 import { perchRobin, robinFeet } from './perch.js'
@@ -151,7 +151,16 @@ export function animateRabbit(a,f,b) {
   }
   else if(b.rabbitHop)leapFeet(a,b,b.rabbitHop)
   else if(brace)braceFeet(a,b,t)
-  else animalFeet(a,true,gait,stride,jump+.711*settle,compress+prod,jump>0||photo>.29)
+  else {
+    // 坡上的待机脚踩在前掌处。离地后逐渐收脚，让自由站姿、合影和听琴共用起跳点。
+    const rise=f.story==null?Math.abs(b.rabbit.y-terrain(b.rabbit.x,b.rabbit.z)):1
+    const support=1-smooth(0,.069,rise+.112*(jump+stride+compress+settle))
+    if(support<1)animalFeet(a,true,gait,stride,jump+.711*settle,compress+prod,jump>0||photo>.29)
+    if(support)b.rabbitFeet=a.legs.map((leg,i)=>{
+      const side=i*2-1
+      return plant(leg,side,footTarget(leg,b.rabbit,b.rabbitYaw,side,'snow',.094),support)
+    })
+  }
   const train=f.gift?.id==='train'?f.gift:null
   if(train?.root) {
     const p=train.root.localToWorld(trainHead(train))
