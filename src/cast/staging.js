@@ -1,6 +1,7 @@
 import { clamp, mix, polar, smooth, TAU, v } from '../shared.js'
 import { gifts, span } from '../layout.js'
 import { terrain } from '../clearing.js'
+import { homeBeat } from '../beats.js'
 import { along, arc, blocking, ground, hold, path, pose } from './blocking.js'
 
 const cup=angle=>Math.atan2(Math.sin(angle),Math.cos(angle))
@@ -211,8 +212,9 @@ export function stage(plan,frame) {
     freeScene(b,frame,plan)
     present(b,frame)
     if(frame.ending!=null){
-      const move=hold(1.606,2.74,5.684,7.387,frame.ending)
-      place(b,'santa',ground(b.santa.x+.282,b.santa.z-.318),-.873,move)
+      const move=hold(homeBeat.steps-.34,homeBeat.steps+.96,homeBeat.arrive,homeBeat.open,frame.ending)
+      // 先转身看向汇合处，双靴仍落在原处。
+      b.homeTurn=move*(frame.reduced?-.19:-.52)
     }
   }
   return b

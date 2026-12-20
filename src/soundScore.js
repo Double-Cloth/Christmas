@@ -1,4 +1,4 @@
-import { closingBeat, delivery, lightUp, settled, untying, wishBeat } from './beats.js'
+import { closingBeat, delivery, homeBeat, lightUp, settled, untying, wishBeat } from './beats.js'
 import { smooth } from './shared.js'
 import { hoofOffset, trot } from './cast/riders.js'
 import { melody } from './treasures/musicBox.js'
@@ -223,16 +223,21 @@ function fold({before,id}) {
   return rows
 }
 function ending({order,map}) {
+  const b=homeBeat
   const motif={camera:'latch',cleats:'grass',train:'rail',musicBox:'tine',letter:'fold',whale:'wave'}
   const cues=[]
   for(const [i,slot] of order.entries()){
-    const at=.041+i*.451
+    const at=b.marks[i]+.133
     const x=pan[slot]
-    cues.push([at,motif[map[slot]],.48,x,74+i*2],[at+.127,'chime',.53,x,[74,78,81][i]])
+    cues.push([at,motif[map[slot]],.41,x,74+i*2],[at+.109,'chime',.415,x,[74,78,81][i]])
   }
-  for(let i=0;i<6;i++)cues.push([2.094+i*.212,'snow',.391-.027*i,pan[order[i%3]]*.53])
-  cues.push([3.896,'chime',.72,0,86],[4.168,'air',.66],[5.248,'wood',.59],[5.816,'ember',.71],
-    [6.087,'piano',.58,-.219,50],[6.131,'piano',.53,.21,57],[6.211,'tine',.65,0,74])
+  for(let i=0;i<7;i++)cues.push([b.steps+.225+i*.227,'snow',.353-.024*i,pan[order[i%3]]*.61])
+  cues.push([b.lift-.098,'chime',.61,0,86],[b.lift+.216,'air',.52],
+    [b.glass,'glass',.36,-.132,81],[b.arrive,'tine',.55,.108,78],
+    [b.latch,'latch',.31,.13],[b.latch+.123,'hinge',.62,.104],
+    [b.open-.29,'ember',.5],[b.open+.224,'ember',.47],[b.reply-.246,'ember',.36],
+    [b.reply+.57,'ember',.53],[b.reply+.674,'ember',.28],
+    [b.lit-.368,'piano',.61,-.219,50],[b.lit-.274,'piano',.56,.21,57],[b.lit-.134,'tine',.57,0,74])
   return ordered(cues)
 }
 

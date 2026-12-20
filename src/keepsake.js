@@ -3,6 +3,7 @@ import { attribute, common, group, mesh, polar, random, shader, smooth, surface,
 import { joinParts, sphere, tube } from './craft.js'
 import { reflection, worldVertex } from './materials.js'
 import { cabin, porchLight } from './cabin.js'
+import { homeBeat } from './beats.js'
 
 const glass=reflection+/* glsl */`
   void main(){
@@ -20,7 +21,10 @@ const glass=reflection+/* glsl */`
     vec3 curved=normalize(R+vec3(.57*(uStory-4.),.056*(uStory-4.),0.));
     streak+=pane(curved,.014)*window*.314;
     float localGlow=glimmer(p);
-    streak+=.34*localGlow;
+    // 只在星光贴近前壁时留下一圈短促的弧形反光，让门灯在弧光退去后接亮。
+    float touch=uGlint.w*exp(-sq(length(p-uGlint.xyz)*8.19));
+    float reflection=touch*(.31+exp(-sq((length(p-uGlint.xyz)-.081)*39.)));
+    streak+=.13*localGlow+.71*reflection;
     float filament=lobe(R,vec3(-.88,.17,-.964),.146)*1.19;
     vec3 tint=mix(vec3(.152,.277,.429),vec3(.68,.8,.96),blue);
     // 薄壳表面的菲涅耳亮边和内壁反光之间留出一道清晰的深线。
@@ -34,7 +38,7 @@ const glass=reflection+/* glsl */`
     vec3 C=tint*(.35+blue*.59)+room(R,.08)*.259;
     C+=vec3(.44,.52,.66)*(glint+.81*filament);
     C+=vec3(1.,.59,.213)*(1.62*arc+lamp)*bulbPower(.26,.91);
-    C+=silver*line+fire*(localGlow*.41+.27*window*streak);
+    C+=silver*line+fire*(localGlow*.42+reflection*1.76+.27*window*streak);
     gl_FragColor=vec4(min(C,vec3(1.63)),alpha);
   }
 `
@@ -235,7 +239,9 @@ export function makeKeepsake(hero,m) {
     landscape.scale.set(.36+.64*ground,.28+.72*ground,.36+.64*ground)
     landscape.position.y=-.719*(1-ground)
     house.visible=t>42.716
-    house.userData.pose(t,smooth(5.236,6.293,ending??0)*(1-smooth(7.131,7.991,ending??0)))
+    const {latch,open,shut,closed}=homeBeat
+    const door=smooth(latch,open,ending??0)*(1-smooth(shut,closed,ending??0))
+    house.userData.pose(t,door)
     for(let i=0;i<2;i++) {
       const rise=smooth(44.031+i*.22,44.694+i*.21,t)
       trees[i].visible=rise>0

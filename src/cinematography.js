@@ -1,8 +1,8 @@
 import { clamp, mix, polar, smooth, v, wishLanding } from './shared.js'
-import { along, deerRoute, globeOffset, hold, pose } from './cast/blocking.js'
+import { along, deerRoute, globeOffset, hold, path, pose } from './cast/blocking.js'
 import { actors, untying } from './story.js'
 import { performances } from './selection.js'
-import { wishBeat } from './beats.js'
+import { homeBeat, wishBeat } from './beats.js'
 import { trunkHeight, trunkPoint } from './branches.js'
 
 const rad=Math.PI/180
@@ -393,17 +393,29 @@ export function actorView(act,work,entry,aspect,reduced=false,exit=entry) {
   return fly
 }
 
-export function endingView(t,entry,front,aspect,point,reduced=false) {
-  if(reduced)return front
-  const table=frame(aspect,v(0,.778,1.88),6.741,.059,.243,35,6.434,.413)
-  if(t<1.2)return blendViews(entry,table,smooth(0,1.2,t))
-  const track=frame(aspect,v(.012,.264,2.739),3.594,-.227,.578,36,3.287,.62)
-  if(t<4.02)return blendViews(table,track,smooth(1.922,4.02,t))
-  const q=smooth(4.02,5.868,t)
-  const aim=point.clone().lerp(v(-1.5,3,2.39),smooth(5.18,5.891,t))
-  const move=frame(aspect,aim,mix(3.644,2.257,q),-.216-.267*q+.221*smooth(6.051,6.88,t),
-    .531-.493*q,34.8-.78*q,3.12-1.633*q,.803+.172*q)
-  if(t<4.401)return blendViews(track,move,smooth(4.02,4.401,t))
-  return blendViews(move,front,smooth(6.825,8,t))
+export function endingView(t,entry,front,aspect,globe,reduced=false) {
+  const b=homeBeat
+  const table=frame(aspect,v(0,.89,1.914),6.753,-.033,.259,35,6.658,.37)
+  if(t<=b.steps)return dissolve(table,entry,1-smooth(0,.653,t))
+  const close=frame(aspect,globe.clone().add(v(-.013,-.025,.034)),.965,-.605,.084,32.4,.79,.89,.859)
+  if(reduced){
+    if(t<b.return)return dissolve(close,table,1-smooth(5.764,b.glass+.23,t))
+    return dissolve(front,close,1-smooth(b.return,b.return+.831,t))
+  }
+  const snow=frame(aspect,v(-.019,.43,2.638),3.92,-.161,.427,35,3.774,.54)
+  if(t<=b.lift)return blendViews(table,snow,smooth(b.steps,b.lift,t))
+  // 摄影机稍晚于星星抬头。靠近球壁时先停在能辨认吊环、枝条的距离，再向门灯推近。
+  const ball=frame(aspect,globe.clone().add(v(0,.045,0)),1.962,-.468,.057,34.5,.997,.71,1.878)
+  const stop=b.arrive-.157
+  if(t<stop){
+    const move=blendViews(snow,ball,smooth(b.lift,stop,t))
+    move.aim=path(t,[b.lift,...snow.aim],[4.978,-.074,.567,2.739],[5.478,-.537,1.391,2.837],
+      [5.969,-1.207,2.418,2.683],[stop,...ball.aim])
+    return move
+  }
+  if(t<=b.return)return blendViews(ball,close,smooth(stop,b.open,t))
+  const pull=blendViews(close,ball,smooth(b.return,b.return+1.15,t))
+  const wide=blendViews({...front,radius:front.radius*.916,focus:front.focus*.916},front,smooth(11.635,b.end,t))
+  return dissolve(wide,pull,1-smooth(11.672,12.374,t))
 }
 
