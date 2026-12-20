@@ -18,6 +18,8 @@ import { stage } from '../src/cast/staging.js'
 import { makeMusicBox, melody } from '../src/treasures/musicBox.js'
 import { makeCameraGift } from '../src/treasures/camera.js'
 import { materials } from '../src/materials.js'
+import { ballMotion, footMotion } from '../src/treasures/cleats.js'
+import { trainDistance, railLength } from '../src/treasures/train.js'
 
 const plan=planTree()
 const score=soundCues({mode:'story'})
@@ -27,6 +29,60 @@ const near=(actual,target,epsilon=1e-7)=>assert.ok(Math.abs(actual-target)<epsil
 function giftScore(id,slot,action=null,reduced=false,state={}){
   return soundCues({mode:'gift',gift:{id,slot,action,state},reduced})
 }
+
+test('观车落脚声对准踏台，普通和减少动态的摩擦声都来自实测轨缝',()=>{
+  for(const reduced of [false,true]){
+    for(const slot of ['green','ivory','red']){
+      const root=new Group()
+      const hop=t=>stage(plan,{story:null,aspect:16/9,gift:{id:'train',root,slot,show:t-untying,close:0}}).rabbitHop
+      const [land]=times(giftScore('train',slot,null,reduced),'wood',untying)
+      assert.ok(hop(land-.003).air>0)
+      assert.equal(hop(land+.0001).from.kind,'deck')
+    }
+    for(const fast of [false,true])for(const pause of [false,true]){
+      const state={fast,pause}
+      const rows=giftScore('train','green','engine',reduced,state)
+      const joints=times(rows,'rail')
+      const at=elapsed=>trainDistance({show:7,action:'engine',elapsed,state})
+      assert.equal(joints.length,reduced?9:36)
+      for(const [i,t] of joints.entries()){
+        const index=i*(reduced?4:1)
+        near(at(t)-at(0),railLength*(index+.58)/18,.000055)
+        if(pause)assert.ok(t<.875||t>1.099)
+      }
+    }
+  }
+})
+
+test('左右脚射门与慢放先触球再入网，边线两声落地各自跟随兔和松鼠',()=>{
+  for(const slot of ['green','ivory','red'])for(const reduced of [false,true]){
+    for(const foot of [-1,1])for(const replay of [false,true]){
+      const root=new Group()
+      const speed=replay?2:1,action=replay?'replay':foot<0?'left':'right'
+      const rows=giftScore('cleats',slot,action,reduced,{foot})
+      const [kick]=times(rows,'kick'),[net]=times(rows,'net')
+      const hit=kick/speed
+      near(ballMotion(foot,hit).squash,1)
+      assert.ok(ballMotion(foot,hit+.005).spin>0)
+      near(footMotion(-foot,foot,hit).y,0)
+      near(ballMotion(foot,net/speed).point.z,-.263)
+      assert.ok(ballMotion(foot,net/speed+.04).point.z<-.263)
+      const landing=rows.filter(([,kind])=>kind==='snow')
+      assert.equal(landing.length,2)
+      const at=elapsed=>stage(plan,{story:null,aspect:16/9,gift:{
+        id:'cleats',root,slot,show:7.6,close:0,action,elapsed,state:{foot},
+      }})
+      for(const [i,[t,,,pan]] of landing.entries()){
+        const which=i?'squirrelHop':'rabbitHop'
+        assert.equal(Math.sign(pan),i?1:-1)
+        assert.ok(at(t-.006)[which].air>0)
+        const hop=at(t)[which]
+        near(hop.air,0)
+        assert.equal(hop.from.kind,'snow')
+      }
+    }
+  }
+})
 
 test('镜筒、转台与滚轮的电机声覆盖完整行程，减少动态保留曝光与回信双叩',()=>{
   for(const slot of ['green','ivory','red']){

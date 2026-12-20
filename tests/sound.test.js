@@ -240,6 +240,43 @@ function withClock(t,ClockClass){
   t.after(()=>{if(saved)globalThis.AudioContext=saved;else delete globalThis.AudioContext})
 }
 
+test('发车首条轨缝读取刚锁定的上弦与扳杆，不沿用上一趟的车速',async t=>{
+  withClock(t,Clock)
+  const starts=[1/30,1/60,1/120,.215,.412].flatMap(t=>[[t,false],[t,true]])
+  const routes=[[false,false],[false,true],[true,false],[true,true]]
+  for(const [start,restore] of starts)for(const reduced of [false,true])for(const [fast,pause] of routes){
+    const story=makeStory({seed:7,fixed:{green:'train'}}),audio=musicBox()
+    const {s}=story
+    s.reduced=reduced
+    audio.update(s)
+    await audio.set(true)
+    const clock=Clock.instance
+    story.open('green')
+    story.tick(12)
+    const g=s.gift
+    Object.assign(g.state,{fast:!fast,pause:!pause,turns:Number(fast),wait:pause})
+    assert.ok(story.operate('engine'))
+    const tick=dt=>{clock.advance(dt);story.tick(dt);audio.update(s)}
+    // 本次手势恢复授权时，音频上下文可能在首次绘制前先按零时刻接入。
+    if(restore){
+      audio.seek()
+      audio.update(s)
+    }
+    tick(start)
+    // 模拟本帧先更新声音、再由火车机构锁定转速和停车指令的顺序。
+    const rail=()=>clock.starts.filter(([,hz])=>hz===1841)
+    assert.equal(rail().length,0)
+    Object.assign(g.state,{fast,pause,turns:0,wait:false})
+    const dt=start>.1?1/60:start
+    const frames=Math.max(1,Math.ceil((.245-start)/dt))
+    for(let i=0;i<frames;i++)tick(dt)
+    const [first]=times(scoring('train','engine',{fast,pause},reduced),'rail')
+    assert.equal(rail().length,1)
+    assert.ok(Math.abs(rail()[0][0]-playSeconds('gift',first))<1e-7)
+    await audio.set(false)
+  }
+})
+
 test('首帧越过盒底低点只响一次，快速退出、过期、定位和授权失败不补响',async t=>{
   let deny
   class GestureClock extends Clock{

@@ -151,13 +151,20 @@ export function musicBox() {
       const first=gift&&!g.action&&mode!=='gift'&&rows[0]?.[1]==='snow'&&t<=rows[0][0]+tolerance*speed
       const at=changed&&!rebuilding&&(first||t<.071*speed)?0:t
       show=cursor(rows,at)
+      // 画面在本帧声音之后才把拨杆和上弦状态交给车轮。首帧只排各条路线共有的汽笛和蒸汽。
+      if(gift&&g.action==='engine'&&(t<.3||changed&&!rebuilding)){
+        show.rows=rows.filter(([when])=>when<.3)
+        show.index=Math.min(show.index,show.rows.length)
+        show.departing=true
+      }
       mode=s.mode
       version=s.version
       rebuilding=false
     }
-    // 发车的第一帧先由礼物机构锁存本次转速和扳道杆，随后按实际位移取下一批轮轨接缝。
-    if(gift&&g.action==='engine'&&show.last<.183&&t>=.183&&!s.reduced){
+    // 授权恢复可在首帧之前先调用一次零时刻的更新，不能把这次接入算作机构已经锁存。
+    if(show.departing&&show.last>0&&t>show.last){
       show.rows=soundCues(s)
+      show.departing=false
     }
     // 初次点角色或开盒时，首块音频输出前画面可能已跑过数帧。先只排一帧内的拟音，
     // 等时钟起动再延长预排。主片定位仍和旋律共用原有排程范围。
