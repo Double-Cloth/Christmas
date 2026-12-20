@@ -134,8 +134,9 @@ const snowVertex = /* glsl */ `
   uniform vec4 bed;
   uniform float uStory;
   varying vec3 p, norm;
-  float press(vec3 drift){
-    vec3 h=drift*pressure*parcels;
+  // 月光与天光的正交影图会跨帧复用，只烘焙原雪坡。礼盒雪唇、种窝和篮底随当前画面受力。
+  float press(vec3 drift,bool live){
+    vec3 h=live?drift*pressure*parcels:vec3(0.);
     return max(h.x,max(h.y,h.z))-max(drift.x,max(drift.y,drift.z));
   }
   float profile(vec2 p){
@@ -146,12 +147,13 @@ const snowVertex = /* glsl */ `
   }
   void main(){
     p=position; norm=normal;
-    p.y+=press(drifts);
+    bool live=projectionMatrix[3][3]<.5;
+    p.y+=press(drifts,live);
     #ifdef FALLEN_NEEDLE
       // 礼盒边缘的雪堆可能相交，先分别求三个顶点的受压高度，再插值。
-      p.y+=press(driftsB)+press(driftsC)-offsetY;
+      p.y+=press(driftsB,live)+press(driftsC,live)-offsetY;
     #endif
-    if(uStory>9.99&&uStory<13.15){
+    if(live&&uStory>9.99&&uStory<13.15){
       vec2 offset=p.xz-root.xz;
       if(length(offset)<.122){
         p.y+=profile(offset);
@@ -161,7 +163,7 @@ const snowVertex = /* glsl */ `
         norm=normalize(norm);
       }
     }
-    if(basket.w>0.){
+    if(live&&basket.w>0.){
       vec2 d=(p.xz-basket.xz)/vec2(.324,.251);
       float r2=dot(d,d);
       if(r2<1.96){
