@@ -155,29 +155,41 @@ function rearFoot(s,parent,side,rabbit) {
 
 function brushTail(s,torso) {
   const root=s.joint(torso,0,.033,-.099)
-  const control=chain(s,root,[v(.024,.058,-.139),v(.101,.221,-.213),v(.255,.434,-.224),v(.354,.547,-.117)])
+  // 尾根先向后，从尾腹最厚处翻上去。回钩内沿的弯曲半径要大于毛层厚度。
   const points=[
-    [0,0,0,.047,.051],[.013,.028,-.099,.058,.066],[.029,.081,-.168,.082,.09],
-    [.081,.219,-.224,.114,.123],[.153,.366,-.238,.135,.131],[.239,.472,-.199,.129,.137],
-    [.326,.531,-.127,.098,.103],[.375,.502,-.073,.051,.062],[.383,.449,-.047,.001,.001],
+    [0,0,.017,.031,.032],[.013,.011,-.066,.044,.046],[.029,.043,-.134,.056,.061],
+    [.051,.097,-.192,.076,.081],[.076,.169,-.224,.097,.107],[.116,.248,-.249,.118,.127],
+    [.161,.329,-.251,.134,.139],[.208,.411,-.236,.138,.137],[.258,.477,-.197,.127,.123],
+    [.298,.513,-.143,.101,.093],[.319,.508,-.078,.066,.059],[.321,.468,-.032,.031,.029],
+    [.307,.422,-.026,.0004,.0004],
   ]
+  const control=chain(s,root,[3,6,9,11].map(i=>v(...points[i])))
+  const bind=t=>control.bind(Math.max(t,1.5*t-.375))
   const tint=(c,p,u,t)=>{
-    c.lerp(toffee,smooth(.21,.85,t)*.67)
-    c.multiplyScalar(.72+.29*t+.09*Math.cos(20*u))
+    const a=TAU*u+t*.64
+    c.lerp(toffee,smooth(.21,.88,t)*.47)
+    c.lerp(blush,smooth(.71,1,t)*.223)
+    c.multiplyScalar(.683+.325*t+.088*Math.sin(a)+.041*Math.sin(5*a+t*4.5))
   }
-  s.string(root,'#a64421',FUR,points,{sides:33,rings:42,bind:control.bind,plume:.061,folds:13,tint})
-  for(let i=0;i<52;i++) {
-    const j=i%5+1,f=j/8, a=i*2.4
-    const points2=[]
-    for(let k=0;k<3;k++) {
-      const m=Math.min(8,j+k),p=points[m]
-      const dx=Math.cos(a+k*.15),dz=Math.sin(a+k*.15)
-      const r=[.625,.87,.912][k]
-      points2.push([p[0]+p[3]*dx*r+.009*k*dx,p[1]+k*.004,p[2]+p[4]*dz*r+.01*k*dz,
-        [.009,.018,.0006][k],[.01,.016,.0006][k]])
+  // 从同一圈真实截面取样出毛束。随着截面转向，毛根贴合内层，毛尖错落翘出。
+  const surface=[], sides=36, rings=48
+  s.string(root,'#a7421f',FUR,points,{sides,rings,bind,tint,
+    shape:(p,u,t)=>{surface[Math.round(t*rings)*(sides+1)+Math.round(u*sides)]=p.clone()},
+  })
+  for(let i=0;i<45;i++) {
+    const start=4+(17*i)%26,span=9+2*(7*i%5),side=(23*i)%sides
+    const rows=[],wide=i%4===0
+    for(let j=0;j<=4;j++){
+      const t=Math.round(start+span*j/4)
+      const a=side+Math.round(j*(.61*Math.sin(i*.829)+.14))
+      const p=surface[t*(sides+1)+(a+sides)%sides].clone()
+      const k=Math.min(11,Math.floor(t/4)),center=v(...points[k]).lerp(v(...points[k+1]),t/4-k)
+      const r=[.003,.011,.013,.008,.0002][j]*(wide?1:.561)
+      p.lerp(center,[.26,.123,.057,.009,-.108][j]*(wide?1:.758))
+      rows.push([p.x,p.y,p.z,r,r*.759])
     }
-    s.string(root,['#ad4620','#c1632d','#85351a','#b45124'][i%4],FUR,points2,
-      {detail:i%3!==0,sides:8,rings:10,bind:t=>control.bind(f+.25*t),tint})
+    s.string(root,['#ae4820','#a13d1d','#b95023','#9a3e1f','#b7481c'][i%5],FUR,rows,
+      {detail:!wide,sides:wide?9:6,rings:12,bind:t=>bind((start+span*t)/rings),tint:(c,p,u,t)=>tint(c,p,side/sides,(start+span*t)/rings)})
   }
   return control.nodes
 }

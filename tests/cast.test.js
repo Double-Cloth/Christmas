@@ -415,6 +415,52 @@ test('纪念球正反 60 Hz 托举、上蹬、两侧绳长、横杆承重与先�
   }
 })
 
+test('尾腹绕开攀枝时的脸与眼，脚蹬迎面落下时整条尾链让出横杆和双绳',()=>{
+  const {bar,yoke,eyes}=cast.bench.pulley
+  const {width,depth,thick}=rigging
+  const tail=squirrel.tail.map(n=>n.userData.bone)
+  const bones=squirrel.mat.uniforms.bones.value
+  const vertices=[]
+  for(const mesh of squirrel.blocks){
+    const {bone,position}=mesh.geometry.attributes
+    for(let i=0;i<position.count;i++){
+      if(!tail.includes(bone.getX(i)))continue
+      vertices.push([v().fromBufferAttribute(position,i),bones[bone.getX(i)],bones[bone.getY(i)],bone.getZ(i)])
+    }
+  }
+  assert.ok(vertices.length>2000)
+  const q=v(),p=v(),r=v(),hit=v()
+  const sample=(t,board)=>{
+    run(t)
+    const head=world(squirrel.head)
+    const ropes=board?eyes.map((e,i)=>{
+      const a=yoke.localToWorld(v((2*i-1)*(width*.5-.018),-.03,0)),axis=world(e).sub(a)
+      return {a,axis,len:axis.lengthSq()}
+    }):[]
+    const inv=board?bar.matrixWorld.clone().invert():null
+    let headGap=1,panelGap=1,ropeGap=1
+    for(const [point,first,last,w] of vertices){
+      p.copy(point).applyMatrix4(first)
+      if(w)p.lerp(q.copy(point).applyMatrix4(last),w)
+      headGap=Math.min(headGap,p.distanceToSquared(head))
+      if(!board)continue
+      for(const {a,axis,len} of ropes){
+        const u=Math.max(0,Math.min(1,r.copy(p).sub(a).dot(axis)/len))
+        ropeGap=Math.min(ropeGap,hit.copy(a).addScaledVector(axis,u).distanceToSquared(p))
+      }
+      p.applyMatrix4(inv)
+      panelGap=Math.min(panelGap,Math.max(Math.abs(p.x)-width*.5,Math.abs(p.z)-depth*.5,Math.abs(p.y+thick*.5)-thick*.5))
+    }
+    assert.ok(headGap>.132**2,`尾巴擦脸 ${t}`)
+    assert.ok(ropeGap>.009**2&&panelGap>.002,`尾尖碰脚蹬 ${t}`)
+  }
+  for(const direction of [1,-1]){
+    for(const [a,b,board] of [[29.014,33.71],[44.296,47.931,true],[47.931,51.409],[57.575,58.59],[70.321,71.919]]){
+      for(let i=0;i<(b-a)*60;i++)sample(direction===1?a+i/60:b-i/60,board)
+    }
+  }
+})
+
 test('松鼠正反 60 Hz 先扣住真木横杈再换脚，系结和入挂点时双脚随承重细枝下沉',()=>{
   const wood=branchContact()
   const pads=squirrel.legs.map(l=>vertices(squirrel,l.end,p=>p.y<-.011))

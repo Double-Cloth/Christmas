@@ -207,6 +207,7 @@ function roosts(root,plan) {
       const side=i%2?1:-1
       const q=p.clone().addScaledVector(norm,side*random(.027,.108)).addScaledVector(f,random(.042,.134))
       q.y+=random(-.052,.026)
+      if(id==='down1')q.lerp(p,.47*smooth(.7,.93,u))
       s.string(twig,i%3?'#163128':'#29533b',WOOD,[
         [...p,.005],[...p.clone().lerp(q,.62),.006],[...q,.0003],
       ],{sides:3,rings:3,bind:()=>bind(u)})
@@ -222,10 +223,16 @@ function roosts(root,plan) {
         const roof=id==='home'&&u>.31?end.y-.029:u>.661?end.y-.006:end.y+.132
         tip.y=Math.min(roof,tip.y+frost(-.066,.056))
         if(shells.some(o=>tip.distanceToSquared(o.point)<(o.radius+.054)**2))continue
+        // 朝攀爬通道的短梢向下抽针，尾根随换脚贴近枝面时，针尖仍在承重段下方。
+        const snow=u<.66&&i%3!==0&&Math.abs(tip.y-stem.y)<.57*tip.distanceTo(stem)
+        const droop=['climb1','climb2','climb3','star1'].includes(id)?smooth(.66,.843,u):
+          ['step1','return1','down3','landing'].includes(id)?smooth(.397,.557,u):0
+        tip.lerp(stem,.417*droop)
+        tip.y-=.064*droop
         const fixed=()=>bind(u)
         s.string(twig,'#3b342a',WOOD,[[...stem,.012],[...tip,.002]],{bind:fixed,sides:5,rings:2})
-        spray(twig,fixed,stem,tip,size,roof)
-        if(u<.66&&i%3!==0&&Math.abs(tip.y-stem.y)<.57*tip.distanceTo(stem)){
+        spray(twig,fixed,stem,tip,size*(1-.385*droop),roof-.103*droop)
+        if(snow){
           // 侧梢的雪从木芯内部起落，随侧梢整体压弯，留出落爪一侧的净空。
           const r=frost(.016,.035)*size
           const points=[.04,.23,.49,.71,.91].map((t,j)=>{

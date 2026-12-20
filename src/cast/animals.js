@@ -5,7 +5,7 @@ import { bowLoops, wrapBounce } from '../wrapping.js'
 import { terrain } from '../clearing.js'
 import { homeBeat } from '../beats.js'
 import { gifts } from '../layout.js'
-import { along, arc, goldBeat, hold, parcelBeat, pose } from './blocking.js'
+import { along, arc, goldBeat, hold, parcelBeat, path, pose } from './blocking.js'
 import { basketSteps, braceFeet, forkSteps, leapFeet, stirrupSteps } from './footing.js'
 import { rigging } from './hoist.js'
 import { perchRobin, robinFeet } from './perch.js'
@@ -227,6 +227,58 @@ export function animateRabbit(a,f,b) {
 }
 
 const parcelFold=bowLoops(gifts[1])[3]
+// 尾根方向、抬升和尾腹的侧摆分别控制。攀枝的前两步把尾巴让到背包外侧，
+// 上层转向时从两根承重杈之间绕出，停稳时只回弹一次。
+const balance=[
+  [29,-.774,.343,2.899],[29.258,-.646,.103,2.77],[29.488,-.392,.057,2.323],
+  [29.825,-.093,-.157,.155],[30.137,.147,-.17,.093],[30.503,.337,-.092,.338],
+  [30.819,.116,.025,.298],[31.137,.454,.361,.987],[31.315,.807,.268,1.103],
+  [31.862,.584,.594,.932],[32.884,.697,.365,1.017],[33.643,.766,.232,.977],
+  [34.13,.118,-.057,.364],[34.521,.142,.079,.482],[34.958,.194,.118,.535],
+  [35.374,.782,.134,.712],[35.665,1.08,.091,1.14],[36.297,.986,.106,1.25],
+  [36.887,.972,.183,1.117],[37.267,.53,.391,.896],[37.677,-.35,.322,.312],
+  [38.136,.265,.254,.384],[38.61,.275,.442,.723],[39.291,.587,.309,1.1],
+  [39.604,.64,.516,.859],[40.042,1.111,.733,1.911],[40.463,.22,.315,2.283],
+  [40.892,.681,.467,1.507],[41.457,1.057,.306,1.393],[42.42,1.33,.23,1.408],
+  [43.843,1.416,.165,1.181],[44.493,1.332,.727,1.298],[44.783,1.378,.627,1.328],[44.989,1.434,.321,1.534],
+  [45.476,1.326,.265,1.305],[46.16,1.351,.29,1.531],[46.489,1.222,.157,1.769],[46.88,1.257,.636,1.539],
+  [47.213,1.242,.635,1.539],[47.451,.701,.316,1.826],[47.675,.698,.327,1.742],[47.864,.518,.552,1.877],[48.137,-.075,.231,.538],
+  [48.711,-.372,.166,.711],[49.518,-.303,.024,.566],[50.135,-.245,.177,.389],
+  [50.634,-.107,.187,.61],[51.084,.487,.186,.62],[51.317,.527,.238,.524],
+  [52.166,.372,.111,.752],[52.528,-.018,.174,.951],[54.716,-.17,.198,1.166],
+  [55.395,-.349,.472,.673],[56.016,-.311,.513,.476],[56.671,-.304,.458,.897],
+  [57.076,.046,.527,.474],[57.476,.778,.572,.514],[57.841,1.343,.298,1.522],
+  [58.122,1.613,.273,2.117],[58.273,1.803,.139,1.541],[58.537,2.378,.177,1.315],
+  [69.721,1.384,.239,.026],[70.213,1.464,.184,.301],[70.797,2.201,.192,1.28],
+  [70.956,2.141,.201,1.372],[71.248,1.675,.051,2.112],[71.592,1.619,.196,.794],[71.749,1.562,.112,.569],
+  [72.137,1.961,.193,.742],
+]
+function tailFrame(axis,face) {
+  const x=axis.normalize(),z=v().crossVectors(x,face).normalize()
+  return new T.Quaternion().setFromRotationMatrix(new T.Matrix4().makeBasis(x,v().crossVectors(z,x),z))
+}
+function counterweight(a,t) {
+  const weight=hold(29.001,29.013,58.224,58.577,t)+hold(69.865,70.291,71.826,72.152,t)
+  if(!weight)return
+  const turn=hold(47.267,47.341,47.72,47.836,t)
+  a.tail[0].position.z-=.034*weight-.024*turn-.017*hold(44.241,44.572,44.685,44.898,t)
+  a.tail[0].position.y+=.023*turn+.022*hold(44.67,44.936,45.182,45.47,t)
+  a.tail[0].position.y-=.024*hold(40.307,40.481,40.548,40.716,t)
+  const stem=a.tail[1].position
+  const rest=tailFrame(stem.clone(),stem.clone().add(a.tail[2].position).add(a.tail[3].position)).invert()
+  let prev=a.body.getWorldQuaternion(new T.Quaternion())
+  for(const [i,k] of a.tail.entries()){
+    const h=t-.042*i
+    const {x:yaw,y:lift,z:roll}=path(h,...balance)
+    const swing=.031*Math.sin(h*18.311)*hold(29,29.1,30.921,31.103,h)
+    const pivot=v(Math.sin(yaw),Math.tan(lift+swing),Math.cos(yaw)).normalize()
+    const face=v(Math.cos(yaw),0,-Math.sin(yaw)).applyAxisAngle(pivot,roll)
+    const aim=tailFrame(pivot,face).multiply(rest)
+    k.quaternion.slerp(prev.invert().multiply(aim),weight)
+    prev=aim
+  }
+}
+
 export function animateSquirrel(a,f,b) {
   const t=f.story??80,e=f.action?.id==='squirrel'?f.action.t:-1
   const {clock,idle,look}=f
@@ -337,7 +389,7 @@ export function animateSquirrel(a,f,b) {
     a.body.position.y-=.004*edge
     a.body.rotation.x+=.447*pull*edge
     a.head.rotation.x-=.238*pull*edge
-    a.tail[0].rotation.z+=.213*edge
+
   }
   // 盒子穿过最底层松枝时，先贴住外侧的软结，尾巴顺着盖沿放平。
   if(duck) {
@@ -358,36 +410,30 @@ export function animateSquirrel(a,f,b) {
   for(const [i,k] of a.tail.entries()) {
     const h=clock-.059*i
     const flutter=Math.sin(h*2.94+i*.38)*.063+.064*Math.sin(h*16.201)*stride
-    k.rotation.x=flutter+.122*idle-.242*leap+.112*run+.196*flick*Math.sin(h*17.36)+.071*tailLift
+    k.rotation.x=flutter+.122*idle-.242*leap+.112*run+.071*tailLift
     k.rotation.z=-.183*stride+.153*leap+.026*Math.sin(h*3.16)+.051*grab-.131*tailLift
     k.rotation.y=.041*Math.sin(1.93*h)+.127*climb
   }
-  a.tail[0].rotation.y+=-.742*cozy-.39*tumble+.826*assist-.249*red
+  a.tail[0].rotation.y+=-.742*cozy-.39*tumble+.826*assist
   a.tail[0].rotation.x+=.628*cozy
   a.tail[1].rotation.x+=.194*cozy
-  a.tail[0].rotation.z+=-.84*cozy-.194*grab+.329*star+.433*ice
-  const onTop=hold(50.716,51.072,52.181,52.486,t)
-  a.tail[0].rotation.y+=1.061*onTop
-  a.tail[0].rotation.z-=.312*onTop
-  const board=hold(44.327,44.724,45.37,45.956,t)
-  const tuck=hold(44.979,45.183,45.862,46.263,t)
-  a.tail[0].rotation.x+=.241*board-.471*tuck
-  a.tail[0].rotation.y+=.47*tuck
-  a.tail[0].rotation.z+=.611*board
-  const clear=hold(29.698,30.49,33.778,34.482,t)
+  a.tail[0].rotation.z+=-.84*cozy-.194*grab
+
+
   const sideSweep=hold(68.451,68.663,71.629,72.073,t)
   const toss=hold(66.167,66.492,66.874,67.273,t)
-  if(clear||hide||sideSweep||toss) {
+  if(hide||sideSweep||toss) {
     const local=v(.324,.54,-.134).normalize()
-    const aim=hide?v(.013,.57,.091):toss?v(.526,.153,.352):v(.441,.487,-.272)
+    const aim=hide?v(.013,.57,.091):toss?v(.526,.153,.352):v(.571,.133,.165)
     if(sideSweep){
-      aim.copy(v(.571,.133,.165)).lerp(v(.111,.106,.642),smooth(70.323,70.776,t))
+      // 落雪时已由整链承重，收回肩后的摆幅随后淡出。
       aim.lerp(v(.464,.079,.413),smooth(70.939,71.258,t))
     }
     aim.applyQuaternion(a.body.getWorldQuaternion(new T.Quaternion()).invert())
     const offset=new T.Quaternion().setFromUnitVectors(local,aim.normalize())
-    a.tail[0].quaternion.slerp(offset,Math.max(clear,hide,sideSweep,toss))
+    a.tail[0].quaternion.slerp(offset,Math.max(hide,sideSweep,toss))
   }
+  counterweight(a,t)
   if(b.squirrelHop)leapFeet(a,b,b.squirrelHop)
   else if(route)forkSteps(a,b)
   else if(riding)stirrupSteps(a,b,t)
