@@ -7,7 +7,7 @@ function velocity(a,b,c,k) {
   const r=(b[k]-a[k])/(b[0]-a[0]), s=(c[k]-b[k])/(c[0]-b[0])
   return r*s>0?2*r*s/(r+s):0
 }
-function interpolate(keys,i,k,t) {
+export function interpolate(keys,i,k,t) {
   const a=keys[i],b=keys[i+1],d=b[0]-a[0]
   const f=clamp((t-a[0])/d), g=1-f
   return mix(a[k],b[k],f*f*(3-2*f))

@@ -281,6 +281,19 @@ export function veilAt(t,yaw,reduced=false) {
   return cover(5,.341)-(crossBranch(yaw)?cover(1.17,.372):0)-cover(54.2,.247)
 }
 
+// 保持取景宽度不变。窄屏共用接近固定的水平视场，避免同一次移焦同时大幅改变透视。
+function parcelLens(result,aspect,range) {
+  if(aspect<1.08){
+    const half=result.radius*Math.tan(result.fov*rad*.5)
+    const next=clamp(half*aspect/.266,range*.925,Math.min(range*1.96,6.5))
+    const distance=mix(next,result.radius,smooth(.79,1.08,aspect))
+    result.focus=Math.max(.12,result.focus+distance-result.radius)
+    result.radius=distance
+    result.fov=2*Math.atan(half/distance)/rad
+  }
+  return result
+}
+
 // 盒口是微缩舞台的坐标原点。微距镜头先做等比换算，再按实际短边补安全区。
 function miniature(pack,view,aspect,wide=1.4) {
   const {root,scale,body}=pack
@@ -290,7 +303,7 @@ function miniature(pack,view,aspect,wide=1.4) {
   const target=root.localToWorld(aim.clone())
   const result=frame(aspect,target,radius*scale,yaw+body.rotation.y,pitch,fov,width*scale,.844,focus*scale,6.5)
   if(aspect<.94)result.aim.y-=.018*scale
-  return result
+  return parcelLens(result,aspect,radius*scale)
 }
 
 // 观众转到动物一侧时顺势升高，越过耳朵和尾巴再看向轨道或穹顶。
@@ -332,10 +345,10 @@ function wrappingView(g,pack,aspect,reduced) {
   aim.z-=(photo?2.984:.648)*(1-settle)
   if(photo)aim.x+=angle*1.173*(1-settle)
   const yaw=angle*(.754+.246*settle)+mix(side,.124,open)
-  const width=spec.w+.681+(1-settle)*.665
+  const width=Math.max(spec.w+.681,1.884)+(1-settle)*.665
   const radius=3.392+.424*scale+(1-settle)*(photo?1.777:1.126)+open*.57+(g.slot==='ivory'?.34:0)
   const pitch=.373+.055*settle+(top?.182:.116)*open
-  return frame(aspect,aim,radius,yaw,pitch,34,width,.604)
+  return parcelLens(frame(aspect,aim,radius,yaw,pitch,34,width,.604),aspect,radius)
 }
 
 export function giftView(g,pack,item,entry,aspect,reduced=false,exit=entry) {
