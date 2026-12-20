@@ -1,7 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { Box3, Group, Line3, Ray } from 'three'
+import { Box3, Group, Line3, Ray, Triangle } from 'three'
 import { growFir } from '../src/branches.js'
+import { makeCast } from '../src/cast/index.js'
 import { makeLights } from '../src/illumination.js'
 import { planTree, stringLights } from '../src/layout.js'
 import { v } from '../src/shared.js'
@@ -78,5 +79,57 @@ test('弯折处的铜管保持正向三角面，短段不翻转',()=>{
     r.fromBufferAttribute(position,l).sub(p)
     n.fromBufferAttribute(normal,i).add(d.fromBufferAttribute(normal,j)).add(d.fromBufferAttribute(normal,l))
     assert.ok(q.cross(r).normalize().dot(n.normalize())>.24,'铜管第 '+k/3+' 面翻转或塌缩')
+  }
+})
+
+const cast=makeCast(new Group(),{},plan)
+const run=(story,opts={})=>cast.update({story,time:story,quality:1,aspect:16/9,...opts})
+
+test('镜面枝上的雪、短针与第一根脚杈，在承重前后都与灯线留有间隙',()=>{
+  const {beds,sprigs}=cast.bench.roost
+  const p=v(),q=v(),t=v(),u=v(),box=new Box3(),tri=new Triangle(),ray=new Ray()
+  for(const [id,seat] of [['mirror',5],['step1',85]]){
+    const {twig,tip}=sprigs.find(s=>s.id===id)
+    const bed=beds.find(a=>a.nodes.includes(twig)),bones=bed.mat.uniforms.bones.value
+    const segments=Array.from({length:7},(_,j)=>{
+      const i=seat*7+j
+      const a=path.getPointAt(i/steps),b=path.getPointAt((i+1)/steps)
+      return {a,b,length:a.distanceTo(b),bounds:new Box3().setFromPoints([a,b]).expandByScalar(radius)}
+    })
+    let faces=0
+    for(const story of [35.48,36.58,39.776,45.61,53.51,68.705,80]){
+      run(story)
+      for(const {geometry:g}of bed.blocks){
+        const {position,bone}=g.attributes
+        const vertex=(i,d)=>{
+          const j=g.index.getX(i),w=bone.getZ(j)
+          t.fromBufferAttribute(position,j)
+          d.copy(t).applyMatrix4(bones[bone.getX(j)])
+          if(w)d.lerp(u.copy(t).applyMatrix4(bones[bone.getY(j)]),w)
+        }
+        for(let j=0;j<g.index.count;j+=3){
+          const owner=bed.nodes[bone.getX(g.index.getX(j))]
+          if(owner!==twig&&owner!==tip)continue
+          faces++
+          vertex(j,tri.a)
+          vertex(j+1,tri.b)
+          vertex(j+2,tri.c)
+          box.setFromPoints([tri.a,tri.b,tri.c])
+          for(const {a,b,length,bounds}of segments){
+            if(!box.intersectsBox(bounds))continue
+            ray.origin.copy(a)
+            ray.direction.subVectors(b,a).normalize()
+            if(ray.intersectTriangle(tri.a,tri.b,tri.c,false,p))assert.ok(p.distanceTo(a)>length)
+            // 每点到线段的最大距离误差为半个采样间距。
+            const n=Math.ceil(length/.001)
+            for(let k=0;k<=n;k++){
+              p.lerpVectors(a,b,k/n)
+              assert.ok(tri.closestPointToPoint(p,q).distanceTo(p)>radius+.0005,id+' 线管挤进脚杈 '+story)
+            }
+          }
+        }
+      }
+    }
+    assert.ok(faces>1000)
   }
 })
