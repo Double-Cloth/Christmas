@@ -1,0 +1,202 @@
+import { after, test } from 'node:test'
+import assert from 'node:assert/strict'
+import { Group } from 'three'
+import { makeCamera } from '../src/camera.js'
+import { actorView, eyeOf, giftView, storyView, veilAt, wishView } from '../src/cinematography.js'
+import { growFir, trunkTime } from '../src/branches.js'
+import { planTree } from '../src/layout.js'
+import { blocking } from '../src/cast/blocking.js'
+import { stage } from '../src/cast/staging.js'
+import { v, TAU } from '../src/shared.js'
+import { windPhase } from '../src/snow.js'
+import { wishBeat, ascentProgress } from '../src/beats.js'
+
+globalThis.matchMedia=()=>({matches:false})
+after(()=>{delete globalThis.matchMedia})
+
+const sizes=[[1920,1080],[390,844],[320,960],[812,375]]
+const near=(a,b,eps=1e-5)=>assert(Math.abs(a-b)<eps,`${a} 与 ${b} 之差应小于 ${eps}`)
+function verify(view){
+  const eye=eyeOf(view)
+  assert([view.radius,view.focus,view.fov,view.yaw,view.pitch,...eye,...view.aim].every(Number.isFinite))
+  assert(eye.y>.39&&view.radius>0&&view.focus>.05&&view.fov>0&&view.fov<146)
+}
+test('生长逆函数、树梢与积雪的绝对时序，父枝在承重前长到连接处',()=>{
+  for(const [h,at] of [[.4,11],[1.8,14],[5.5,18],[8.4,20.76]])near(trunkTime(h),at)
+  const plan=planTree(),{wood,twigs,snow}=growFir(plan)
+  assert(wood.length>1000&&twigs.length>10000&&snow.length>1000)
+  const linked=new Map(wood.map(b=>[b.b,b]))
+  let count=0
+  for(const piece of [...wood,...twigs,...snow]) {
+    assert(piece.begin>9.9&&piece.end>piece.begin&&piece.end<24)
+    const branch=linked.get(piece.a)
+    if(branch&&branch.layer===piece.layer){
+      count++
+      assert(branch.end<=piece.begin+1e-5)
+    }
+  }
+  assert(count>500)
+  assert(snow.every(bank=>bank.begin>18))
+})
+
+test('横竖四档、两侧和背面入镜。九幕定位可逆，遮挡剪接与终点全景一致',()=>{
+  const rig=makeCamera()
+  for(const [w,h] of sizes) {
+    rig.resize(w,h)
+    for(const angle of [0,1.33,Math.PI,-1.227]){
+      rig.frame(angle)
+      const base=rig.freeView(),front=rig.front()
+      const view=t=>storyView(t,base,front,w/h)
+      const a=view(41.747)
+      for(let i=0;i<=80*24;i++)verify(view(i/24))
+      assert.deepEqual(view(41.747),a)
+      assert.deepEqual(view(80),front)
+      assert.deepEqual(view(0),base)
+      assert(Math.abs(veilAt(5,angle))>.99&&Math.abs(veilAt(54.2,angle))>.99)
+      if(angle===Math.PI)assert(Math.abs(veilAt(1.17,angle))>.99)
+      let soft=0
+      for(let i=0;i<=80*8;i++){
+        const shot=storyView(i/8,base,front,w/h,true)
+        verify(shot)
+        if(shot.dissolve) {
+          soft++
+          verify(shot.dissolve.view)
+        }
+      }
+      assert(soft>30)
+    }
+  }
+})
+
+test('星愿逐灯顺序、主段整圈累计角、金星停顿与手势接管不跳位',()=>{
+  const rig=makeCamera()
+  for(let i=0;i<=300;i++){
+    const t=wishBeat.join+i/300*(wishBeat.arrive-wishBeat.join)
+    if(i)assert(ascentProgress(t)>ascentProgress(t-.013))
+    if(i===0||i===300)near(ascentProgress(t),i/300)
+  }
+  for(const [w,h] of sizes)for(const angle of [0,.31,Math.PI,-Math.PI*4]){
+    rig.resize(w,h)
+    rig.frame(angle)
+    const base=rig.freeView(),front=rig.front()
+    const sample=t=>wishView(t,base,front,w/h)
+    const first=sample(2.57),last=sample(11.3)
+    near(first.yaw-last.yaw,TAU)
+    let yaw=first.yaw
+    for(let i=0;i<=14*60;i++){
+      const t=i/60
+      const shot=sample(t)
+      verify(shot)
+      if(t>=2.57&&t<=11.3){
+        assert(shot.yaw<=yaw+1e-6&&yaw-shot.yaw<.033)
+        yaw=shot.yaw
+      }
+    }
+    for(const t of [1.66,3.66,5.17,7.31,10.8,11.9,14]){
+      const shot=sample(t)
+      rig.direct(shot)
+      const start=rig.camera.position.clone()
+      rig.take()
+      near(rig.camera.position.distanceTo(start),0,.045)
+      near(rig.camera.fov,shot.fov,.002)
+      rig.drag(.07,0)
+      near(rig.state.yaw,shot.yaw+.07)
+    }
+    assert.deepEqual(wishView(3.66,base,front,w/h,true),base)
+  }
+})
+
+test('礼物对入场和归位视角没有副作用，演员切换后回到自由机位',()=>{
+  const pack={scale:1,body:new Group(),spec:{w:1.55},root:new Group(),rim:new Group()}
+  pack.rim.position.set(-1.83,.75,3.8)
+  const rig=makeCamera()
+  for(const [w,h] of sizes){
+    rig.resize(w,h)
+    rig.frame(3.07)
+    const base=rig.freeView(),expected=rig.freeView(),exit=rig.front()
+    const g={age:0,id:'whale',slot:'green',show:-2.4,close:0,orbit:{x:0,y:0,zoom:1}}
+    assert.deepEqual(giftView(g,pack,{},base,w/h),expected)
+    for(let i=1;i<160;i++){
+      g.age=i/60
+      g.show=g.age-2.4
+      verify(giftView(g,pack,{},base,w/h))
+    }
+    assert.deepEqual(base,expected)
+    const last=actorView({id:'rabbit',t:3.5},{rabbit:v(-2,0,2.75)},base,w/h,false,exit)
+    assert.deepEqual(last,exit)
+  }
+})
+
+test('二十分钟风场各次主峰间隔保持在 15 到 35 秒之间',()=>{
+  let prev=0,peak=0
+  for(let i=0;i<12000;i++){
+    const t=i/10
+    if(windPhase(t)<5.73+peak*23)continue
+    if(peak)assert(t-prev>=15&&t-prev<=35)
+    prev=t
+    peak++
+  }
+  assert(peak>=50)
+})
+
+test('空球对准远窗期间横竖共用眼点和视线，窗口宽度只改变视场',()=>{
+  const rig=makeCamera()
+  for(const t of [41.68,41.76,42,42.45,42.86]){
+    let ref
+    for(const [w,h] of sizes){
+      rig.resize(w,h)
+      const shot=storyView(t,rig.front(),rig.front(),w/h)
+      const eye=eyeOf(shot)
+      ref??={eye,aim:shot.aim}
+      near(eye.distanceTo(ref.eye),0)
+      near(shot.aim.distanceTo(ref.aim),0)
+    }
+  }
+})
+
+test('横竖屏片尾的落脚点避开播放条，纪念球回程中换屏只换算一次',()=>{
+  const plan=planTree(),rig=makeCamera()
+  for(const [w,h,bar]of [[320,568,108],[375,667,108],[390,844,108],[320,960,108],
+    [350,546,108],[568,320,55],[844,390,55],[1024,768,68],[1366,768,68]]){
+    rig.resize(w,h)
+    rig.frame(0)
+    const scene=blocking(plan,80,w/h)
+    for(const point of [scene.rabbit,scene.santa,scene.deer,...scene.boxes]) {
+      const p=point.clone().project(rig.camera)
+      const room=(p.y*.5+.5)*h
+      assert(room>=bar+3,`${w}×${h} 树脚余量 ${room}`)
+    }
+    const start=rig.freeView()
+    rig.focus(plan.ornaments[0].point,0)
+    rig.update(.016,1.25)
+    rig.leave(1.26)
+    rig.update(.016,1.81)
+    rig.resize(1920,1080)
+    rig.update(.016,2.53)
+    near(rig.state.radius,rig.distance)
+    rig.resize(w,h)
+    near(rig.freeView().radius,start.radius)
+    near(rig.state.aim.distanceTo(start.aim),0)
+  }
+})
+
+test('知更鸟越过前枝到落脚始终在画幅内，保留近景，退回原视角',()=>{
+  const plan=planTree(),rig=makeCamera()
+  for(const [w,h]of sizes) {
+    rig.resize(w,h)
+    rig.frame(0)
+    const base=rig.front(),aspect=w/h
+    for(let i=0;i<=276;i++){
+      const action={id:'robin',variant:0,t:i/60}
+      const work=stage(plan,{action,story:null,aspect})
+      const view=actorView(action,work,base,aspect)
+      verify(view)
+      rig.direct(view)
+      const pos=work.robin.clone().add(v(0,.172,0)).project(rig.camera)
+      assert(Math.abs(pos.x)<.97&&Math.abs(pos.y)<.97,`${w}×${h} 飞行 ${i} 帧越过边缘`)
+      if(i===213)assert(view.radius<3.6&&view.macro>.6)
+      if(i===276)assert.deepEqual(view,base)
+    }
+  }
+})
+

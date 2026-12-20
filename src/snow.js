@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { settings } from './settings.js'
-import { attribute, common, group, polar, random, shader, TAU } from './shared.js'
+import { attribute, common, group, polar, random, shader, TAU, uniforms } from './shared.js'
 
 // 把微灯位置预先写进三维光照网格，飘雪只需一次三线性采样。
 function lightVolume(lights) {
@@ -32,7 +32,9 @@ const snowVertex=common+/* glsl */`
   varying float alpha, defocus;
   void main(){
     vec3 p=position;
-    float travel=fract(p.y-uTime*fall.y);
+    float zone=1.-smoothstep(1.24,5.4,length(p.xz));
+    float stillness=uWish<0.?0.:.71*smoothstep(0.,1.59,uWish)*(1.-smoothstep(2.7,13.97,uWish));
+    float travel=fract(p.y-(uTime-stillness*zone)*fall.y);
     p.y=travel*18.;
     float phase=fall.x+uTime*fall.z;
     p.x+=cos(phase)*.362+sin(phase*.38)*.59+gust*(.52+.41*cos(fall.x));
@@ -44,8 +46,9 @@ const snowVertex=common+/* glsl */`
     gl_PointSize=clamp(size*(1.+defocus*.42),1.,uHeight*.023);
     vec3 coord=vec3(p.x/8.+.5,p.y/10.,p.z/8.+.5);
     float lit=0.;
-    if(all(lessThan(abs(coord-.5),vec3(.5)))) lit=texture(warmMap,coord).r*uLight;
-    float burst=smoothstep(4.44,4.79,uWish)*(1.-smoothstep(5.11,5.79,uWish));
+    if(all(lessThan(abs(coord-.5),vec3(.5)))) lit=texture(warmMap,coord).r*bulbPower(sat((p.y-1.)*.126),.72);
+    lit+=.64*boxLight(p)+.41*glimmer(p);
+    float burst=uRadiance;
     lit+=burst*(1.-smoothstep(.65,2.29,length(p-vec3(0.,9.4,0.))));
     tint=mix(vec3(.47,.69,1.),vec3(1.,.53,.17)*1.8,sat(lit*2.1));
     float light=.21+.53*fract(fall.x*3.45);
@@ -99,7 +102,12 @@ export function makeSnow(scene,plan) {
   return {root,update}
 }
 
+export function windPhase(t) {
+  const seed=uniforms.uVariant.value
+  return t+1.811*Math.sin(t*.117+seed)+.939*Math.sin(t*.083-.331*seed)
+}
 export function gust(t) {
-  const phase=((t%17)-9)/1.56
-  return .272*Math.sin(t*.57)+.697*Math.exp(-phase*phase)*Math.sin(t*1.47)
+  const phase=windPhase(t)
+  const q=((phase+5.77)%23-11.5)/1.63
+  return .125*Math.sin(t*.57)+.853*Math.exp(-q*q)*Math.sin(q*2.719+.918)
 }

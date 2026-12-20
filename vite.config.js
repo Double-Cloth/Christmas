@@ -2,6 +2,8 @@ import { defineConfig } from 'vite'
 
 export default defineConfig({
   base: './',
+  // 打包与审片会持续写入大文件，开发服务器只需跟踪网页与源码的变化。
+  server: { watch: { ignored: ['**/output/**', '**/release/**'] } },
   build: {
     target: 'es2022',
     modulePreload: false,

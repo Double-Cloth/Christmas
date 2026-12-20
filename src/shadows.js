@@ -1,7 +1,7 @@
 import * as T from 'three'
 import { v } from './shared.js'
 
-// 树干、礼物和大枝都不随时间移动。静态遮挡只在建立场景或切换画质时计算。
+// 分阶段烘焙树木及稳定环境的遮挡。演员与移动中的礼盒使用独立的接触影。
 export function shadowRig(renderer) {
   function view(eye,target,extent) {
     const camera=new T.OrthographicCamera(-extent,extent,extent,-extent,.1,43)

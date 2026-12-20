@@ -1,19 +1,28 @@
 import * as T from 'three'
 import { controls } from './controls.js'
+import { makeAtmosphere } from './atmosphere.js'
 import { makeCamera } from './camera.js'
 import { makeFir } from './fir.js'
 import { materials } from './materials.js'
 import { makeLights } from './illumination.js'
 import { distantHouse } from './cabin.js'
 import { makeGifts } from './gifts.js'
+import { makeStory } from './story.js'
+import { makeCast } from './cast/index.js'
+import { actorView, endingView, giftView, storyView, veilAt, wishView } from './cinematography.js'
+import { makeHomeward } from './homeward.js'
+import { reviewer } from './review.js'
+import { makeContents } from './contents.js'
+import { makeLocalShadow } from './treasures/localShadow.js'
 import { makeSnow, gust } from './snow.js'
 import { makeKeepsake } from './keepsake.js'
+import { makeMemory } from './memory.js'
 import { makeOrnaments } from './ornaments.js'
 import { planTree } from './layout.js'
 import { makeClearing } from './clearing.js'
 import { makeForest } from './forest.js'
 import { createFilm } from './film.js'
-import { uniforms } from './shared.js'
+import { uniforms, smooth } from './shared.js'
 import { settings } from './settings.js'
 
 const canvas = document.querySelector('#night')
@@ -34,37 +43,156 @@ async function start() {
   const ornaments = makeOrnaments(scene,plan,mats)
   const keepsake = makeKeepsake(ornaments.hero,mats)
   const house = distantHouse(scene)
-  const gifts = makeGifts(scene,mats)
+  const memory=makeMemory(scene,keepsake,house,fir,plan)
+  const gifts = makeGifts(scene,mats,clearing)
+  const homeward=makeHomeward(scene,gifts)
+  const story=makeStory()
+  const {s}=story
+  const cast=makeCast(scene,mats,plan)
   const snow = makeSnow(scene,plan)
-  const ui=controls(canvas,rig,fir,plan,ornaments)
-  let quality=1, time=0, effects=true
+  const ctx={
+    scene,mats,plan,clearing,renderer:film.renderer,warm:film.warm,
+    beforeCapture(eye){forest.update(eye,quality);fir.update(eye.position,quality)},
+    afterCapture(){forest.update(camera,quality);fir.update(camera.position,quality)},
+  }
+  const contents=makeContents(gifts,ctx)
+  const localShadow=makeLocalShadow(film.renderer)
+  const ui=controls(canvas,rig,fir,plan,ornaments,cast,gifts,contents,house,story)
+  const air=makeAtmosphere(scene,house,plan,ornaments.entries,ui.picker.banks)
+  let quality=1,seed=null,bucket=null,options={},warmed=null
+  let stillVersion=-1,stillHover,stillMotion,resizePending=false
   function resize() {
     if(innerWidth<1||innerHeight<1)return
+    resizePending=false
+    stillVersion=-1
     rig.resize(innerWidth,innerHeight)
     film.resize(innerWidth,innerHeight,quality)
   }
-  function paint(dt) {
-    let reduced=false
-    if(review) {
-      rig.update(dt,time,false)
-      ornaments.update(time)
-    }else {
-      const show=ui.update(time,dt)
-      reduced=show.reduced
-      uniforms.uWish.value=show.wish
-      uniforms.uHome.value=show.macroLight
+  function invalidate(){bucket=null}
+  const shadowView=new T.Vector3(0,4,18.15)
+  function bake(phase) {
+    // 静态影使用固定的正面细节和无风姿态，不能取决于从哪个机位拖到这一秒。
+    const moving=[cast.root,gifts.packs,snow.root,lights.g,memory.root,ornaments.root,homeward.root,air.root]
+    const saved=moving.map(x=>x.visible)
+    const {uGrowth,uStory,uWind}=uniforms
+    const growth=uGrowth.value,t=uStory.value,wind=uWind.value
+    uGrowth.value=phase
+    uStory.value=-1
+    uWind.value=0
+    moving.forEach(x=>x.visible=false)
+    fir.update(shadowView,quality)
+    try {film.bake(scene,quality)}
+    finally {
+      uGrowth.value=growth
+      uStory.value=t
+      uWind.value=wind
+      moving.forEach((x,i)=>x.visible=saved[i])
+      fir.update(camera.position,quality)
     }
-    forest.update(camera,quality)
-    fir.update(camera.position,quality)
+  }
+  function paint(dt,opts=options) {
+    options=opts
+    const user=review?{entry:rig.freeView(),manual:!!opts.manual,homeLight:opts.home?1:0}:ui.update(dt)
+    const reduced=s.reduced
+    const t=s.mode==='story'?s.t:null
+    // 暂停时保留合成器上一帧。定位、角色回应或视口变化都会再画一次。
+    if(!review&&t!=null&&s.paused&&!user.blink&&!resizing){
+      if(stillVersion===s.version&&stillHover===user.hover&&stillMotion===reduced){
+        ui.syncUI(false)
+        return false
+      }
+      stillVersion=s.version
+      stillHover=user.hover
+      stillMotion=reduced
+    }else stillVersion=-1
+    const wish=s.mode==='wish'?s.t:-1,ending=s.mode==='ending'?s.t:null
+    const effects=opts.effects??true
+    const time=t??s.time
+    const aspect=camera.aspect
+    const previous=t!=null&&t>=5
+    const treeSeed=t!=null&&t<5&&user.previousSeed!=null?user.previousSeed:s.round.treeSeed
+    if(seed!==treeSeed){
+      seed=treeSeed
+      fir.vary(seed)
+      ornaments.vary(seed)
+      invalidate()
+    }
+    contents.prepare(s.round)
+    uniforms.uGlint.value.set(0,-50,0,0)
+    uniforms.uParcel.value.set(0,-50,0,0)
+    uniforms.uStory.value=t??-1
+    uniforms.uWish.value=wish
+    uniforms.uGrowth.value=previous?Math.min(t,24):24
+    uniforms.uStar.value=settings.light.star*(previous?smooth(51.51,51.85,t):1)
     uniforms.uStill.value=reduced?1:0
     uniforms.uTime.value=reduced?0:time
-    uniforms.uWind.value=effects&&!reduced?gust(Math.max(0,time-.27))*.046:0
+    uniforms.uForest.value=effects&&!reduced?gust(time+.368):0
+    uniforms.uWind.value=effects&&!reduced?gust(time-.27)*.046:0
+    const f={story:t,time,aspect,reduced,seed,quality,eye:camera.position,effects,ending,wish,
+      round:s.round,action:s.action,gift:s.gift,hover:user.hover,feedback:user.feedback,blink:user.blink}
+    const {entry,manual}=user
+    if(t!=null&&!manual)rig.direct(storyView(t,entry,rig.front(),aspect,reduced))
+    else if(wish>=0&&!manual)rig.direct(wishView(wish,entry,rig.front(),aspect,reduced))
+    if(s.gift) {
+      gifts.update(f)
+      contents.update(f)
+      if(!manual){
+        const g=s.gift
+        const origin=g.close&&!review?rig.freeView():entry
+        rig.direct(giftView(g,gifts.boxes[g.slot],contents.models[g.slot],origin,aspect,reduced))
+      }
+    }else contents.update(f)
+    f.spark=homeward.update(f)
+    if(ending!=null&&!manual)rig.direct(endingView(ending,entry,rig.front(),aspect,f.spark,reduced))
+    const work=cast.update(f)
+    f.work=work
+    if(s.action&&!manual)rig.direct(actorView(s.action,work,entry,aspect,reduced,rig.freeView()))
+    if(import.meta.env.DEV&&review&&opts.view){
+      const {view}=opts
+      const current=rig.view
+      const aim=Array.isArray(view.aim)?new T.Vector3(...view.aim):current.aim
+      rig.direct({...current,...view,aim,focus:view.focus??view.radius??current.focus})
+    }
+    if(!s.gift)gifts.update(f)
+    keepsake.update(t,ending,effects)
+    if(t!=null) {
+      uniforms.uHome.value=t<5?smooth(2.871,4.377,t):t>74?smooth(75.7,77.63,t)*(1-smooth(77.73,78.8,t)):smooth(44.084,45.433,t)*(1-smooth(48.3,48.7,t))
+      uniforms.uHearth.value=smooth(40.87,42.324,t)*(1-smooth(45.273,46.842,t))+
+        smooth(75.136,76.622,t)*(1-smooth(77.214,78.612,t))
+    }else if(ending==null){
+      uniforms.uHome.value=user.homeLight
+      uniforms.uHearth.value=user.homeLight*.53
+    }
+    if(s.action?.id==='squirrel')ornaments.entries[20].since=time-s.action.t+1.46
+    ornaments.update(time,user.hover??-1,reduced,t,work)
+    cast.reflect?.(ornaments.entries[20].body)
+    memory.update(f)
+    air.update(f)
+    forest.update(camera,quality)
+    fir.update(camera.position,quality)
+    const view=rig.view
     snow.root.visible=effects
-    snow.update(reduced?0:time,quality,rig.state.macro)
-    lights.update(uniforms.uWish.value,effects,reduced)
-    film.render(scene,rig.state.radius,rig.state.macro,effects)
+    snow.update(reduced?0:time,quality,view.macro)
+    lights.update(wish,effects,reduced,work,quality)
+    const phase=previous&&t<24?Math.max(9,Math.floor(t/1.5)*1.5):24
+    if(bucket!==phase){
+      bucket=phase
+      bake(phase)
+    }
+    contents.expose(s.gift)
+    localShadow.update(s.gift,s.gift&&gifts.boxes[s.gift.slot],quality)
+    const veil=effects?veilAt(t,entry.yaw,reduced):0
+    const shutter=!reduced&&s.gift?.action==='shutter'?Math.exp(-(((s.gift.elapsed-.611)*22)**2)):0
+    const match=view.dissolve
+      ?{power:-view.dissolve.weight,eye:rig.alternate,before:ctx.beforeCapture,after:ctx.afterCapture}
+      :ending!=null&&!reduced?{house,power:smooth(5.712,6.169,ending)*(1-smooth(6.59,6.99,ending))*.72}:null
+    film.render(scene,view.focus??view.radius,view.macro,effects,veil,shutter,match)
+    ui.syncUI(review&&!opts.hud)
+    return true
   }
-  let last=0, due=0, sampleTime=0, frames=0, pending=0, suspended=false
+  let last=0, due=0, sampleTime=0, pending=0, suspended=false
+  let headroom=0
+  const intervals=[]
   function frame(now) {
     if(suspended)return
     pending=requestAnimationFrame(frame)
@@ -79,19 +207,33 @@ async function start() {
     due=(due&&now-due<12?due:now)+1000/60
     const dt=(now-last)*.001
     last=now
-    time+=dt
-    paint(dt)
-    if(time<1.19||dt>.38||rig.moving||resizing||quality<.71)return
-    sampleTime+=dt
-    frames++
-    if(sampleTime<2.21)return
-    const fps=frames/sampleTime
-    if(fps<47) {
-      quality=fps>=32&&quality>.9?.86:.7
-      resize()
-      film.bake(scene,quality)
+    // 改写画布像素尺寸会清空上一帧，必须与新画面的绘制放在同一个回调里。
+    if(resizePending)resize()
+    if(!paint(Math.max(0,dt)))return
+    if(warmed!==s.round&&(warmed===null||s.mode==='free')) {
+      contents.warm(warmed===null)
+      warmed=s.round
     }
-    sampleTime=frames=0
+    if(s.time<1.19||rig.moving||resizing||s.paused||s.scrubbing)return
+    sampleTime+=dt
+    intervals.push(dt)
+    if(sampleTime<2.36)return
+    // 一次材质编译、截屏或窗口切换不代表显卡长期过载。只剔除最慢的少数帧。
+    intervals.sort((a,b)=>a-b)
+    const count=Math.max(1,Math.floor(intervals.length*.96))
+    let total=0
+    for(let i=0;i<count;i++)total+=intervals[i]
+    const fps=count/total
+    intervals.length=0
+    sampleTime=0
+    headroom=fps>56&&quality<1?headroom+1:0
+    const improve=headroom>=5&&s.mode==='free'
+    if(fps<47&&quality>.71||improve) {
+      quality=improve?(quality<.8?.86:1):fps>=32&&quality>.9?.86:.7
+      headroom=0
+      resizePending=true
+      invalidate()
+    }
   }
   let minimized=false, lost=false, resizing=0, warning=0, started=false
   const message=document.querySelector('#error')
@@ -99,10 +241,13 @@ async function start() {
     const hidden=document.hidden||minimized||lost
     if(suspended===hidden||review)return
     suspended=hidden
-    ui.audio.pause(hidden)
+    ui.suspend(hidden)
     cancelAnimationFrame(pending)
     last=due=0
-    if(!hidden&&started)pending=requestAnimationFrame(frame)
+    if(!hidden&&started){
+      stillVersion=-1
+      pending=requestAnimationFrame(frame)
+    }
   }
   document.addEventListener('visibilitychange',pause)
   window.desktop?.onMinimize(value=>{minimized=value;pause()})
@@ -111,6 +256,8 @@ async function start() {
     lost=true
     pause()
     film.releaseBuffers()
+    localShadow.reset()
+    contents.releaseBuffers()
     warning=setTimeout(()=>{
       message.textContent='图形设备暂时不可用，请稍候或重新打开。'
       message.hidden=false
@@ -123,20 +270,24 @@ async function start() {
     quality=.7
     if(started) {
       resize()
-      film.bake(scene,quality)
+      invalidate()
+      warmed=null
       paint(0)
     }
     pause()
   })
+  window.addEventListener('pagehide',event=>{
+    if(!event.persisted)localShadow.dispose()
+  })
   hint.textContent=settings.captions[matchMedia('(pointer: coarse)').matches?'touch':'desktop']
-  await Promise.all([
+  // 个别用户会禁用自定义字体，保留本地中文回退和完整的三维演出。
+  await Promise.allSettled([
     document.fonts.load('400 22px SnowSerif',settings.captions.home),
     document.fonts.load('400 14px SnowSans',hint.textContent),
   ])
   started=true
   if(!lost) {
     resize()
-    film.bake(scene,quality)
     paint(0)
   }
   document.body.classList.add('ready')
@@ -146,37 +297,23 @@ async function start() {
     if(innerWidth<1||innerHeight<1||lost)return
     // 拖动窗口时立即修正投影，停手后才重新分配整套离屏缓冲。
     rig.resize(innerWidth,innerHeight)
+    ui.syncUI(review&&!options.hud)
     clearTimeout(resizing)
     resizing=setTimeout(()=>{
       resizing=0
       if(lost)return
-      resize()
-      if(review)paint(0)
+      if(review){
+        resize()
+        paint(0)
+      }else resizePending=true
     },review?0:105)
   })
+  const app={rig,scene,film,uniforms,fir,forest,plan,ornaments,lights,keepsake,house,gifts,contents,
+    mats,cast,story,ui,clearing,get quality(){return quality}}
   if(review) {
-    window.review = {
-      rig,scene,film,uniforms,fir,plan,ornaments,lights,keepsake,house,
-      shot(opts={}) {
-        time=opts.time??0
-        effects=opts.effects??true
-        uniforms.uLight.value=opts.light??1
-        ornaments.root.visible=opts.decor??true
-        lights.g.visible=opts.lamps??opts.decor??true
-        const changed=gifts.visible!==(opts.decor??true)
-        gifts.visible=opts.decor??true
-        clearing.value=gifts.visible?1:0
-        keepsake.snow.visible=effects
-        if(changed)film.bake(scene,quality)
-        uniforms.uWish.value=opts.wish??-1
-        uniforms.uHome.value=opts.home?1:0
-        if(opts.home)rig.frame((opts.angle??-14.324)*Math.PI/180,opts.dist??rig.closeRadius,.078,ornaments.hero.point,1)
-        else rig.frame((opts.angle??0)*Math.PI/180,opts.dist,opts.pitch,opts.target,opts.macro)
-        paint(0)
-      },
-    }
-  } else {
-    if(import.meta.env.DEV)window.inspection={rig,ui,film,ornaments,plan,fir,uniforms,get quality(){return quality}}
+    window.review=reviewer(app,paint,invalidate)
+  }else{
+    if(import.meta.env.DEV)window.inspection=app
     pending=requestAnimationFrame(frame)
     pause()
   }

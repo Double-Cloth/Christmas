@@ -49,7 +49,10 @@ export function joinParts(root) {
 export function bow(parent,material,trim,width,{short=false}={}) {
   const g=group(parent)
   const wings=group(g)
+  const loops=[],ends=[]
   for(const side of [-1,1]){
+    const piece=group(wings)
+    loops.push(piece)
     const loop=(t,s)=>{
       const q=(1-2*s)*side, h=Math.sin(t*Math.PI)
       const roll=Math.sin(t*TAU), outward=side<0?1.038:.96
@@ -61,9 +64,9 @@ export function bow(parent,material,trim,width,{short=false}={}) {
       const z=.009+.129*roll+.041*h+pinch*(.72+.37*h)+.027*h*q*side-lip
       return v(x,y,z)
     }
-    mesh(wings,surface(92,28,loop),material)
+    mesh(piece,surface(92,28,loop),material)
     const edge=Array.from({length:73},(_,i)=>loop(i/72,side>0?1:0))
-    mesh(wings,tube(edge,.0023,80,5),trim)
+    mesh(piece,tube(edge,.0023,80,5),trim)
   }
   const middle=surface(22,36,(s,t)=>{
     const a=-t*TAU
@@ -71,7 +74,7 @@ export function bow(parent,material,trim,width,{short=false}={}) {
     const r=.081+.052*x*x+.0051*Math.sin(x*14.+Math.cos(a+.25)*1.1)
     return v(x*.15-.017*Math.sin(a),.023+r*Math.sin(a)+.011*x,.087+r*Math.cos(a))
   })
-  mesh(wings,middle,material)
+  const knot=mesh(wings,middle,material)
   for(const side of [-1,1]){
     const right=side>0
     const path=new T.CatmullRomCurve3((right?[
@@ -95,11 +98,13 @@ export function bow(parent,material,trim,width,{short=false}={}) {
       p.y+=(.029*(1.-Math.abs(q))-.033*q)*t**21
       return p
     }
-    mesh(wings,surface(104,20,ribbon),material)
+    const tail=group(wings)
+    ends.push(tail)
+    mesh(tail,surface(104,20,ribbon),material)
     const seam=Array.from({length:96},(_,i)=>ribbon(i/95,1))
-    mesh(wings,tube(seam,.0023,109,5),trim)
+    mesh(tail,tube(seam,.0023,109,5),trim)
   }
-  joinParts(wings)
+  g.userData={loops,ends,knot}
   wings.rotation.z=-.183
   wings.rotation.x=.091
   g.scale.setScalar(width)

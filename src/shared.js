@@ -1,5 +1,6 @@
 import * as T from 'three'
 import { settings } from './settings.js'
+import { wishBeat, lightUp } from './beats.js'
 
 export const TAU = Math.PI * 2
 export const v = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z)
@@ -15,7 +16,11 @@ export const color = value => new T.Color(value)
 
 // 各系统独立取种，改动林木数量不会改变树上挂件的位置。
 export function random(offset = 0) {
-  let state = settings.seed + offset
+  return sequence(settings.seed + offset)
+}
+
+export function sequence(seed) {
+  let state = seed | 0
   return (a = 0, b = 1) => {
     state = (state + 0x6d2b79f5) | 0
     let t = Math.imul(state ^ (state >>> 15), 1 | state)
@@ -81,12 +86,22 @@ export const uniforms = {
   uTime: { value: 0 },
   uStill: { value: 0 },
   uWind: { value: 0 },
+  uForest: { value: 0 },
   uMoon: { value: settings.light.moon },
   uSky: { value: settings.light.sky },
   uLight: { value: settings.light.bulbs },
   uWindow: { value: settings.light.windows },
   uStar: { value: settings.light.star },
   uWish: { value: -1 },
+  uStory: { value: -1 },
+  uGrowth: { value: 24 },
+  uVariant: { value: 0 },
+  uRadiance: { value: 0 },
+  uChase: { value: -1 },
+  uHearth: { value: 0 },
+  uBreath: { value: 0 },
+  uGlint: { value: new T.Vector4(0,-50,0,0) },
+  uParcel: { value: new T.Vector4(0,-50,0,0) },
   uHome: { value: 0 },
   uSpark: { value: v(0, -20, 0) },
   uHeight: { value: 1080 },
@@ -99,7 +114,9 @@ export const uniforms = {
 
 // 通用空间、光色及时间函数，着色器统一输出线性空间的辐亮度。
 export const common = /* glsl */ `
-  uniform float uTime, uStill, uWind, uMoon, uSky, uLight, uWindow, uStar, uWish, uHome, uHeight;
+  uniform float uTime, uStill, uWind, uForest, uMoon, uSky, uLight, uWindow, uStar, uWish, uHome, uHeight;
+  uniform float uStory, uGrowth, uVariant, uRadiance, uHearth, uBreath, uChase;
+  uniform vec4 uGlint, uParcel;
   uniform vec3 uSpark, uFir, uSnow, uGold, uRed, uNight;
   const vec3 moon = vec3(-.701,.584,-.409);
   const vec3 ice = vec3(.37,.62,1.);
@@ -127,21 +144,34 @@ export const common = /* glsl */ `
     return s;
   }
   vec3 breeze(vec3 p, float t) {
-    return vec3(1.,.3,-.35)*uWind*t*(.65+.35*sin(p.z*2.+p.y*3.7+uTime*1.9));
+    return vec3(1.,.3,-.35)*uWind*t*(.65+.35*sin(p.z*2.+p.y*3.7+uTime*1.9-p.x*.53));
+  }
+  float glimmer(vec3 p) {
+    vec3 v=uGlint.xyz-p;
+    return uGlint.w/(1.+dot(v,v)*16.);
+  }
+  float boxLight(vec3 p) {
+    vec3 v=uParcel.xyz-p;
+    return uParcel.w/(1.+dot(v,v)*4.3);
   }
   float landing(vec3 p) {
-    float t=uWish-1.4;
-    if(uStill>.5 || t<-.12 || t>1.12)return 0.;
+    float t=uWish-${wishBeat.land};
+    if(uStill>.5 || t<-.12 || t>1.3)return 0.;
     float r=length(p.xz-vec2(0.,2.08));
-    return exp(-sq((r-t*5.)/.51))*exp(-2.68*max(0.,t))*smoothstep(-.12,0.,t);
+    return exp(-sq((r-t*3.89)/.34))*exp(-1.83*max(0.,t))*smoothstep(-.12,0.,t);
   }
   float bulbPower(float s, float outer) {
-    if (uStill>.5 && uWish>=0.)return uLight*(1.-.14*sin(uWish*1.0471976));
-    if (uWish<0. || uWish>4.65) return uLight;
-    float dim = 1.-.7*smoothstep((1.-outer)*.24,.59,uWish);
-    float trail = (uWish-1.4)/3.1-s;
-    float power = mix(dim,1.,smoothstep(-.018,.003,trail));
-    return uLight*(power + 1.71*exp(-sq(trail*78.))*smoothstep(1.384,1.434,uWish));
+    if(uStory>=5. && uStory<53.29) {
+      float q=(uStory-${lightUp.start})/${(lightUp.end-lightUp.start).toFixed(2)}-1.+s;
+      return uLight*(smoothstep(-.024,.01,q)+.46*exp(-sq(q*24.)));
+    }
+    if(uStory>75. && uStory<78.3)return uLight*(1.+.26*exp(-sq((uStory-75.66-1.56*s)*3.47)));
+    if(uWish<0. || uWish>${wishBeat.points})return uLight;
+    if(uStill>.5)return uLight*(1.-.21*uBreath*(1.-smoothstep(0.,1.,uChase)));
+    float dim=1.-.765*smoothstep((1.-outer)*.34,1.,uBreath);
+    float trail=uChase-s;
+    float power=mix(dim,1.,smoothstep(-.036,.001,trail));
+    return uLight*(power+1.87*exp(-sq(trail*73.))*smoothstep(-.035,.003,uChase));
   }
   vec3 mist(vec3 c, vec3 p) {
     float d = length(p-cameraPosition);

@@ -1,0 +1,354 @@
+import * as T from 'three'
+import { color, common, mesh, mix, sequence, shader, smooth, TAU, up, v } from '../shared.js'
+import { trunkTime } from '../branches.js'
+import { hold } from './blocking.js'
+import { HIDE, METAL, POWDER, WOOD, WOOL, workshop } from './sculpt.js'
+
+const sides=[-1,1],gilt='#d3a968',mahogany='#69381e',wheat='#ae7341'
+function coil(s,parent,size,type) {
+  const wood=type==='wire'
+  const wrap=wood?'#9a5427':'#7d1e33'
+  const kind=wood?METAL:WOOL
+  const core=s.joint(parent)
+  // 线轴横躺。转角跟随放线长度；两侧保留木纹、铜钉和穿轴孔。
+  const shape=s.joint(core)
+  shape.rotation.z=Math.PI*.5
+  shape.scale.setScalar(size)
+  s.loft(shape,wheat,WOOD,[
+    [-.161,.039,.039],[-.151,.066,.066],[-.119,.085,.085],
+    [.119,.085,.085],[.151,.066,.066],[.161,.039,.039],
+  ],{sides:21})
+  for(const side of sides){
+    if(wood){
+      s.loft(shape,wheat,WOOD,[
+        [-.022,.13,.13],[-.018,.173,.173],[-.009,.184,.184],[.014,.181,.181],[.021,.13,.13],
+      ],{pos:[0,side*.126,0],sides:39})
+      s.band(shape,gilt,METAL,.148,.004,[0,.144*side,0],{rot:[Math.PI*.5,0,0],sides:41})
+      for(let i=0;i<8;i++) {
+        const a=i*TAU/8
+        s.lens(shape,'#dbac70',METAL,[.109*Math.sin(a),.145*side,.109*Math.cos(a)],[.009,.004,.009],{sides:7})
+      }
+    }
+    s.band(shape,gilt,METAL,.048,.009,[0,.161*side,0],{rot:[Math.PI*.5,0,0]})
+    s.lens(shape,'#502717',HIDE,[0,.162*side,0],[.034,.011,.034])
+  }
+  s.loft(shape,wrap,kind,[
+    [-.109,.05,.05],[-.107,.133,.133],[-.101,.14,.14],
+    [.098,.14,.14],[.107,.133,.133],[.109,.05,.05],
+  ],{sides:37})
+  if(wood)for(let i=0;i<17;i++){
+    s.band(shape,i%3?wrap:'#c47638',METAL,.14,.006,[0,(i-8)*.01247,0],{rot:[Math.PI*.5+.017*Math.cos(i),0,0]})
+  }else for(const side of sides) {
+    s.band(shape,gilt,METAL,.137,.004,[0,.1*side,0],{rot:[Math.PI*.5,0,0]})
+    for(let i=0;i<4;i++)s.band(shape,i%2?'#ab4457':'#7d1e26',WOOL,.129-i*.018,.008,[0,.112*side,0],
+      {rot:[Math.PI*.5,0,0]})
+  }
+  return core
+}
+
+function basket(s,parent) {
+  const bin=s.joint(parent)
+  s.lens(bin,mahogany,WOOD,[0,.033,0],[.324,.04,.251],{sides:32})
+  const rim=(a,y,r=0)=>v(Math.sin(a)*(.277+y*.24+r),y,Math.cos(a)*(.212+y*.213+r))
+  const palette=['#874b30','#9b5e3d','#a56841','#79492c']
+  for(let i=0;i<21;i++) {
+    const end=(i+.989)/21, start=i/21
+    s.plane(bin,palette[i%4],WOOD,4,6,(u,t)=>rim(TAU*mix(start,end,u),.021+t*.201),{
+      tint:(c,p,u,t)=>c.multiplyScalar(.66+.31*t+.075*Math.sin(23*u+t*3.1))})
+    const p=rim(TAU*(i+.5)/21,.177,.006)
+    s.lens(bin,gilt,METAL,p.toArray(),[.007,.008,.007],{sides:7,rings:5})
+  }
+  for(const y of [.036,.063,.182,.221]){
+    const points=Array.from({length:53},(_,i)=>rim(i*TAU/52,y,.003).toArray())
+    s.stitch(bin,y>.199?mahogany:gilt,y>.199?WOOD:METAL,y>.199?.013:.005,points,{sides:7,rings:52})
+  }
+  s.stitch(bin,mahogany,WOOD,.016,Array.from({length:21},(_,i)=>{
+    const a=i*Math.PI/20
+    return [.329*Math.cos(a),.169+.23*Math.sin(a),-.143*Math.sin(a)]
+  }),{sides:10,rings:24})
+  // 最先拿走的金球是树上同一个物件。篮内留下较小的哑红球、古铜球和一卷缎带。
+  for(const [x,y,z,r,pigment] of [[-.16,.213,.073,.09,'#93212f'],[-.096,.177,-.099,.061,'#d29851'],
+      [.203,.225,-.064,.076,'#711a23'],[.133,.126,-.131,.058,'#a0663c']]){
+    s.lens(bin,pigment,METAL,[x,y,z],[r,r,r],{sides:24})
+    s.lens(bin,gilt,METAL,[x,y+r,z],[r*.196,r*.199,r*.196],{sides:10})
+    s.band(bin,gilt,METAL,r*.143,.003,[x,y+r*1.251,z])
+  }
+  const roll=coil(s,bin,.436,'ribbon')
+  roll.position.set(-.177,.239,-.132)
+  roll.rotation.y=.414
+  return bin
+}
+
+// 为低枝和树顶的借力点保留几根真实弯枝，位置取自产生树冠时未被灯线占用的木质分支。
+function roosts(root) {
+  const s=workshop(root,'roosts')
+  const random=sequence(734)
+  const sprigs=[]
+  const branch=(a,b,rise=.046,cushion=false)=>{
+    const z=v(...b),origin=v(...a)
+    const twig=s.joint(s.base,...a)
+    twig.userData.bind=new T.Matrix4().makeTranslation(-a[0],-a[1],-a[2])
+    const start=Math.max(18.475+.102*origin.x,trunkTime(origin.y)+1.195)
+    sprigs.push({twig,start})
+    const tip=origin.clone().lerp(z,1.108)
+    const mid=origin.clone().lerp(z,.56)
+    mid.y-=rise
+    const curve=new T.CatmullRomCurve3([origin,mid,z,tip])
+    const wood=Array.from({length:11},(_,i)=>[...curve.getPoint(i/10),mix(.031,.006,i/10)])
+    s.string(twig,'#473523',WOOD,wood,{sides:7,rings:13,plume:.138,folds:5})
+    const length=origin.distanceTo(tip)
+    const k=Math.max(14,Math.floor(length*98))
+    for(let i=0;i<k;i++) {
+      const u=random(.14,.984),p=curve.getPoint(u),f=curve.getTangent(u)
+      const norm=v().crossVectors(f,up).normalize()
+      const side=i%2?1:-1
+      const end=p.clone().addScaledVector(norm,side*random(.027,.103)).addScaledVector(f,random(.042,.134))
+      end.y+=random(-.052,.026)
+      s.string(twig,i%3?'#163128':'#29533b',WOOD,[
+        [...p,.005],[...p.clone().lerp(end,.62),.006],[...end,.0003],
+      ],{sides:3,rings:3})
+    }
+    if(cushion) {
+      for(const side of sides) {
+        const snow=Array.from({length:6},(_,i)=>{
+          const q=curve.getPoint(.343+i*.127)
+          q.z+=side*.021
+          q.y+=.014
+          return [...q,.004+.03*Math.sin(i/5*Math.PI),.004+.022*Math.sin(i/5*Math.PI)]
+        })
+        s.string(twig,'#a9bbc8',POWDER,snow,{sides:8,plume:.068})
+      }
+    }
+  }
+  branch([1.654,1.488,2.312],[1.94,1.668,2.675],.061,true)
+  branch([1.82,1.54,2.536],[1.841,1.762,2.761],.029)
+  branch([1.081,1.469,2.417],[1.171,1.564,2.813],.035,true)
+  branch([1.134,1.522,2.677],[1.015,1.571,2.964],.034,true)
+  branch([1.342,5.327,.904],[1.792,5.471,1.561],.062,true)
+  branch([1.378,4.643,.935],[1.533,4.874,1.831],.097,true)
+  branch([1.565,4.793,1.66],[1.936,4.947,2.01],.045)
+  branch([1.56,3.179,1.472],[1.634,3.294,1.881],.029,true)
+  branch([-.3,6.733,1.287],[-.355,6.959,1.201],.019)
+  branch([.015,8.354,-.005],[.253,8.676,.123],.024)
+  // 挂绳的两个转向点固定在伸出的叉枝上，球入位后右下的短枝接住脚掌。
+  branch([-1.478,3.926,1.957],[-2.066,3.977,2.407],.026,true)
+  branch([-.782,3.989,2.11],[-1.195,3.948,2.412],.039)
+  branch([-.31,2.632,2.251],[-.936,2.571,2.427],.047,true)
+  const rig=s.finish()
+  let grown=false
+  return f=>{
+    const t=f.story==null||f.story<5?24:f.story
+    rig.root.visible=t>18.426
+    if(!rig.root.visible||grown&&t>=24)return
+    for(const {twig,start} of sprigs)twig.scale.setScalar(Math.max(.0001,smooth(start,start+.597,t)))
+    grown=t>=24
+    rig.update(f.eye,f.quality)
+  }
+}
+
+const stitchVertex=/* glsl */`
+  attribute vec3 tint;
+  varying vec3 p,n,dye;
+  varying vec2 uvBand;
+  void main(){
+    p=position;
+    n=normal;
+    dye=tint;
+    uvBand=uv;
+    gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
+  }
+`
+const stitchFragment=common+/* glsl */`
+  varying vec3 p,n,dye;
+  varying vec2 uvBand;
+  void main(){
+    vec3 N=normalize(n),V=normalize(cameraPosition-p);
+    float rim=pow(1.-abs(dot(V,N)),2.7);
+    float m=sat(dot(N,moon));
+    float stripe=smoothstep(.862,.978,abs(uvBand.x));
+    float nap=noise2(uvBand*vec2(32.,525.));
+    vec3 C=dye*(vec3(.512,.357,.296)+ice*(.237+m*.634));
+    C*=.84+nap*.263;
+    C+=ice*rim*(.061+.114*m)+sqrt(dye)*rim*.174;
+    C+=vec3(.492,.292,.107)*stripe*uvBand.y*.819;
+    C+=fire*(glimmer(p)+boxLight(p))*.142;
+    gl_FragColor=vec4(mist(C,p),1.);
+  }
+`
+
+// 缰绳、牵引绳与丝绒带使用椭圆截面和连续法向。固定容量，每帧只改动控制点及绘制范围。
+function bands(root) {
+  const geo=new T.BufferGeometry()
+  const slices=36,sides=10,capacity=(slices+1)*sides*8
+  const attr=(key,size)=>{
+    const a=new T.BufferAttribute(new Float32Array(capacity*size),size)
+    a.setUsage(T.DynamicDrawUsage)
+    geo.setAttribute(key,a)
+    return a
+  }
+  const points=attr('position',3),normals=attr('normal',3),uv=attr('uv',2),dye=attr('tint',3)
+  const indices=[]
+  for(let k=0;k<8;k++)for(let j=0;j<slices;j++)for(let i=0;i<sides;i++){
+    const a=(k*(slices+1)+j)*sides+i
+    const b=i===sides-1?a+1-sides:a+1
+    indices.push(a,b,a+sides,a+sides,b,b+sides)
+  }
+  geo.setIndex(indices)
+  const mat=shader(stitchVertex,stitchFragment,{},{side:T.DoubleSide})
+  const cloth=mesh(root,geo,mat)
+  cloth.frustumCulled=false
+  const axis=v(),side=v(),cross=v(),q=new T.Quaternion(),n=v(),point=v()
+  let count=0
+  function add(nodes,size,thick,hue,normal=v(1,0,0),twist=0,trim=false) {
+    const curve=new T.CatmullRomCurve3(nodes,false,'catmullrom',.424)
+    const tone=color(hue)
+    for(let j=0;j<=slices;j++){
+      const t=j/slices,a=curve.getTangent(t),at=curve.getPoint(t)
+      if(j===0){
+        side.copy(normal)
+        if(Math.abs(side.dot(a))>.966)side.copy(up)
+        side.addScaledVector(a,-a.dot(side)).normalize()
+      }else side.applyQuaternion(q.setFromUnitVectors(axis,a))
+      if(trim&&normal===up&&Math.abs(a.y)<.982)side.copy(up).addScaledVector(a,-a.y).normalize()
+      axis.copy(a)
+      cross.crossVectors(side,a).normalize()
+      for(let i=0;i<sides;i++) {
+        const angle=TAU*i/sides+twist*t
+        const x=Math.cos(angle),z=Math.sin(angle)
+        const index=count*(slices+1)*sides+j*sides+i
+        const w=typeof size==='function'?size(t):size
+        point.copy(at).addScaledVector(side,w*x).addScaledVector(cross,thick*z)
+        n.copy(side).multiplyScalar(x*thick).addScaledVector(cross,z*w).normalize()
+        points.setXYZ(index,...point)
+        normals.setXYZ(index,...n)
+        dye.setXYZ(index,tone.r,tone.g,tone.b)
+        uv.setXY(index,x,trim?1:0)
+      }
+    }
+    count++
+  }
+  function commit(){
+    cloth.visible=count>0
+    if(count) {
+      geo.setDrawRange(0,count*slices*sides*6)
+      for(const a of [points,normals,uv,dye])a.needsUpdate=true
+    }
+    count=0
+  }
+  return {add,commit}
+}
+
+function reins(strip,t,d,s) {
+  for(const side of sides) {
+    const hand=s.arms[side===1?1:0].grip.getWorldPosition(v())
+    const start=d.collar.localToWorld(v(side*.227,.024,.042))
+    const saddle=d.saddle.localToWorld(v(side*.172,.11,.239))
+    const end=hand.lerp(saddle,smooth(60.57,60.985,t))
+    const bend=start.clone().lerp(end,.36)
+    bend.y-=.132+.042*Math.cos(t*15.721)
+    const tick=start.clone().lerp(end,.766)
+    tick.y-=.089+.039*Math.cos(t*19.331)
+    strip.add([start,bend,tick,end],.016,.006,'#78412a',up,.317,true)
+  }
+}
+
+export function makeWorkbench(root) {
+  const s=workshop(root,'workbench')
+  const bin=basket(s,s.base),spool=coil(s,s.base,1,'wire'),roll=coil(s,s.base,.624,'ribbon')
+  const props=s.finish(),roost=roosts(root),strip=bands(root)
+  function update(f,b,actors) {
+    const t=f.story??80
+    const {rabbit:r,squirrel:m,robin:o,deer:d,santa}=actors
+    roost(f)
+    props.root.visible=t>=5&&t<40.14
+    if(props.root.visible) {
+      const stow=1-smooth(30.32,32.76,t)
+      bin.position.copy(b.basket)
+      bin.position.y-=.791*(1-stow)
+      bin.rotation.z=.037*Math.sin(t*17.821)*hold(24.11,24.347,25.49,25.896,t)
+      const pushing=hold(33.42,33.683,39.243,40.063,t)
+      spool.position.copy(b.spool)
+      spool.position.y+=.17-.401*(1-pushing)
+      spool.rotation.x=-t*6.68
+      spool.rotation.y=-.131
+      roll.position.copy(m.arms[0].end.getWorldPosition(v())).lerp(m.arms[1].end.getWorldPosition(v()),.5)
+      roll.position.y+=.021
+      roll.rotation.set(-t*7.53,b.squirrelYaw,.061,'YXZ')
+      roll.scale.setScalar(.0001+hold(28.889,29.029,31.167,31.611,t))
+      props.update(f.eye,f.quality)
+    }
+    if(t>=5&&t<32.76){
+      const off=1-hold(23.569,24.051,25.241,25.559,t)
+      for(const [i,arm] of r.arms.entries()){
+        const side=i*2-1
+        const p=bin.localToWorld(v(-.272,.183,.098*side))
+        const q=arm.end.getWorldPosition(v()).lerp(bin.localToWorld(v(-.271,.047,.074*side)),off)
+        const mid=p.clone().lerp(q,.49)
+        mid.y-=.047
+        strip.add([p,mid,q],.013,.009,'#bc8648')
+      }
+    }
+    if(t>=30.926&&t<32.891){
+      const wrap=hold(31.276,31.676,32.093,32.612,t)
+      const size=hold(30.931,31.264,32.229,32.879,t)
+      const at=(x,y,z)=>m.head.localToWorld(v(x,y,z))
+      const p=roll.position.clone(),q=b.bow.clone()
+      const low=at(-.156,.014,.123).lerp(p,.79*(1-wrap))
+      const high=at(.19,.028,.029).lerp(q,.783*(1-wrap))
+      const middle=at(.064,.012+.018*Math.sin(t*12),.205).lerp(p.clone().lerp(q,.5),1-wrap)
+      strip.add([p,low,middle,high,q],.077*size,.004,'#8f2639',up,.077,true)
+    }
+    if(t>=45.477&&t<47.983){
+      const anchor=v(-1.5,3.858,2.39)
+      const loop=b.globe.clone().add(v(0,.848,0))
+      const palm=r.arms[0].end.getWorldPosition(v())
+      const q=hold(45.482,45.936,47.691,47.981,t)
+      // 绳子沿左枝导向，避开玻璃正面的四格窗。另一股绳在右侧结成脚蹬。
+      const guide=v(-2.066,3.977,2.407)
+      palm.lerp(guide,1-q)
+      const approach=palm.clone().lerp(guide,.921)
+      const curve=guide.clone().add(v(-.036,.025,.021))
+      const half=guide.clone().lerp(anchor,.51).add(v(0,-.039,.005))
+      strip.add([palm,approach,curve,guide.clone().add(v(.06,.04,0)),half,
+        anchor.clone().add(v(-.061,.027,.002)),anchor,loop],.0061,.0059,'#b79054')
+      const support=hold(45.491,45.866,47.556,47.961,t)
+      const hand=m.arms[1].end.getWorldPosition(v())
+      const foot=m.legs[1].end.localToWorld(v(0,-.032,.043))
+      const other=m.legs[0].end.localToWorld(v(0,-.032,.043))
+      const pin=v(-1.195,3.948,2.412)
+      const edge=foot.clone().add(v(-.089,.037,.053))
+      const back=other.clone().add(v(.032,.115,-.016))
+      const turn=hand.clone().lerp(pin,.109)
+      const strap=[pin,pin.clone().lerp(hand,.869),turn,hand,edge,foot,
+        foot.clone().lerp(other,.5).add(v(.01,-.013,0)),other,back]
+      for(const point of strap.slice(1))point.lerp(pin,1-support)
+      const girth=.0114*support+.0001
+      if(support>.001){
+        strip.add(strap,girth*.92,girth*.56,'#be8844',v(0,0,1),.24,true)
+        for(const pivot of [pin,guide]){
+          const knot=Array.from({length:13},(_,i)=>pivot.clone().add(v(.043*Math.cos(i*TAU/12),.056*Math.sin(i*TAU/12),.024)))
+          strip.add(knot,.009*support,.008*support,'#c69b61',v(0,0,1))
+        }
+        const knot=foot.clone().lerp(edge,.377)
+        const tip=knot.clone().add(v(.034*Math.cos(t*10.21),-.122,.042))
+        strip.add([knot,tip.clone().lerp(knot,.313),tip],.018*support,.0061,'#9d2633',v(1,0,0),.17,true)
+      }
+    }
+    if(t>=48.501&&t<52.142){
+      const s=t-51.48
+      const yaw=-.087+(s<0?(1-smooth(48.5,51.51,t))*3.69:0)
+      const roll=s<0?-.133*(1-smooth(50.4,51.48,t)):.061*Math.sin(15*s)*Math.exp(-5.12*s)
+      const top=b.star.clone().add(v(0,.547,.004).applyEuler(new T.Euler(0,yaw,roll)))
+      const tip=o.bill.getWorldPosition(v())
+      const free=smooth(51.547,52.142,t)
+      top.lerp(tip,free)
+      const mid=top.clone().lerp(tip,.5)
+      mid.x+=.069*Math.sin(7.2*t)
+      mid.z+=.078*Math.sin(t*9.931)
+      strip.add([top,mid,tip],.018*(1-free)+.0001,.003,'#e0ae5b',v(1,0,0),.21,true)
+    }
+    if(t>=53.061&&t<=62.173)reins(strip,t,d,santa)
+    strip.commit()
+  }
+  return {update}
+}

@@ -1,0 +1,324 @@
+import * as T from 'three'
+import { group, mesh, mix, shader, smooth, uniforms, v } from '../shared.js'
+import { settings } from '../settings.js'
+import { joinParts, ring } from '../craft.js'
+import { reflection, worldVertex } from '../materials.js'
+import { block, cylinder, finishMat, line } from './atelier.js'
+
+const imageSize=768, paperWidth=.533, paperHeight=.612
+
+// 只在曝光时拍一张。保留这一次读取的字节，显卡上下文恢复后可直接重新上传原来的成片。
+function expose(ctx) {
+  const {scene,renderer,gifts,root,clearing}=ctx
+  const camera=new T.PerspectiveCamera(36,1,.066,171)
+  camera.position.set(.21,4.19,18.23)
+  camera.lookAt(0,4.55,0)
+  camera.updateMatrixWorld()
+  const sink=new T.WebGLRenderTarget(imageSize,imageSize,{
+    colorSpace:T.SRGBColorSpace,samples:4,generateMipmaps:false,
+  })
+  const bytes=new Uint8Array(imageSize*imageSize*4)
+  const previous=renderer.getRenderTarget()
+  const height=uniforms.uHeight.value
+  const exclude=gifts??root
+  const visible=exclude.visible
+  const parcels=clearing?.value
+  try {
+    // 合影不拍礼盒，雪面上的盒底方影、雪堆与滑痕也一并隐去。
+    exclude.visible=false
+    if(clearing)clearing.value=0
+    uniforms.uHeight.value=imageSize
+    ctx.beforeCapture?.(camera)
+    renderer.setRenderTarget(sink)
+    renderer.render(scene,camera)
+    renderer.readRenderTargetPixels(sink,0,0,imageSize,imageSize,bytes)
+  } finally {
+    renderer.setRenderTarget(previous)
+    sink.dispose()
+    exclude.visible=visible
+    if(clearing)clearing.value=parcels
+    uniforms.uHeight.value=height
+    ctx.afterCapture?.()
+  }
+  const film=new T.DataTexture(bytes,imageSize,imageSize)
+  film.colorSpace=T.SRGBColorSpace
+  film.generateMipmaps=true
+  film.minFilter=T.LinearMipmapLinearFilter
+  film.magFilter=T.LinearFilter
+  film.needsUpdate=true
+  return film
+}
+
+function handwriting() {
+  if(typeof document==='undefined')return null
+  const canvas=document.createElement('canvas')
+  canvas.width=1024
+  canvas.height=1176
+  const ctx=canvas.getContext('2d')
+  ctx.fillStyle='#f8f0d9'
+  ctx.fillRect(0,0,1024,1176)
+  ctx.strokeStyle='#aa8047'
+  ctx.lineWidth=2
+  ctx.strokeRect(44,46,936,1084)
+  ctx.save()
+  ctx.translate(510,586)
+  ctx.rotate(-.055)
+  ctx.transform(1,0,-.087,1,0,0)
+  ctx.fillStyle='#583828'
+  ctx.font='72px KaiTi, STKaiti, SnowSerif, SimSun, serif'
+  ctx.textAlign='center'
+  ctx.textBaseline='middle'
+  const words=settings.captions.photo
+  for(const [i,char] of Array.from(words).entries()){
+    ctx.fillText(char,(i-4)*84+12*Math.sin(i*.7),7*Math.sin(i*1.7))
+  }
+  ctx.beginPath()
+  ctx.moveTo(-236,100)
+  ctx.quadraticCurveTo(101,134,312,83)
+  ctx.stroke()
+  ctx.restore()
+  ctx.translate(512,814)
+  ctx.fillStyle='#b78f4e'
+  ctx.beginPath()
+  for(let i=0;i<10;i++){
+    const a=i*Math.PI/5
+    const r=i%2?12:33
+    ctx.lineTo(Math.sin(a)*r,-Math.cos(a)*r)
+  }
+  ctx.fill()
+  for(const s of [-1,1]){
+    ctx.beginPath()
+    ctx.moveTo(s*66,0)
+    ctx.quadraticCurveTo(s*134,-22,s*247,4)
+    ctx.stroke()
+    for(let j=1;j<9;j++)for(const d of [-1,1]){
+      const x=s*(64+j*19)
+      ctx.beginPath()
+      ctx.ellipse(x,d*9-6,4,13,-s*d*.84,0,Math.PI*2)
+      ctx.fill()
+    }
+  }
+  const texture=new T.CanvasTexture(canvas)
+  texture.colorSpace=T.SRGBColorSpace
+  return texture
+}
+
+// 相纸先露出未印刷的上沿，再连续显出树影、暖色和灯芯，始终使用原始线性光照。
+const printFragment=reflection+/* glsl */`
+  uniform sampler2D image,inscription;
+  uniform float development;
+  void main(){
+    vec3 V=normalize(cameraPosition-p);
+    vec3 N=normalize(n);
+    vec3 R=reflect(-V,N);
+    if(dot(V,N)<0.)N=-N;
+    float pulp=noise2(st*vec2(698.,573.));
+    vec3 paper=vec3(.94,.854,.703)*(.93+.092*pulp);
+    vec3 light=vec3(.82,.79,.77)*(.63+.28*sat(N.y+.33));
+    if(!gl_FrontFacing){
+      paper=texture2D(inscription,vec2(1.-st.x,st.y)).rgb*(.94+.07*pulp);
+    }else{
+      vec2 photo=(st-vec2(.061,.185))/vec2(.878,.764);
+      vec2 rim=min(photo,1.-photo);
+      float border=smoothstep(-.002,.003,min(rim.x,rim.y));
+      if(border>0.){
+        float t=clamp(development+.074*(noise2(st*6.)-.5),0.,1.);
+        vec3 col=textureLod(image,photo,max(.0,3.57-4.6*t)).rgb;
+        float luma=dot(col,vec3(.267,.67,.063));
+        vec3 first=vec3(.63,.694,.68)*(.26+.7*sqrt(luma));
+        first+=vec3(-.021,.041,.042)*sat(col.g*4.);
+        vec3 low=mix(paper,first,smoothstep(.01,.45,t));
+        float amber=smoothstep(.1,.6,col.r-col.b);
+        vec3 mid=min(col,vec3(.51))*vec3(1.13,1.06,.98)+vec3(.013,.009,.007);
+        low=mix(low,mid,smoothstep(.25,.78+.12*amber,t));
+        vec3 frame=mix(low,col*1.13+vec3(.011,.007,.004),smoothstep(.7,.955,t));
+        paper=mix(paper,frame,border);
+        light=mix(light,vec3(.99),smoothstep(.16,.92,t)*border);
+      }
+    }
+    vec3 c=paper*light+ice*lobe(R,vec3(-.46,.78,.45),.25)*.043;
+    gl_FragColor=vec4(c,1.);
+  }
+`
+
+function photo(parent,back) {
+  const pivot=group(parent)
+  const face=group(pivot)
+  const mat=shader(worldVertex,printFragment,{
+    image:{value:null},inscription:{value:back},development:{value:0},
+  },{side:T.DoubleSide})
+  const geo=new T.PlaneGeometry(paperWidth,paperHeight,2,30)
+  const page=mesh(face,geo,mat)
+  page.frustumCulled=false
+  const pick=group(face)
+  const corner=group(face,v(.245,.269,0))
+  const {position,uv}=geo.attributes
+  let last=-1
+  function eject(amount,bend) {
+    if(amount===1&&last===1&&!bend)return
+    // 纸头受重力向下卷，这里把尚未通过压辊的顶点折叠在出片口。
+    for(let i=0;i<position.count;i++){
+      const s=Math.min(uv.getY(i),amount)
+      position.setY(i,paperHeight*(s-amount*.5))
+      position.setZ(i,-bend*(amount-s)**2)
+    }
+    position.needsUpdate=true
+    geo.computeVertexNormals()
+    last=bend?-1:amount
+  }
+  function set(texture,dev,raised,bend,turn,spread) {
+    pivot.visible=!!texture&&raised>.001
+    if(!pivot.visible)return
+    mat.uniforms.image.value=texture
+    mat.uniforms.development.value=dev
+    face.position.y=paperHeight*raised*.5
+    face.rotation.y=turn
+    pivot.rotation.z=spread*-.087
+    eject(raised,bend)
+  }
+  return {pivot,pick,corner,set}
+}
+
+function clip(parent,m) {
+  const root=group(parent)
+  const brass=finishMat('#dcad63',.29,.79,1)
+  const rigid=group(root)
+  for(const s of [-1,1]){
+    const tab=block(rigid,brass,.087,.046,.006,0,.017,s*.014,.002)
+    tab.rotation.x=-s*.206
+    mesh(rigid,ring(.017,.0026,18),m.gold,v(0,.02,s*.02))
+  }
+  cylinder(rigid,brass,.012,.096,0,.004,0,'x')
+  for(let j=0;j<7;j++)mesh(rigid,ring(.0126,.0016,14),m.metal,v((j-3)*.004,0,0)).rotation.y=Math.PI/2
+  line(rigid,brass,[v(-.023,.027,.013),v(-.026,.056,.013),v(0,.061,.014),
+    v(.026,.056,.013),v(.023,.027,.013)],.0035)
+  joinParts(rigid)
+  return root
+}
+
+export function makePrints(ctx,body) {
+  const back=handwriting()
+  // 背面出片口向观察者。整个相夹和滚轮始终跟随相机的实际旋转。
+  const slot=group(body,v(-.004,.106,-.175))
+  slot.rotation.y=Math.PI
+  const front=photo(slot,back), rear=photo(slot,back)
+  const clipper=clip(slot,ctx.mats)
+  const keeper=clip(rear.pivot,ctx.mats)
+  keeper.position.set(.179,.006,0)
+  const rail=cylinder(slot,ctx.mats.bronze,.007,1,.226,-.022,0,'z',13)
+  const peg=cylinder(slot,ctx.mats.gold,.009,1)
+  const axle=cylinder(slot,ctx.mats.bronze,.006,1,.241,-.052,0,'x',15)
+  const hinge=cylinder(slot,ctx.mats.bronze,.008,1,.232,-.092,0,'z',16)
+  const crossbar=cylinder(slot,ctx.mats.gold,.008,1,.232,-.092,0,'x',14)
+  const socket=cylinder(slot,ctx.mats.gold,.009,1,.232,-.092,0,'y',15)
+  const archive=[]
+  let draft=null,draftId=-1,ever=-1
+  const targets=[
+    {action:'flip',node:front.pick,radius:.235,label:'翻转相片'},
+    {action:'previous',node:rear.corner,radius:.065,label:'切换上一张相片'},
+  ]
+  function capture(frame) {
+    if(frame.serial===draftId||frame.serial===ever)return
+    draft?.dispose()
+    draft=expose(ctx)
+    draftId=frame.serial
+  }
+  function onAction(action,state) {
+    if(action==='flip')state.back=!state.back
+    if(action==='previous'){
+      state.turnBack=!!state.back
+      state.older=!state.older
+      state.back=false
+    }
+    if(action==='shutter'){
+      state.filedBack=!!state.back
+      state.filedOlder=!!state.older
+      state.retake=archive.length>0
+      state.back=false
+      state.older=false
+    }
+  }
+  function enabled(action,frame) {
+    if(action==='flip')return archive.length>0
+    if(action==='previous')return archive.length>1
+    return true
+  }
+  function update(frame) {
+    const {action,elapsed:t,state,serial,close,show}=frame
+    const shooting=action==='shutter'
+    if(show<0)state.back=state.older=false
+    if(shooting&&t>=4.8&&draft&&draftId===serial){
+      archive.unshift(draft)
+      ever=draftId
+      draft=null
+      if(archive.length>2)archive.pop().dispose()
+    }
+    if(!shooting&&draft){
+      draft.dispose()
+      draft=null
+      draftId=-1
+    }
+    const exposing=shooting&&serial!==ever
+    const ready=smooth(4.16,5.32,show)*(1-smooth(.03,.35,close))
+    const flip=state.back?1:0
+    const turning=action==='flip'?mix(1-flip,flip,smooth(.02,.65,t)):
+      action==='previous'&&state.turnBack?1-smooth(0,.38,t):flip
+    const change=action==='previous'?smooth(0,.72,t):1
+    const crossed=change<.5
+    const old=!!state.older!==crossed?1:0
+    const current=exposing?draft:(archive[old]??archive[0])
+    const stored=state.filedOlder&&t<.528?1:0
+    const behind=exposing?archive[stored]:archive[1-old]
+    const swap=Math.sin(change*Math.PI)
+    const travel=exposing?.111*smooth(.66,.908,t)+.889*smooth(1.034,1.889,t):1
+    const extend=travel*ready
+    const exit=exposing?smooth(1.866,2.225,t):ready
+    const recoil=exposing&&t>2.22?.047*Math.sin((t-2.22)*21)*Math.exp(-(t-2.22)*5):0
+    const lean=mix(-Math.PI*.5,-.157,exit)+recoil
+    front.set(current,exposing?smooth(2.08,4.8,t):1,extend,.066*(1-exit),turning*Math.PI,0)
+    front.pivot.rotation.x=lean
+    // 先让纸的下边缘通过压辊，最后由接住它的滑夹竖起。翻面时让出后盖净空。
+    front.pivot.position.set((.166+swap*.301)*exit,.017*exit,
+      .008+.222*exit+paperHeight*extend*(1-exit)+.273*Math.sin(turning*Math.PI))
+    const storage=exposing?smooth(0,.58,t):1
+    const file=exposing?storage*(1-smooth(2.228,2.775,t)):0
+    const turn=exposing&&state.filedBack?Math.PI*(1-storage):0
+    rear.set(behind,1,ready,0,turn,storage)
+    rear.pivot.position.set(.166+(.089-swap*.263)*storage+.291*file,.017+.014*storage,
+      .23-.079*storage+.02*file+.267*Math.sin(turn))
+    rear.pivot.rotation.x=mix(-.157,-.216,storage)
+    rear.pivot.rotation.y=.87*file
+    const grasp=exposing?smooth(1.684,1.951,t):ready
+    clipper.visible=rail.visible=peg.visible=axle.visible=grasp>.005&&!!current
+    clipper.position.copy(front.pivot.position)
+    clipper.position.x+=.207
+    clipper.position.y-=.033*(1-grasp)
+    clipper.rotation.x=lean
+    const x=clipper.position.x,z=clipper.position.z,y=clipper.position.y
+    const bottom=-.078
+    rail.position.set(.214,bottom,z*.5)
+    rail.scale.y=Math.max(.001,z)
+    peg.position.set(x,(bottom+y)*.5,z)
+    peg.scale.y=y-bottom
+    axle.position.set((.214+x)*.5,bottom,z)
+    axle.scale.y=Math.max(.001,Math.abs(x-.214))
+    hinge.visible=crossbar.visible=socket.visible=rear.pivot.visible
+    if(rear.pivot.visible){
+      const point=keeper.position.clone().applyEuler(rear.pivot.rotation).add(rear.pivot.position)
+      const base=-.045
+      hinge.position.set(.286,base,.5*point.z)
+      hinge.scale.y=Math.max(.001,Math.abs(point.z))
+      crossbar.position.set((.286+point.x)/2,base,point.z)
+      crossbar.scale.y=Math.max(.001,Math.abs(point.x-.286))
+      socket.position.set(point.x,(point.y+base)/2,point.z)
+      socket.scale.y=Math.max(.001,point.y-base)
+    }
+  }
+  function dispose(){
+    for(const image of archive)image.dispose()
+    draft?.dispose()
+    back?.dispose()
+  }
+  return {targets,enabled,update,onAction,capture,dispose,get count(){return archive.length}}
+}
+

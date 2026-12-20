@@ -12,7 +12,7 @@ export const worldVertex = /* glsl */ `
       norm=basis*(norm/vec3(dot(basis[0],basis[0]),dot(basis[1],basis[1]),dot(basis[2],basis[2])));
     #endif
     p=(modelMatrix*vec4(pt,1.)).xyz;
-    n=normalize(mat3(modelMatrix)*norm);
+    n=normalize(vec3(vec4(normalMatrix*norm,0.)*viewMatrix));
     local=position;
     st=uv;
     gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
@@ -74,7 +74,7 @@ export const reflection = common + /* glsl */ `
     return c;
   }
   float finale() {
-    return smoothstep(4.5,4.86,uWish)*(1.-smoothstep(5.14,6.,uWish));
+    return uRadiance;
   }
 `
 
@@ -116,12 +116,16 @@ const goldFragment = reflection + /* glsl */ `
       C+=vec3(1.,.83,.55)*(.43*bevel+.79*exp(-sq(radius*8.2)));
       C+=.32*vec3(1.,.82,.59)*smoothstep(.938,1.,d)*(.36+.64*side);
       C*=1.+.134*noise2(local.xy*vec2(3.,337.));
-      float wave=smoothstep(4.56+radius*.74,4.69+radius*.74,uWish)*(1.-smoothstep(5.15,6.,uWish));
+      float wave=finale()*smoothstep(11.24+radius*.31,11.39+radius*.31,uWish);
+      if(uWish>=0. && uWish<1.21)wave+=.7*exp(-sq((radius-(1.-uBreath)*.56)*11.))*smoothstep(0.,.14,uWish);
+      if(uStory>=51.51)wave+=.84*smoothstep(51.51+radius*.55,51.64+radius*.55,uStory)*(1.-smoothstep(51.97,52.56,uStory));
+      if(uStory>=75.)wave+=finale();
       float vein=(.54+.46*side)*exp(-sq(ridge*20.6));
       C+=wave*light*(.079+.147*(1.-face)+2.01*vein);
       C*=.32+.68*uStar;
     }
     C*=shine*(1.+brush*.091);
+    C+=fire*(glimmer(p)+.18*boxLight(p)+.09*finale())*(.2+.72*fres);
     gl_FragColor=vec4(min(C,vec3(1.64)),1.);
   }
 `
@@ -147,6 +151,7 @@ const lacquer = reflection + /* glsl */ `
     C+=ice*uMoon*(.41*edge*sat(N.y+.15)+.27*lobe(R,vec3(-.87,.54,-.73),.081));
     float glints=fireflies(R,.051)+lobe(R,vec3(-.59,-.75,.17),.054)+lobe(R,vec3(.63,.08,.69),.043);
     C+=vec3(1.,.57,.247)*bulbPower(.42,.68)*glints*.85;
+    C+=vec3(.49,.12,.026)*glimmer(p)*(.18+edge);
     gl_FragColor=vec4(min(C,vec3(1.61)),1.);
   }
 `
@@ -191,6 +196,7 @@ const textile = reflection + /* glsl */ `
       C*=.33+.67*smoothstep(-.057,.19,p.y);
     }
     C*=.68+.41*fiber+.23*noise2(st*vec2(29.,316.));
+    C+=vec3(1.,.56,.23)*(.45*glimmer(p)+.21*boxLight(p)+.08*uRadiance)*(.22+rim);
     gl_FragColor=vec4(C,1.);
   }
 `
@@ -218,6 +224,7 @@ const crystal = reflection + /* glsl */ `
     C+=vec3(1.24,1.42,1.61)*white;
     C+=vec3(.78,.93,1.)*edge*(.31+.38*sat(N.y+.27)+.79*white);
     C+=vec3(1.,.67,.355)*pow(sat(dot(R,windowAxis())),11.);
+    C+=vec3(.84,1.,1.32)*glimmer(p)*(.21+edge+white);
     gl_FragColor=vec4(min(C,vec3(1.63)),sat(.59+.29*f+.29*white+.34*edge));
   }
 `

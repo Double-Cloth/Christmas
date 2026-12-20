@@ -2,130 +2,235 @@ import { clamp, smooth } from './shared.js'
 import { settings } from './settings.js'
 import { projector } from './picking.js'
 import { musicBox } from './music.js'
+import { actors, storyDuration } from './story.js'
+import { slots, slotNames, performances } from './selection.js'
+import { titles } from './titles.js'
 
 const byId=id=>document.getElementById(id)
+const actorNames={rabbit:'雪兔',squirrel:'红松鼠',robin:'知更鸟',deer:'驯鹿',santa:'圣诞老人'}
+const decoration={gold:'金球',polish:'亮金小球',red:'酒红球',ice:'冰晶',bow:'丝绒结'}
+const clock=t=>[Math.floor(t/60),Math.floor(t%60)].map(q=>String(q).padStart(2,'0')).join(':')
+const label=(button,text)=>{
+  button.setAttribute('aria-label',text)
+  button.title=text
+}
+function icon(button,second){
+  const [one,two]=button.querySelectorAll('path')
+  one.toggleAttribute('hidden',second)
+  two.toggleAttribute('hidden',!second)
+}
 
-export function controls(canvas,rig,tree,plan,ornaments) {
-  const picker=projector(rig.camera,plan,tree,ornaments)
-  const audio=musicBox()
-  const hint=byId('hint'), caption=byId('caption')
-  const music=byId('music'),fullscreen=byId('fullscreen'),icons=byId('controls')
-  let time=0, lastAction=0, nextOrbit=5, wishAt=-100, homeAt=-100
-  let selected=null, hover=null, chimed=false, macroLight=0
+export function controls(canvas,rig,tree,plan,ornaments,cast,gifts,contents,house,story) {
+  const picker=projector(rig.camera,plan,tree,ornaments,cast,gifts,contents,house,story)
+  const audio=musicBox(),words=titles(rig,picker,contents)
+  const {s}=story
+  const hint=byId('hint'),music=byId('music'),fullscreen=byId('fullscreen'),icons=byId('controls')
+  const play=byId('play'),player=byId('player'),seek=byId('seek'),pause=byId('pause')
+  const back=byId('back'),objects=byId('objects'),choices=byId('choices')
+  let idle=0,nextOrbit=5,selected=null,hover=null,blink=null,feedback=null
+  let hidden=false,manual=false,enterView=null,previousSeed=null,resetAfter=false
+  let model='',tabOrder=[],lastSecond=-1,current='',lastPaused=null,watched=false
+  let dragged=false,velocityX=0,velocityY=0,lastMove=0,multi=false,pressed=null
+  let wall=0,homeLight=0,windup=false
   const tracks=new Map()
-  let dragged=false, velocityX=0,velocityY=0,lastMove=0
-  const captionCopy=settings.captions
-
-  function interact() {
-    lastAction=time
-    nextOrbit=time+8
-    hint.classList.remove('show')
+  play.classList.add('intro')
+  play.addEventListener('animationend',e=>{if(e.animationName==='sweep')play.classList.remove('intro')})
+  function interact(quiet=false) {
+    idle=0
+    nextOrbit=s.time+8
+    if(!quiet)hint.classList.remove('show')
   }
-  function show(text) {
-    if(text&&caption.textContent!==text)caption.textContent=text
-    caption.classList.toggle('show',!!text)
+  function focusCanvas(){
+    canvas.focus({preventScroll:true})
   }
-  function placeCaption(text,item) {
-    show(text)
-    if(!text)return
-    const w=caption.offsetWidth,h=caption.offsetHeight
-    const panel=icons.getBoundingClientRect()
-    const pad=Math.min(28,innerWidth*.052)
-    let x=(innerWidth-w)/2, y=innerHeight-h-Math.max(21,innerHeight*.032)
-    if(item===0) {
-      const anchor=picker.target(0)
-      y=anchor.y+anchor.radius+Math.min(64,innerHeight*.084)
-    }else if(item!==null){
-      const q=picker.target(item)
-      const gap=Math.max(14,innerWidth*.013)
-      x=q.x+q.radius+gap
-      y=q.y-h/2
-      if(x+w>innerWidth-pad)x=q.x-q.radius-gap-w
-      if(x<pad||innerWidth<700) {
-        x=q.x-w/2
-        y=q.y+q.radius+gap
-        if(y+h>panel.top-4)y=q.y-q.radius-gap-h
-      }
+  function mute() {
+    audio.pause(hidden||s.paused||s.scrubbing)
+  }
+  function suspend(value){
+    hidden=value
+    if(value){
+      tracks.clear()
+      if(s.scrubbing)s.scrubbing=false
+      hover=null
     }
-    x=clamp(x,pad,innerWidth-w-pad)
-    let floor=innerHeight-pad-h
-    if(x+w>panel.left-12) floor=Math.min(floor,panel.top-h-9)
-    caption.style.left=`${Math.round(x)}px`
-    caption.style.top=`${Math.round(clamp(y,pad,floor))}px`
+    mute()
   }
-  function endWish() {
-    wishAt=-100
-    chimed=false
+  function forget(){
+    selected=hover=feedback=blink=null
+    s.tip=null
+    manual=false
+    words.read(false)
     audio.stopChime()
-    show(null)
+    rig.stop()
   }
-  function clear() {
-    if(selected===0||rig.focused)rig.leave(time)
-    selected=null
-    homeAt=-100
-    endWish()
+  function leaveHome(){
+    if(rig.focused)rig.leave(s.time)
+    story.enter('return')
+  }
+  function restart(){
     interact()
+    forget()
+    if(s.mode!=='story'){
+      previousSeed=s.round.treeSeed
+      enterView=rig.depart()
+    }
+    story.start()
+    mute()
+    focusCanvas()
+  }
+  function skip(){
+    interact()
+    forget()
+    if(s.mode==='story')story.endStory(true)
+    else story.free()
+    rig.frame(0)
+    enterView=null
+    mute()
+    focusCanvas()
   }
   function reset() {
-    selected=null
-    homeAt=-100
-    endWish()
-    rig.reset(time)
     interact()
-  }
-  function select(item) {
-    if(item===null){clear();return}
-    interact()
-    endWish()
-    if(item==='star') {
-      if(rig.focused)rig.leave(time)
-      wishAt=time
-      selected=null
-      homeAt=-100
+    if(s.gift) {
+      words.read(false)
+      resetAfter=true
+      story.close()
       return
     }
-    const ornament=ornaments.special[item]
-    ornament.since=time
-    if(item===0){
-      homeAt=time
-      rig.focus(ornament.item.point,time)
-    } else {
-      if(rig.focused)rig.leave(time)
-      homeAt=-100
+    if(s.mode==='story'||s.mode==='ending')return skip()
+    if(s.mode==='wish'||s.mode==='character')rig.take()
+    forget()
+    story.enter('return')
+    rig.reset(s.time)
+    mute()
+  }
+  function clear() {
+    interact()
+    if(words.expanded){words.read(false);return}
+    if(s.gift){story.close();return}
+    if(s.mode==='story'||s.mode==='ending')return skip()
+    if(s.mode==='wish'||s.mode==='character')rig.take()
+    forget()
+    if(rig.focused)leaveHome()
+    else {
+      story.free()
+      if(rig.state.radius<5.8||rig.state.aim.y<1.5)rig.reset(s.time)
     }
-    selected=item
+    mute()
   }
-
-  function label(button,text) {
-    button.setAttribute('aria-label',text)
-    button.title=text
+  function observe(key) {
+    if(key==='inside')return
+    if(slots.includes(key)){
+      words.read(false)
+      if(s.gift){
+        if(s.gift.slot!==key)story.close(key)
+        return
+      }
+      forget()
+      enterView=rig.depart()
+      resetAfter=false
+      story.open(key)
+      return
+    }
+    if(key===null){clear();return}
+    const g=s.gift
+    if(!g||!contents.enabled(g,key))return
+    if(story.operate(key)) {
+      g.startOrbit={...g.orbit}
+      hover=null
+    }
   }
+  function select(key) {
+    interact()
+    if(s.mode==='story'){
+      if(Object.hasOwn(actors,key))blink={id:key,at:wall}
+      return
+    }
+    if(s.mode==='ending'||words.expanded)return
+    if(s.gift||slots.includes(key))return observe(key)
+    if(key===null)return clear()
+    if(key==='star'){
+      forget()
+      enterView=rig.depart()
+      story.enter('wish')
+      return
+    }
+    if(Object.hasOwn(actors,key)){
+      if(s.mode==='character'&&s.action.id===key)return
+      forget()
+      enterView=rig.depart()
+      story.character(key)
+      return
+    }
+    if(s.mode==='wish'||s.mode==='character')rig.take()
+    forget()
+    story.free()
+    if(typeof key==='number'&&ornaments.special[key]){
+      const item=ornaments.special[key]
+      item.since=s.time
+      feedback={key,n:key,at:s.time,type:item.item.type}
+      if(key===0){
+        story.enter('home')
+        rig.focus(item.item.point,s.time)
+      }else if(rig.focused)rig.leave(s.time)
+      selected=key
+    }else {
+      if(rig.focused)leaveHome()
+      const n=Number(String(key).split(':')[1])
+      if(String(key).startsWith('decor:'))ornaments.entries[n].since=s.time
+      feedback={key,n,at:s.time,type:String(key).startsWith('decor:')?ornaments.entries[n]?.item.type:null}
+    }
+  }
+  function togglePause(){
+    if(s.mode!=='story'||s.scrubbing)return
+    interact()
+    s.paused=!s.paused
+    mute()
+  }
+  play.addEventListener('click',restart)
+  byId('restart').addEventListener('click',restart)
+  byId('skip').addEventListener('click',skip)
+  pause.addEventListener('click',togglePause)
+  seek.addEventListener('pointerdown',e=>{
+    interact()
+    s.scrubbing=true
+    seek.setPointerCapture(e.pointerId)
+    mute()
+  })
+  seek.addEventListener('input',()=>{
+    interact()
+    story.seek(seek.valueAsNumber)
+    audio.seek?.()
+    // 键盘的 End 没有指针松开事件，暂停中定位到片尾也要回到可探索状态。
+    if(!s.scrubbing&&s.t>=storyDuration)skip()
+  })
+  function releaseSeek(){
+    if(!s.scrubbing)return
+    s.scrubbing=false
+    if(s.t>=storyDuration)skip()
+    else mute()
+  }
+  for(const type of ['pointerup','pointercancel','lostpointercapture','blur'])seek.addEventListener(type,releaseSeek)
+  back.addEventListener('click',()=>{clear();focusCanvas()})
+  byId('read').addEventListener('click',()=>{interact();words.read(!words.expanded)})
   async function toggleMusic() {
     interact()
     const value=!audio.enabled
     await audio.set(value)
     if(audio.enabled!==value)return
+    mute()
     label(music,value?'关闭音乐':'开启音乐')
     music.setAttribute('aria-pressed',String(value))
   }
   async function toggleFullscreen() {
     interact()
-    if (window.desktop) {
-      window.desktop.toggle()
-    } else if(document.fullscreenElement) {
-      await document.exitFullscreen()
-    } else if(document.webkitFullscreenElement) {
-      await document.webkitExitFullscreen()
-    } else if (document.documentElement.requestFullscreen) {
-      await document.documentElement.requestFullscreen()
-    } else {
-      document.documentElement.webkitRequestFullscreen?.()
-    }
+    if(window.desktop)window.desktop.toggle()
+    else if(document.fullscreenElement)await document.exitFullscreen()
+    else if(document.webkitFullscreenElement)await document.webkitExitFullscreen()
+    else if(document.documentElement.requestFullscreen)await document.documentElement.requestFullscreen()
+    else document.documentElement.webkitRequestFullscreen?.()
   }
   function fullscreenUI(active) {
-    const [open,close]=fullscreen.querySelectorAll('path')
-    open.toggleAttribute('hidden',active)
-    close.toggleAttribute('hidden',!active)
+    icon(fullscreen,active)
     label(fullscreen,active?'退出全屏':'进入全屏')
   }
   document.addEventListener('fullscreenchange',()=>fullscreenUI(!!document.fullscreenElement))
@@ -134,12 +239,36 @@ export function controls(canvas,rig,tree,plan,ornaments) {
   music.addEventListener('click',toggleMusic)
   byId('reset').addEventListener('click',reset)
   fullscreen.addEventListener('click',toggleFullscreen)
-  if(settings.music.enabled) {
-    document.addEventListener('pointerdown',event=>{
-      if(!audio.enabled&&!music.contains(event.target))toggleMusic()
-    },{once:true})
-  }
+  if(settings.music.enabled)document.addEventListener('pointerdown',event=>{
+    if(!audio.enabled&&!music.contains(event.target))toggleMusic()
+  },{once:true})
 
+  function take(){
+    if(s.mode==='story'||s.mode==='ending'||s.mode==='closing'||words.expanded)return false
+    if((s.mode==='wish'||s.mode==='character')&&!manual){
+      rig.take()
+      manual=true
+    }
+    return true
+  }
+  function drag(dx,dy){
+    if(!take())return
+    if(s.gift) {
+      if(s.gift.show<.078)return
+      const u=s.gift.orbit
+      u.x=clamp(u.x+dx,-1.69,1.69)
+      u.y=clamp(u.y+dy,-.398,.762)
+    }else rig.drag(dx,dy)
+  }
+  function zoom(factor,anchor=.5){
+    if(!take())return
+    if(s.gift){
+      if(s.gift.show>.078){
+        const u=s.gift.orbit
+        u.zoom=clamp(u.zoom*factor,.654,1.636)
+      }
+    }else rig.zoom(factor,anchor)
+  }
   const separation=()=>{
     const [a,b]=tracks.values()
     return Math.max(4,Math.hypot(a.x-b.x,a.y-b.y))
@@ -149,22 +278,24 @@ export function controls(canvas,rig,tree,plan,ornaments) {
     interact()
     canvas.setPointerCapture(event.pointerId)
     const {clientX:x,clientY:y}=event
-    tracks.set(event.pointerId,{x,y,x0:x,y0:y})
-    dragged=tracks.size>1
+    tracks.set(event.pointerId,{x,y,x0:x,y0:y,version:s.version})
+    dragged=multi=tracks.size>1
     velocityX=velocityY=0
     lastMove=event.timeStamp
     hover=null
+    pressed=multi?null:picker.pick(x,y,event.pointerType==='touch')
+    windup=!multi&&s.gift&&(pressed==='wind'||pressed==='moon')&&story.ready()
   })
+  document.addEventListener('pointermove',()=>{idle=0},{passive:true})
   canvas.addEventListener('pointermove',event=>{
     const {clientX:x,clientY:y}=event
     const point=tracks.get(event.pointerId)
     if(!point){
       if(event.pointerType==='touch')return
       hover=picker.pick(x,y,false)
-      canvas.style.cursor=hover===null?'grab':'pointer'
+      canvas.style.cursor=hover===null||hover==='inside'?'grab':'pointer'
       return
     }
-    interact()
     if(!dragged&&Math.hypot(x-point.x0,y-point.y0)<(event.pointerType==='touch'?9:5))return
     dragged=true
     canvas.style.cursor='grabbing'
@@ -173,12 +304,17 @@ export function controls(canvas,rig,tree,plan,ornaments) {
       point.x=x
       point.y=y
       const [a,b]=tracks.values()
-      rig.zoom(prev/separation(),(a.y+b.y)*.5/innerHeight)
-    } else {
+      zoom(prev/separation(),(a.y+b.y)*.5/innerHeight)
+    }else if(windup){
+      if(pressed&&Math.hypot(x-point.x0,y-point.y0)>15) {
+        select(pressed)
+        pressed=null
+      }
+    }else {
       const sensitivity=3.9/Math.min(innerWidth,innerHeight)
       const dx=(point.x-x)*sensitivity
       const dy=(y-point.y)*sensitivity*.58
-      rig.drag(dx,dy)
+      drag(dx,dy)
       const seconds=clamp((event.timeStamp-lastMove)/1000,.008,.09)
       velocityX=.41*velocityX+.59*dx/seconds
       velocityY=.41*velocityY+.59*dy/seconds
@@ -186,17 +322,18 @@ export function controls(canvas,rig,tree,plan,ornaments) {
       point.y=y
     }
     lastMove=event.timeStamp
+    interact()
   })
   function pointerEnd(event) {
     const p=tracks.get(event.pointerId)
     if(!p)return
     tracks.delete(event.pointerId)
     const {clientX:x,clientY:y}=event
-    if(!tracks.size&&event.type==='pointerup') {
+    if(!tracks.size&&event.type==='pointerup'&&!multi&&p.version===s.version) {
       const touch=event.pointerType==='touch'
       if(!dragged&&Math.hypot(x-p.x0,y-p.y0)<(touch?9:5)){
-        select(picker.pick(x,y,touch))
-      }else if(event.timeStamp-lastMove<85){
+        select(pressed??picker.pick(x,y,touch))
+      }else if(!s.gift&&s.mode!=='story'&&s.mode!=='ending'&&event.timeStamp-lastMove<85){
         rig.release(velocityX,velocityY)
       }
     }
@@ -209,59 +346,187 @@ export function controls(canvas,rig,tree,plan,ornaments) {
     event.preventDefault()
     interact()
     const unit=event.deltaMode===1?18:event.deltaMode===2?innerHeight:1
-    rig.zoom(Math.exp(clamp(event.deltaY*unit*.00115,-.41,.41)),event.clientY/innerHeight)
+    zoom(Math.exp(clamp(event.deltaY*unit*.00115,-.41,.41)),event.clientY/innerHeight)
   },{passive:false})
+
+  function choose(){
+    const key=tabOrder[objects.selectedIndex]
+    if(key!==undefined)select(key)
+    focusCanvas()
+  }
+  byId('activate').addEventListener('click',choose)
+  objects.addEventListener('change',()=>{hover=tabOrder[objects.selectedIndex]})
+  objects.addEventListener('blur',()=>{hover=null})
+  function buildList() {
+    const g=s.gift
+    const key=[s.mode,g?.slot,g?.id,!g||story.ready(),g?.operation,g?.serial].join('/')
+    if(key===model)return
+    model=key
+    objects.replaceChildren()
+    tabOrder=[]
+    function add(id,description) {
+      if(tabOrder.includes(id))return
+      objects.add(new Option(description,String(id)))
+      tabOrder.push(id)
+    }
+    if(g&&s.mode==='gift'){
+      if(story.ready()){
+        for(const {action,label} of contents.models[g.slot].targets){
+          if(contents.enabled(g,action))add(action,label)
+        }
+      }
+      for(const slot of slots)if(slot!==g.slot)add(slot,'转到'+slotNames[slot])
+    }else if(s.mode==='story'){
+      for(const [id,name] of Object.entries(actorNames))add(id,'轻唤'+name)
+    }else if(s.mode!=='closing'&&s.mode!=='ending'){
+      add('star','点亮星愿')
+      for(const [id,name] of Object.entries(actorNames))add(id,name)
+      for(const slot of slots)add(slot,'打开'+slotNames[slot])
+      add(0,'纪念球里的家')
+      for(let i=1;i<5;i++)add(i,'雪花刻纹祝福球 '+i)
+      add('house','点亮远处小屋')
+      for(const e of ornaments.entries) {
+        if(e.item.special==null)add(picker.ornamentKey(e),decoration[e.item.type]+' '+(e.index+1))
+      }
+      for(const [i] of picker.banks.entries())add('snow:'+i,'轻摇覆雪树枝 '+(i+1))
+    }
+    choices.hidden=!tabOrder.length
+  }
   window.addEventListener('keydown',e=>{
+    if(e.ctrlKey||e.metaKey||e.altKey)return
     if(e.key==='Escape'){
-      if(selected!==null||rig.focused||time-wishAt<9.06) {
+      if(e.repeat)return
+      // 字幕自行淡出后，不再占用下一次退出全屏的按键。
+      if(words.expanded||s.mode!=='free'||selected!==null||words.visible||rig.focused||feedback) {
         e.preventDefault()
         clear()
-      } else if(window.desktop?.isFullscreen())toggleFullscreen()
+        focusCanvas()
+      }else if(window.desktop?.isFullscreen())toggleFullscreen()
       return
     }
     if(e.key==='F11') {
       e.preventDefault()
-      toggleFullscreen()
+      if(!e.repeat)toggleFullscreen()
       return
     }
-    if(e.target.closest('button')||e.ctrlKey||e.metaKey||e.altKey)return
-    const bindings={
-      ArrowLeft:()=>rig.drag(-.074,0), ArrowRight:()=>rig.drag(.074,0),
-      ArrowUp:()=>rig.drag(0,.043), ArrowDown:()=>rig.drag(0,-.043),
-      '+':()=>rig.zoom(.864), '=':()=>rig.zoom(.864), '-':()=>rig.zoom(1.158),
-      Home:reset, Enter:()=>select('star'),
+    if(e.target===objects){
+      if(e.key==='Enter'){e.preventDefault();if(!e.repeat)choose()}
+      return
     }
-    if(bindings[e.key]){
+    if(e.key==='Home'&&e.target!==seek) {
+      e.preventDefault()
+      if(!e.repeat)reset()
+      return
+    }
+    if(e.target.closest('button'))return
+    if(e.code==='Space'&&s.mode==='story'){
+      e.preventDefault()
+      if(!e.repeat)togglePause()
+      return
+    }
+    if(e.target===seek||s.mode==='story')return
+    const commands={
+      ArrowLeft:()=>drag(-.074,0),ArrowRight:()=>drag(.074,0),
+      ArrowUp:()=>drag(0,.043),ArrowDown:()=>drag(0,-.043),
+      '+':()=>zoom(.864),'=':()=>zoom(.864),'-':()=>zoom(1.158),
+      Enter:()=>{
+        if(e.repeat)return
+        if(!s.gift)return select('star')
+        const item=contents.models[s.gift.slot]
+        const first=contents.enabled(s.gift,item.primary)?item.primary:item.targets.find(t=>contents.enabled(s.gift,t.action))?.action
+        if(first)select(first)
+      },
+    }
+    if(commands[e.key]){
       e.preventDefault()
       interact()
-      bindings[e.key]()
+      commands[e.key]()
     }
   })
-
-  function update(now,dt) {
-    time=now
-    const elapsed=time-wishAt
-    const wish=elapsed>=0&&elapsed<6?elapsed:-1
-    const reduced=rig.reducedMotion
-    if(time>=4) hint.classList.remove('show')
-    icons.classList.toggle('idle',time-lastAction>4)
-    audio.update()
-    if(!chimed&&elapsed>=4.5&&elapsed<6){
-      audio.chime()
-      chimed=true
+  function syncUI(review) {
+    const playing=s.mode==='story'
+    if(current!==s.mode||watched!==s.watched) {
+      current=s.mode
+      watched=s.watched
+      play.hidden=!['free','return','character'].includes(s.mode)
+      player.hidden=!playing
+      back.hidden=play.hidden===false||playing
+      const name=watched?'再看一次':'播放圣诞动画'
+      play.querySelector('span').textContent=name
+      play.setAttribute('aria-label',name+'，时长一分二十秒')
+      const label=s.mode==='ending'?'跳过尾声':s.mode==='wish'?'结束许愿':'返回树下'
+      back.querySelector('span').textContent=label
+      back.setAttribute('aria-label',label)
+      if(s.mode!=='free')hint.classList.remove('show')
     }
-    rig.update(dt,time,tracks.size===0&&time>=nextOrbit&&selected===null&&elapsed>9.)
-    ornaments.update(time,hover,reduced)
-    const age=time-homeAt
-    macroLight=selected===0?smooth(.32,1.96,age):Math.max(0,macroLight-dt*1.46)
-    if(elapsed>=5.2&&elapsed<9.03)placeCaption(captionCopy.wish,null)
-    else if(selected===0&&(age>.91||reduced))placeCaption(captionCopy.home,0)
-    else if(selected>0)placeCaption(captionCopy.ornaments[selected-1],selected)
-    else show(null)
-    return {wish,macroLight,reduced}
+    if(playing){
+      if(lastPaused!==s.paused){
+        lastPaused=s.paused
+        icon(pause,s.paused)
+        label(pause,s.paused?'继续':'暂停')
+      }
+      if(Math.floor(s.t)!==lastSecond){
+        lastSecond=Math.floor(s.t)
+        byId('time').textContent=clock(s.t)
+        seek.setAttribute('aria-valuetext',clock(s.t)+'，共一分二十秒')
+      }
+      if(!s.scrubbing)seek.value=String(s.t)
+      seek.style.setProperty('--progress',s.t*1.25+'%')
+    }
+    if(s.time>=4)hint.classList.remove('show')
+    const fade=idle>3&&!(s.paused||s.scrubbing)
+    player.classList.toggle('idle',fade)
+    play.classList.toggle('idle',idle>4)
+    icons.classList.toggle('idle',idle>4&&fade)
+    buildList()
+    words.update(s,{selected,homeAge:s.t,review})
   }
-  return {update,picker,audio,select,reset,clear,
+
+  function update(dt){
+    idle+=dt
+    wall+=dt
+    s.reduced=rig.reducedMotion
+    const oldMode=s.mode
+    story.tick(dt)
+    if(oldMode!==s.mode){
+      nextOrbit=s.time+8
+      if(oldMode==='story'){
+        rig.frame(0)
+        enterView=null
+        mute()
+      }else if(oldMode==='ending'||oldMode==='closing'&&(s.mode==='ending'||s.mode==='gift')){
+        if(oldMode==='ending')rig.frame(0)
+        enterView=null
+        resetAfter=false
+        manual=false
+      }else if(oldMode==='wish'&&!manual){
+        if(!s.reduced)rig.take()
+      }else if(oldMode==='closing'&&resetAfter){
+        resetAfter=false
+        rig.reset(s.time)
+      }
+    }
+    if(s.mode==='free'||s.mode==='home'||s.mode==='return'||manual) {
+      rig.update(dt,s.time,s.mode==='free'&&!tracks.size&&s.time>=nextOrbit&&selected===null)
+    }
+    homeLight=selected===0?smooth(.32,1.96,s.t):Math.max(0,homeLight-dt*1.46)
+    if(blink&&wall-blink.at>.29)blink=null
+    if(feedback&&s.time-feedback.at>3.38)feedback=null
+    if(s.gift?.startOrbit){
+      const g=s.gift
+      const f=smooth(.018,.734,g.elapsed)
+      g.orbit.x=g.startOrbit.x*(1-f)
+      g.orbit.y=g.startOrbit.y*(1-f)
+      g.orbit.zoom=1+(g.startOrbit.zoom-1)*(1-f)
+      if(f>=1)g.startOrbit=null
+    }
+    audio.update(s,feedback)
+    return {entry:enterView??rig.freeView(),manual,previousSeed,hover,homeLight,
+      blink:blink?{id:blink.id,t:wall-blink.at}:null,feedback}
+  }
+  return {update,syncUI,picker,audio,select,reset,clear,restart,skip,suspend,words,
     get selection(){return selected},
-    get wishAt(){return wishAt},
+    get wishAt(){return s.mode==='wish'?s.time-s.t:-100},
+    get manual(){return manual},
   }
 }
