@@ -77,7 +77,15 @@ export function terrain(x, z, drifts=null) {
   }
   // 雪沟从林缘弯到屋前，留出能从兔子眼高看清四格窗的视线。
   const glade=smooth(11,17,-z)*(1-smooth(21,26,-z))*Math.exp(-(((x+.5*z+.59)/2.54)**2))
-  return land*(1-.59*glade)+close*(1.-.64*trough)+apron+powder+.308*Math.exp(-d*d*1.99)-.015
+  let height=land*(1-.59*glade)+close*(1.-.64*trough)+apron+powder+.308*Math.exp(-d*d*1.99)-.015
+  // 林间的鹿径被往来的蹄子踩实，跨过雪沟时保持缓坡。地面、蹄底和蹄印都取同一高度。
+  if(x>3.37&&d<29) {
+    const across=z+.82*(x-7)+.035*Math.max(0,d-10)**2
+    const road=smooth(3.37,4.073,x)*(1-smooth(24,29,d))*(1-smooth(1.74,4.37,Math.abs(across)))
+    const grade=.107+1.014*smooth(4.65,14.62,d)-.278*smooth(16.32,23,d)
+    height+=road*((grade-height)*.928+.17*close)
+  }
+  return height
 }
 
 const snowVertex = /* glsl */ `
