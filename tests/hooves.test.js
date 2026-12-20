@@ -12,6 +12,33 @@ import { hoofOffset, trot } from '../src/cast/riders.js'
 const cast=makeCast(new Group(),{},planTree())
 const {santa,deer}=cast.actors
 const aspects=[16/9,390/844]
+
+test('接盒和松手时腕、肘连续，最后一只手托住红盒直到落雪',()=>{
+  const run=story=>cast.update({story,time:story,seed:7177,quality:1,aspect:16/9})
+  for(const [start,end] of [[62.811,62.877],[66.529,66.792],[69.991,70.147],[70.753,70.872],[72.332,72.455]]){
+    let before
+    for(let i=0;i<=Math.ceil((end-start)*360);i++){
+      const t=start+i/360
+      run(t)
+      const pose=santa.arms.map(({lower,end})=>({
+        elbow:lower.getWorldPosition(v()),wrist:end.getWorldPosition(v()),
+        bend:lower.getWorldQuaternion(new Quaternion()),
+      }))
+      if(before)for(const [k,{elbow,wrist,bend}] of pose.entries()){
+        assert.ok(elbow.distanceTo(before[k].elbow)<.036,'肘部突然跳动 '+t)
+        assert.ok(wrist.distanceTo(before[k].wrist)<.036,'腕部突然跳动 '+t)
+        assert.ok(bend.angleTo(before[k].bend)<.143,'前臂翻转 '+t)
+      }
+      before=pose
+    }
+  }
+  const b=run(72.12)
+  const {w,d,yaw}=gifts[2]
+  const palm=santa.arms[1].grip.getWorldPosition(v()).sub(b.boxes[2]).applyAxisAngle(v(0,1,0),-yaw)
+  assert.ok(Math.abs(palm.x+w*.5+.0806)<1e-8)
+  assert.ok(Math.abs(palm.z+d*.5-.17)<1e-8)
+})
+
 const sample=(t,aspect,variant=1,reduced=false,base=42.916)=>cast.update({
   story:null,time:base+t*1.25,seed:7177,quality:1,aspect,reduced,
   action:variant==null?null:{id:'deer',variant,t},
