@@ -1,15 +1,17 @@
 import * as T from 'three'
 import { attribute, common, instances, random, shader, TAU, uniforms, up, v } from './shared.js'
-import { growFir, makeOcclusion, trunkHeight, youngShoots } from './branches.js'
+import { branchFlex, growFir, layerDelay, makeOcclusion, trunkHeight, youngShoots } from './branches.js'
 import { span, stringLights } from './layout.js'
 import { pressureGLSL, pressureUniforms } from './cast/pressure.js'
 
 // 亚像素宽的松针常只覆盖一个采样点。在覆盖区内插值，避免把叶脉和光色外推成亮斑。
+const bendSlots=33
 const basis = common + pressureGLSL + /* glsl */ `
   attribute vec3 origin, axis;
   attribute vec4 traits, lantern, growth;
   attribute vec2 daylight;
   uniform float uTip;
+  uniform vec4 uBend[${bendSlots}];
   centroid varying vec3 c;
   float localTime() {
     float offset=growth.w>0.?.033*sin(uVariant+growth.w*2.33):0.;
@@ -33,9 +35,9 @@ const basis = common + pressureGLSL + /* glsl */ `
       p.x+=.037*smoothstep(.04,.65,h)*sin(h*1.68+uGrowth*2.03)
         *(1.-smoothstep(12.2,14.6,uGrowth))*(1.-uStill);
     }
-    if(uGrowth<24.&&growth.w>0.) {
-      float q=uGrowth-growth.z;
-      p.y+=r*r*.015*(1.-smoothstep(-.5,.31,q)+.28*sin(q*12.)*exp(-4.*abs(q)))*(1.-smoothstep(22.8,23.7,uGrowth));
+    if(uGrowth<23.2&&growth.w>0.) {
+      int id=int(growth.z);
+      p.y+=sq(max(0.,r-.085))*uBend[id/4][id%4];
     }
     p+=breeze(p,.39*smoothstep(.18,1.81,r));
     return giveWay(p);
@@ -160,6 +162,7 @@ const barkFragment = common + /* glsl */ `
 `
 
 const snowVertex = basis + /* glsl */ `
+  attribute vec3 mount;
   centroid varying vec3 world, facing;
   void main() {
     float f=advance();
@@ -171,11 +174,12 @@ const snowVertex = basis + /* glsl */ `
     float crust=noise2(6.38*r-traits.z)-.5;
     float clump=1.+.59*shore+.27*crust;
     vec3 xyz=vec3(position.xy*traits.xy,position.z*length(axis));
-    xyz.x*=1.-.31*position.z;
-    xyz.y*=position.y<0.?.43:1.-.24*position.z;
-    xyz.y+=traits.y*(.46*shore+.31*crust);
-    xyz.z*=.94;
-    vec3 p=yieldBranch(origin+frame*xyz*clump*smoothstep(0.,1.,f));
+    // 底端始终贴着枝面。先沿轴向两侧铺开，朝根的一侧早于外梢，最后才垒高。
+    float contact=smoothstep(-1.,-.18,position.y);
+    xyz.x*=(1.-.31*position.z)*smoothstep(.02,.66,f);
+    xyz.y=traits.y*(max(0.,position.y)*(1.-.24*position.z)+contact*(.46*shore+.31*crust))*smoothstep(.12,1.,f);
+    xyz.z*=.94*(position.z>0.?smoothstep(.08,.82,f):smoothstep(0.,.52,f));
+    vec3 p=yieldBranch(origin+mount*contact*smoothstep(0.,.7,f)+frame*xyz*clump);
     vec3 n=normalize(frame*vec3(normal.x+shore*.5,normal.y*1.37,normal.z*.69+crust*.44));
     float edge=daylight.y;
     float diff=sat(dot(n,moon)*.68+.31);
@@ -269,17 +273,20 @@ function needles(count,level,segments=1) {
 }
 
 function batch(parent,model,material,items,occlusion,plan,type) {
-  const starts=[],axes=[],traits=[],lamps=[],day=[],growth=[]
+  const starts=[],axes=[],traits=[],lamps=[],day=[],growth=[],mount=[]
   for(const obj of items) {
     const {a,b,center}=obj
-    const origin=type==='snow'?center:a
+    const origin=type==='snow'?obj.pin:a
     const axis=type==='snow'?obj.dir:b.clone().sub(a)
     const p=center??a.clone().lerp(b,.5)
     starts.push(...origin)
     axes.push(...axis)
-    growth.push(obj.begin,obj.end,obj.settle,obj.layer)
+    growth.push(obj.begin,obj.end,obj.layer<0?obj.settle:obj.branch?obj.branch.id+1:0,obj.layer)
     if(type==='twig') traits.push(obj.scale,obj.twist,obj.hue,obj.retire??0)
-    else if(type==='snow')traits.push(obj.width,obj.height,obj.seed,0)
+    else if(type==='snow'){
+      traits.push(obj.width,obj.height,obj.seed,0)
+      mount.push(...center.clone().sub(origin))
+    }
     else traits.push(obj.r,obj.tip,0,0)
     const bulb=plan.nearest(p)
     if(bulb) lamps.push(...bulb.pos,bulb.t)
@@ -289,6 +296,7 @@ function batch(parent,model,material,items,occlusion,plan,type) {
   return instances(parent,model,material,{
     origin:[starts,3],axis:[axes,3],traits:[traits,4],lantern:[lamps,4],daylight:[day,2],
     growth:[growth,4],
+    ...(mount.length?{mount:[mount,3]}:{}),
   })
 }
 
@@ -338,10 +346,12 @@ function levels(scene,models,material,items,shade,plan,type) {
 }
 
 export function makeFir(scene,plan) {
-  const {twigs,wood,snow}=growFir(plan)
+  const {twigs,wood,snow,supports}=growFir(plan)
   Object.assign(plan,stringLights(plan,twigs))
   const shade=makeOcclusion(twigs)
-  const uTip={value:9.165},motion={...pressureUniforms,uTip}
+  const uBend={value:new Float32Array(bendSlots*4)}
+  if(supports.length>=uBend.value.length)throw new Error('承雪主枝数超出着色器容量')
+  const uTip={value:9.165},motion={...pressureUniforms,uTip,uBend}
   const bark=shader(barkVertex,barkFragment,motion,{side:T.DoubleSide})
   const needlesMat=shader(needleVertex,plainFragment,motion,{side:T.DoubleSide})
   const frost=shader(snowVertex,snowFragment,motion)
@@ -356,7 +366,11 @@ export function makeFir(scene,plan) {
   const lastSprout=Math.max(...juvenile.map(p=>p.retire))
   const sprouts=batch(scene,needles(45,2,6),needlesMat,juvenile,()=>[.93,.92],plan,'twig')
   function update(eye,quality) {
-    uTip.value=trunkHeight(uniforms.uGrowth.value)
+    const t=uniforms.uGrowth.value
+    uTip.value=trunkHeight(t)
+    if(t<23.2)for(const b of supports){
+      uBend.value[b.id+1]=branchFlex(b,t-layerDelay(uniforms.uVariant.value,b.layer),uniforms.uStill.value>.5)
+    }
     sprouts.visible=uniforms.uGrowth.value<lastSprout
     leaves.update(eye,quality)
     flakes.update(eye,quality)
@@ -376,7 +390,7 @@ export function makeFir(scene,plan) {
         if(!part.original)continue
         const dir=part.original.clone().multiplyScalar(rnd(.956,1.044)).applyAxisAngle(up,rnd(-.085,.085))
         part.b.copy(part.a).add(dir)
-        if(plan.inside(part.b,.208)||plan.nearest(part.b)||Math.hypot(part.b.x,part.b.z)>span(part.b.y)-.064){
+        if(part.loaded||plan.inside(part.b,.208)||plan.nearest(part.b)||Math.hypot(part.b.x,part.b.z)>span(part.b.y)-.064){
           dir.copy(part.original)
           part.b.copy(part.a).add(dir)
         }
@@ -385,11 +399,17 @@ export function makeFir(scene,plan) {
       }
       traits.needsUpdate=axis.needsUpdate=true
     }
+    for(const b of supports)b.mass=0
     for(const {obj,parts} of flakes.patches) {
       const {traits}=obj.geometry.attributes
-      for(const [i,part] of parts.entries())traits.setY(i,part.height*rnd(.9,1.1))
+      for(const [i,part] of parts.entries()){
+        const depth=rnd(.9,1.1)
+        traits.setY(i,part.height*depth)
+        part.load.weight=part.load.mass*depth
+        part.branch.mass+=part.load.weight
+      }
       traits.needsUpdate=true
     }
   }
-  return { twigs,wood,snow,leaves,flakes,update,vary }
+  return { twigs,wood,snow,supports,leaves,flakes,update,vary }
 }

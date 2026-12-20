@@ -43,23 +43,23 @@ export function trunkPoint(y) {
 // 一个骨架同时供应木质枝干、针叶、积雪、挂点及拾取遮挡。
 export function growFir(plan) {
   const rand = random(112), flurry = random(562)
-  const twigs = [], wood = [], snow = [], sources = [], branches=[]
+  const twigs = [], wood = [], snow = [], sources = [], branches=[], leaders=[]
   const delays=random(7323)
-  let settle=0, layer=0, branch=null
+  let layer=0, branch=null
   const green = (a,b,gauge,twist,hue,begin,end,parent,at=0,free=false) => {
     if(b.y<.75||a.distanceToSquared(b)<.0015||plan.inside(b,.112))return false
     const center=a.clone().lerp(b,.49)
     if(plan.inside(center,.112)||plan.inside(a,.07))return false
-    const twig={a,b,scale:gauge,twist,hue,center,begin,end,settle,layer,free,parent,at,branch}
+    const twig={a,b,scale:gauge,twist,hue,center,begin,end,layer,free,parent,at,branch}
     twigs.push(twig)
     return twig
   }
   function stick(a,b,r,tip,begin,end,parent,at=1) {
-    const piece={a,b,r,tip,begin,end,settle,layer,parent,at,branch}
+    const piece={a,b,r,tip,begin,end,layer,parent,at,branch}
     wood.push(piece)
     return piece
   }
-  function powder(a,b,size,amount,mature) {
+  function powder(a,b,size,amount,mature,base,outer=null) {
     const d=b.clone().sub(a)
     const L=d.length()
     if (L<.12 || d.y/L>.65 || flurry()>amount) return
@@ -74,12 +74,12 @@ export function growFir(plan) {
       const mid=a.clone().addScaledVector(d,t).addScaledVector(up,size*.083).addScaledVector(x,flurry(-.036,.036))
       const len=Math.min(L*.58,flurry(.143,.319)*size)
       if(plan.inside(mid,width)) continue
-      const begin=Math.max(mature+.23,18.06+Math.hypot(mid.x,mid.z)*.42)+delays(.02,.29)
-      const timing={begin,end:begin+.32,settle,layer,branch}
+      const parent=outer&&t>.52?outer:base
+      const timing={mature,layer,branch,parent,drift:delays()}
       snow.push({ center:mid, dir:d.clone().setLength(len), width, height:width*flurry(.29,.62), seed:flurry(0,321),...timing })
       if(flurry()<.68) {
         const side=mid.clone().addScaledVector(x,width*flurry(-.96,.96)).addScaledVector(d,flurry(-.18,.19)).addScaledVector(up,-.012)
-        snow.push({center:side,dir:d.clone().setLength(len*.64),width:width*.57,height:width*.31,seed:flurry(0,321),...timing})
+        snow.push({center:side,dir:d.clone().setLength(len*.64),width:width*.57,height:width*.31,seed:flurry(0,321),side:true,...timing})
       }
     }
   }
@@ -116,16 +116,16 @@ export function growFir(plan) {
       if(cut)continue
       const support=q<=.52?first:second
       const u=q<=.52?q/.52:(q-.52)/.48
-      if(green(start,end,gauge,rotation,hue,begin,mature,support,u,true)&&i<.6*n)powder(start,end,scale*.84,frost*.51,mature)
+      const needles=green(start,end,gauge,rotation,hue,begin,mature,support,u,true)
+      if(needles&&i<.6*n)powder(start,end,scale*.84,frost*.51,mature,needles)
     }
-    if(!cut)powder(a,b,scale*1.03,frost,endTime+.202)
+    if(!cut)powder(a,b,scale*1.03,frost,endTime+.202,first,second)
   }
   function limb(root,angle,length,height,scale,age,offset) {
     const start=trunkTime(root.y)+offset
-    const duration=(.474+length*.487)*(1-.21*smooth(6.48,8.4,root.y))
+    const duration=(.474+length*.487)*(1-.287*smooth(6.02,8.13,root.y))
     branch={id:branches.length,layer,angle,length,start,end:start+duration}
     branches.push(branch)
-    settle=start+duration+.19
     const yaw=rand(-.14,.14)
     const dip=rand(.036,.085)*length
     const harvest=rand(.22,.74)
@@ -197,20 +197,21 @@ export function growFir(plan) {
       if(z<-.74 && y>2.36 && y<3.8) len*=1.044
       if(z<-.79 && x<-.08 && y>5.5 && y<6.8) len*=.8
       const top=smooth(6.5,8.5,y)
-      const offset=.086+((j*7+k*3)%n)*(.082-.049*top)+delays(0,.055)
+      const offset=.086+((j*7+k*3)%n)*(.082-.054*smooth(5.09,7.55,y))+delays(0,.055)
       limb(trunk(rootY-(k===12?.236:0)),angle,len-.085,tip-rootY+top*.18,rand(.88,1.11)-top*.19,age,offset)
     }
   }
   // 主梢只长几根参差的新芽，给星座套筒留出位置。
-  branch=null
   for(let i=0;i<7;i++) {
     const a=i*2.4
     const len=rand(.087,.276)
     const base=trunk(8.26+i*.037)
-    settle=trunkTime(base.y)+.27
+    branch={id:branches.length+i,layer,angle:a,length:len}
+    leaders.push(branch)
     const stem=wood[Math.floor(base.y/.235)]
     fan(base,polar(len,a,rand(.085,.216)),a,.68,.07,.94,.19,trunkTime(base.y)+.062,stem,(base.y-stem.a.y)/.235)
   }
+  branch=null
   for (let i=0;i<4;i++) {
     const y=8.36+i*.14,stem=wood[Math.floor(y/.235)]
     green(trunk(y),trunk(8.52+i*.14),.64-.041*i,.1,1.2,trunkTime(y)+.055,
@@ -232,7 +233,6 @@ export function growFir(plan) {
     const middle=foot.clone().lerp(anchor,.54).addScaledVector(up,.052)
     const t=support.end+.044
     branch=support.branch
-    settle=support.settle
     layer=support.layer
     const lower=stick(foot,middle,.028,.022,t,t+.19,support)
     const fork=stick(middle,anchor,.022,.014,t+.19,t+.36,lower)
@@ -267,7 +267,108 @@ export function growFir(plan) {
     if(a!==parent.a&&a!==parent.b)a.lerpVectors(parent.a,parent.b,at)
     twig.center.lerpVectors(a,b,.49)
   }
-  return {wood,twigs,snow,branches}
+  const supports=[...branches,...leaders]
+  laySnow(supports,snow)
+  plan.wood=wood
+  plan.roost=point=>bindRoost(wood,point)
+  return {wood,twigs,snow,branches,supports}
+}
+
+// 以木段和承雪细梢的实际位置定接触点。积雪从枝面开始，上坡、背风、外侧的小片稍迟。
+function laySnow(supports,snow) {
+  const rand=random(6153)
+  for(const b of supports){
+    b.load=Infinity
+    b.settled=0
+    b.loads=[]
+    b.mass=0
+  }
+  for(const bank of snow) {
+    const {parent,branch,layer,center,dir,width,drift}=bank
+    const axis=parent.b.clone().sub(parent.a)
+    const f=clamp(center.clone().sub(parent.a).dot(axis)/axis.lengthSq(),.035,.952)
+    const radius=parent.free?parent.scale*mix(.009,.003,f):mix(parent.r,parent.tip,f)
+    const point=parent.a.clone().lerp(parent.b,f)
+    bank.at=f
+    // 细梢有四边形截面，木段在覆雪之初还会变粗。雪底嵌入最窄时的截面。
+    const thickness=parent.free?1:.091+.909*smooth(0,1.02,bank.mature+.051-parent.end)
+    bank.pin=point.clone().addScaledVector(up,.62*radius*thickness)
+    parent.loaded=true
+    // 侧肩仍搭在原雪堆上，弯曲的大枝则把雪带回上表面，避免枝下留缝。
+    const offset=center.clone().sub(bank.pin)
+    const height=clamp(offset.y,.039,.099)
+    offset.y=0
+    offset.clampLength(0,.043+.81*width)
+    offset.y=height
+    center.copy(bank.pin).add(offset)
+    const length=dir.length()
+    dir.copy(axis).setLength(length)
+    const slope=Math.abs(dir.y)/length
+    const lee=.5+.5*Math.sin(branch.angle+layer*.31)
+    const out=clamp(Math.hypot(point.x,point.z)/branch.length)
+    // 低处枝层更宽，雪块数约为树顶的数十倍，给每层分配更长的积雪时间。
+    const above=1-(1-(layer-1)/13)**2.36
+    const wait=.417*lee+.296*slope+.133*out+.074*f+.888*drift+(bank.side?.121:0)
+    const onset=18.113+3.49*above+wait*(1-.665*above)
+    bank.begin=Math.max(bank.mature+.051,Math.min(22.129,onset))
+    const duration=rand(.649,Math.min(1.158,22.766-bank.begin))
+    bank.end=bank.begin+duration
+    const mass=width*length*bank.height*(.24+.76*out)
+    const load={start:bank.begin,span:duration,mass,weight:mass}
+    branch.loads.push(load)
+    bank.load=load
+    branch.mass+=mass
+    branch.load=Math.min(branch.load,bank.begin)
+    branch.settled=Math.max(branch.settled,bank.end)
+  }
+}
+
+export const layerDelay=(variant,layer)=>layer>0?.033*Math.sin(variant+layer*2.33):0
+
+// 逐枝累计覆雪投影面积与厚度，外缘质量的力臂更大。收尾只留一次小回弹。
+export function branchFlex(b,t,reduced=false) {
+  if(!b?.mass||t>=23.15)return 0
+  let pressure=0
+  if(t>b.load)for(const part of b.loads){
+    const q=(t-part.start)/part.span
+    if(q<=0)continue
+    pressure+=part.weight*smooth(0,.7,q)*smooth(0,.82,q)*(.33+.67*smooth(.12,1,q))
+  }
+  const q=clamp((t-b.settled)/Math.min(.465,23.15-b.settled))
+  const recoil=reduced?0:.143*Math.sin(TAU*q)*Math.sin(Math.PI*q)*Math.exp(-1.6*q)
+  const force=.015+.029*clamp(Math.sqrt(b.mass*2/Math.max(.45,b.length)))
+  return force*(1-pressure/b.mass-recoil)
+}
+
+export function flexPoint(target,b,t,reduced=false) {
+  const r=Math.max(0,Math.hypot(target.x,target.z)-.085)
+  target.y+=r*r*branchFlex(b,t,reduced)
+  return target
+}
+
+// 承重叉枝从最近的木质支撑上长出，成年落脚点和吊绳端点保持原坐标。
+function bindRoost(wood,point) {
+  const origin=v(),axis=v(),delta=v()
+  let nearest=Infinity,parent
+  for(const part of wood){
+    axis.subVectors(part.b,part.a)
+    const at=clamp(delta.subVectors(point,part.a).dot(axis)/axis.lengthSq())
+    delta.copy(part.a).addScaledVector(axis,at)
+    const d=point.distanceToSquared(delta)
+    if(d<nearest){nearest=d;origin.copy(delta);parent=part}
+  }
+  const b=parent.branch
+  const begin=Math.max(parent.end+.086,b?.mass?b.load:18.33)
+  const end=Math.min(23.013,begin+.603)
+  function update(t,target,seed=0,reduced=false){
+    target.copy(origin)
+    if(t>=23.2)return 1
+    const variant=random((seed|0)+3176)(0,628)
+    const local=t-layerDelay(variant,parent.layer)
+    flexPoint(target,b,local,reduced)
+    return smooth(begin,end,local)
+  }
+  return {origin,parent,begin,end,update}
 }
 
 // 每圈子叶留到同一朝向的成年细枝已舒开。树根附近由最低层外冠接替，轴顶嫩针跟着芽尖走。
