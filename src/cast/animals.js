@@ -10,13 +10,13 @@ import { rigging } from './hoist.js'
 import { perchRobin, robinFeet } from './perch.js'
 import { forks, handhold, perchWidth } from './climb.js'
 
-function paws(a,index,target,rest,contact=0,palm=0,limit=1.175) {
+function paws(a,index,target,rest,contact=0,palm=0,limit=1.175,hint=null) {
   const arm=a.arms[index],side=index*2-1
   if(contact>0&&target) {
     const pick=arm.parent.worldToLocal(target.clone())
     rest.lerp(pick,contact)
   }
-  const tip=arm.reach(rest,v(.557*side,-1,-.35),false,limit)
+  const tip=arm.reach(rest,hint??v(.557*side,-1,-.35),false,limit)
   tip.rotateX(-.198-.886*contact)
   tip.rotateZ(palm+side*(.26-.273*contact))
   tip.rotateY(-side*(.81+.576*contact))
@@ -294,14 +294,19 @@ export function animateSquirrel(a,f,b) {
     a.body.rotation.y+=globe*Math.atan2(Math.sin(bearing),Math.cos(bearing))
   }
   const close=f.gift?.id==='musicBox'?f.gift:null
-  const touch=close?hold(4.971,5.547,5.924,6.449,close.show)*(1-(close.close??0)):0
-  if(close) {
-    const pose=smooth(3.486,4.992,close.show)*(1-(close.close??0))
-    const incline=close.slot==='green'?.319:close.slot==='ivory'?.184:.096
-    a.body.rotation.x+=incline*pose+.134*touch
-    a.head.rotation.x+=.293*pose-.192*touch
-    a.head.rotation.z+=.189*pose
-    a.head.rotation.y+=.259*pose
+  const touch=b.listen?.touch??0
+  if(b.listen) {
+    const {lean}=b.listen
+    const small=close.slot==='red'
+    a.body.rotation.x+=(small?.012:.056)*lean
+    a.body.rotation.y+=.303*touch
+    a.body.position.y+=(small?.004:.034)*touch
+    a.head.rotation.x+=.157*lean-.171*touch
+    a.head.rotation.z+=.146*lean
+    a.head.rotation.y+=.475*lean-.303*touch
+    a.head.position.z-=.062*lean
+    a.arms[0].upper.position.y+=(small?.014:.044)*touch
+    a.arms[0].upper.position.z+=(small?.019:.04)*touch
   }
   // 盒子穿过最底层松枝时，先贴住外侧的软结，尾巴顺着盖沿放平。
   if(duck) {
@@ -398,11 +403,18 @@ export function animateSquirrel(a,f,b) {
       target=along(b.boxes[1],gifts[1].yaw,.032+.069*side+.067*duck,1.122,.074+.033*duck)
       contact=assist
     }
-    if(touch&&close?.root&&i===0){
-      target=close.root.localToWorld(v(.241,.389,.071))
+    let hint=null
+    const high=i===0?b.listen?.elbow:0
+    if(high)hint=v(-.557-1.016*high,-1+2.15*high,-.35+1.5*high)
+    if(touch&&i===0){
+      const touchAt=v(.233,.078,.071).setLength(.259+.0259/close.root.scale.x)
+      // 先绕过刻度盘的黄铜外缘，再翻掌，以指腹贴住展开后的第二片弧窗。
+      touchAt.x+=.197*(1-touch)
+      touchAt.y+=.132*(1-touch)
+      target=close.root.localToWorld(touchAt.add(v(0,.311,0)))
       contact=touch
     }
-    paws(a,i,target,rest,contact,0,route||riding||b.squirrelHop?1:1.175)
+    paws(a,i,target,rest,contact,0,route||riding||b.squirrelHop?1:1.175,hint)
     if(route?.grip){
       const wrist=a.arms[i].end
       const down=new T.Quaternion().setFromEuler(new T.Euler(Math.PI/2,forks[route.limb].yaw,0,'YXZ'))
@@ -412,6 +424,15 @@ export function animateSquirrel(a,f,b) {
     if(ice)cradle(a.arms[i],b.ice,b.squirrelYaw,ice)
     if(globe)cradle(a.arms[i],b.globe,b.squirrelYaw,globe)
     if(grab)cradle(a.arms[i],b.catch,b.squirrelYaw,grab)
+    if(touch&&i===0){
+      // 以接触点的法向定掌心。若直接用移动的腕心，经过球心切面时会突然翻腕。
+      const wrist=a.arms[i].end
+      const z=v(-.233,-.078,-.071).normalize().applyQuaternion(close.root.getWorldQuaternion(new T.Quaternion()))
+      const x=v(0,1,0).cross(z).normalize(),y=v().crossVectors(z,x)
+      const q=new T.Quaternion().setFromRotationMatrix(new T.Matrix4().makeBasis(x,y,z))
+      wrist.quaternion.slerp(wrist.parent.getWorldQuaternion(new T.Quaternion()).invert().multiply(q),touch)
+      wrist.rotateX(.219*touch)
+    }
     if(b.starGrip)cradle(a.arms[i],b.starRig.sleeve,b.squirrelYaw,b.starGrip)
   }
 }

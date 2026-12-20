@@ -5,7 +5,7 @@ import { homeBeat } from '../beats.js'
 import { along, arc, blocking, ground, hold, path, pose } from './blocking.js'
 import { hornRest } from './perch.js'
 import { forks, transfer } from './climb.js'
-import { hopRoute, lidTap } from './track.js'
+import { hopRoute, lidTap, listenTime } from './track.js'
 
 const cup=angle=>Math.atan2(Math.sin(angle),Math.cos(angle))
 function place(b,id,to,yaw,a=1,lift=0) {
@@ -265,6 +265,35 @@ function joinPitch(b,g) {
   if(g.match)b.match={ball:g.match,look:smooth(6.875,7.174,t),turn:smooth(6.982,7.284,t)}
 }
 
+function listen(b,g) {
+  const {slot,root}=g
+  const red=slot==='red',green=slot==='green'
+  const t=listenTime(g.show,g.close)
+  if(t<=2.901)return
+  const axis=root.getWorldDirection(v())
+  const yaw=Math.atan2(axis.x,axis.z)
+  const touch=hold(4.971,5.547,5.924,6.281,t)
+  const elbow=hold(4.831,5.146,6.138,6.364,t)
+  const at=(x,z)=>root.localToWorld(v(x,.014,z))
+  const enter=red?[
+    [3.142,3.893,ground(3.436,2.473),1.064,.504,.064,-.127],
+    [4.011,4.824,at(.579,.021),yaw-1.433,.499,.378,.083,'deck'],
+  ]:green?[
+    [2.987,3.721,ground(1.179,3.513),-1.231,.491],
+    [3.845,4.224,ground(-.031,3.989),-1.382,.251],
+    [4.348,4.824,at(.518,.026),yaw-1.433,.292,.037,.066,'deck'],
+  ]:[
+    [3.191,3.952,ground(2.289,3.334),.127,.497,.121],
+    [4.069,4.824,at(.531,.023),yaw-1.433,.524,.268,.104,'deck'],
+  ]
+  enter.push([6.308,6.633,at(red?.621:.581,-.103),yaw-1.386,.089,.032,0,'deck'])
+  const hop=hopRoute(t,b.squirrel,b.squirrelYaw,enter,'branch')
+  b.squirrelHop=hop
+  b.squirrel=hop.position
+  b.squirrelYaw=hop.yaw
+  b.listen={touch,elbow,lean:smooth(4.472,4.966,t),center:root.localToWorld(v(0,.311,0))}
+}
+
 function present(b,frame) {
   const g=frame.gift
   if(!g?.root)return
@@ -277,13 +306,7 @@ function present(b,frame) {
     const z=slot==='red'?.09:slot==='ivory'?.16:.246
     fromBox(b,g,'rabbit',v(x,.008,z),1.875,smooth(-.69,2.762,show),.291)
   }else if(id==='musicBox'){
-    const width=gifts[['green','ivory','red'].indexOf(slot)]?.w??1.25
-    const span=width/g.root.scale.x
-    const touch=hold(4.956,5.611,5.868,6.611,show)
-    const f=smooth(3.35,4.953,show)
-    const step=smooth(5.943,6.665,show)
-    const reach=slot==='green'?-.048:slot==='ivory'?.036:.06
-    fromBox(b,g,'squirrel',v(span*.5-.044+(-.038+reach)*touch+.025*step,.014,.074-.235*step),-1.319-.097*step,f,.388)
+    listen(b,g)
   }else if(id==='cleats'){
     joinPitch(b,g)
   }else if(id==='whale') {
