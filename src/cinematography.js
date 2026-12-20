@@ -419,10 +419,22 @@ export function giftView(g,pack,item,entry,aspect,reduced=false,exit=entry,heigh
   return blendViews(view,from,back)
 }
 
-export function actorView(act,work,entry,aspect,reduced=false,exit=entry,height=768) {
+export function actorView(act,work,entry,aspect,reduced=false,exit=entry,height=768,room=height<=460?64:78) {
   const {id,t,variant}=act
   const end=characterDuration(act)
   if(reduced){
+    if(id==='santa'&&variant===2&&act.box==='red'&&t>0&&t<end){
+      // 鹿在竖屏靠左，横屏会从红盒旁向右退。两种站位共用一幅定镜，随画幅渐留右侧空地。
+      const pair=smooth(.639,.77,aspect)
+      const side=mix(.591,1.22,pair)*(1-smooth(1.027,1.176,aspect))
+      // 以整棵树和雪面为基准。底栏所占高度从雪面下方补足，双排控件也不盖住敲击点。
+      const span=12.32/Math.max(.46,1-room/height)
+      const aim=v(side,4.742-(span-12.32)*.5,1.54)
+      const width=Math.max(mix(9.512,10.915,pair),span*aspect)
+      const still=frame(aspect,aim,18.821,0,-.047,36.25,width)
+      still.pitch=Math.max(still.pitch,minimumPitch(still.radius,aim))
+      return dissolve(still,exit,1-hold(0,.275,end-.278,end,t))
+    }
     if(id!=='deer'||!variant||aspect>=.77||t<=0||t>=end)return exit
     // 来回绕经三盒外沿。减动版在同一台全景机位看完，不把视线拉到鹿鼻前再退回。
     const still=frame(aspect,v(.171,2.687,3.263),15.23,.186,.097,31,10.124,.35)
