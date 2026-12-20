@@ -707,6 +707,56 @@ test('知更鸟从左梢掠过到收翼，不在落脚前横甩或跟着急抬',
   checkFollow('robin',0,1.16,.08,[.481,.812,1.412,2.336,2.584,2.711,2.914,3.14,3.491,3.576,3.795,4.041])
 })
 
+test('叩盖三路留住礼袋、靴尖和受力点，停镜到抬手，并平滑穿过两道雪印转角',()=>{
+  const plan=planTree(),rig=makeCamera()
+  growFir(plan)
+  const cast=makeCast(new Group(),{},plan)
+  const ticks=[.81,1.32,1.827,1.967,2.032,2.354,2.74,3.829,4.015,4.333,4.51,4.94,5.32]
+  for(const [w,h] of [[390,844],[768,1024],[320,240],[568,320],[1366,768],[824,690]]){
+    const aspect=w/h
+    rig.resize(w,h)
+    const entry=rig.front()
+    for(const box of slots){
+      const action={id:'santa',variant:2,box}
+      for(const t of ticks){
+        action.t=t
+        const work=cast.update({story:null,action,time:t,eye:rig.camera.position,aspect,quality:1})
+        const shot=actorView(action,work,entry,aspect,false,entry,h)
+        rig.direct(shot)
+        const gap=edgeGap(cast.actors.santa,rig.camera,w,h,0)
+        assert.ok(gap>.048*Math.min(w,h),box+' 叩盖 '+w+'×'+h+' 第 '+t+' 秒距边 '+gap)
+        if(t===2.74){
+          const p=work.lid.clone().project(rig.camera)
+          assert.ok(Math.abs(p.x)<.69&&Math.abs(p.y)<.56,box+' 叩盖点贴边 '+p.toArray())
+          if(box==='green')assert.ok(edgeGap(cast.actors.rabbit,rig.camera,w,h,0)>Math.min(w,h)*.027)
+        }
+      }
+      const rate=60,end=actors.santa,real=playSeconds('character',end)
+      let still,last,slide
+      for(let i=1;i<rate*real;i++){
+        const t=action.t=end*i/(rate*real)
+        const work=stage(plan,{action,story:null,aspect})
+        const shot=actorView(action,work,entry,aspect,false,entry,h)
+        verify(shot)
+        rig.direct(shot)
+        if(t>2.65&&t<3.694){
+          still??=shot
+          assert.deepEqual(shot,still)
+        }
+        if(last){
+          near(shot.fov,last.fov)
+          const p=last.aim.clone().project(rig.camera)
+          const d=v(w*p.x,h*p.y,0).multiplyScalar(rate*.5/Math.min(w,h))
+          assert.ok(d.length()<.835,box+' 第 '+t+' 秒穿过雪道过快 '+d.length())
+          if(slide)assert.ok(d.distanceTo(slide)<.047,box+' 第 '+t+' 秒突然改变移动速度 '+d.distanceTo(slide))
+          slide=d
+        }
+        last=shot
+      }
+    }
+  }
+})
+
 test('五位伙伴从树背面唤起时不绕树急转，叠化两侧任意一帧都能无跳位接管',()=>{
   const plan=planTree(),rig=makeCamera()
   for(const [w,h] of sizes)for(const [id,length] of Object.entries(actors)){

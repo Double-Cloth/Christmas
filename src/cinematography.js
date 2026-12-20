@@ -419,7 +419,7 @@ export function giftView(g,pack,item,entry,aspect,reduced=false,exit=entry,heigh
   return blendViews(view,from,back)
 }
 
-export function actorView(act,work,entry,aspect,reduced=false,exit=entry) {
+export function actorView(act,work,entry,aspect,reduced=false,exit=entry,height=768) {
   const {id,t,variant}=act
   const end=characterDuration(act)
   if(reduced){
@@ -477,18 +477,29 @@ export function actorView(act,work,entry,aspect,reduced=false,exit=entry) {
     const target=work.deer.clone().add(v(aspect<.77?.226:-.38,1.086,.19))
     if(variant)target.lerp(work.santa.clone().add(v(0,1.203,.103)),.3)
     view=frame(aspect,target,5.433,aspect<.77?-.26:.314,.039,33,3.362,.538)
+  }else if(work.lid){
+    // 先看雪道，再收向木盖。进退共用一条舒缓的视线，拐角不跟着脚步急折。
+    const red=act.box==='red',white=act.box==='ivory'
+    const close=hold(.779,2.631,3.791,5.531,t)
+    const sweep=hold(.331,2.418,3.853,5.922,t)
+    const arc=hold(.073,1.142,1.246,2.648,t)+hold(3.697,5.025,5.135,6.194,t)
+    // 横屏的鹿在红盒后面。等手指离盖再缓慢回正，鹿角从帽子外侧经过。
+    const returnTurn=red?smooth(.61,.77,aspect)*smooth(3.705,5.417,t):0
+    const angle=red?-.374:white?.408:-.633
+    const yaw=red?angle+.323*returnTurn:angle*(.729+.271*hold(.214,2.291,3.921,5.827,t))
+    const x=red?3.053:white?.745:-1.242
+    const z=red?2.28:white?2.195:1.991
+    const bend=red?.375:white?1.048:1.061
+    const short=1-smooth(220,575,height)
+    const target=v(mix(red?3.429:3.292,x,sweep),1.068-.179*close-.325*short,
+      mix(red?1.942:2.553,z,sweep)+bend*arc)
+    const range=mix(red?5.41:6.463,white?4.603:red?4.98:5.312,close)*(1+.293*short)
+    const pitch=(white?.123-.038*close:.133+.049*close)+short*(white?.131:.074)
+    view=frame(aspect,target,range,yaw,pitch,32,range*(red?.628:white?.653:.699),.531)
   }else {
-    const target=work.santa.clone().add(v(0,1.188,.06))
-    if(work.lid)target.lerp(work.lid,.535*hold(1.46,2.362,3.812,4.487,t))
     const wave=variant===1?hold(1.66,2.898,4.2,5.188,t):0
-    target.y+=.434*wave
-    const tap=work.lid?hold(.327,2.368,3.762,5.912,t):0
-    const angle=work.lid?({green:-.814,ivory:.408,red:-.704})[act.box]:0
-    const white=act.box==='ivory'?tap:0
-    if(white)target.lerp(v(.86,1.002,2.061),white*smooth(1.604,2.461,t)*(1-smooth(3.842,4.927,t)))
-    const heading=work.lid?angle*.376:.198-.366*smooth(.553,4.511,t)
-    view=frame(aspect,target,5.61+wave*.72-.66*tap-.485*white,mix(heading,angle,tap),
-      .063+.119*tap-.148*white,32,3.34-.36*tap-.314*white,.531)
+    const target=work.santa.clone().add(v(0,1.188+.434*wave,.06))
+    view=frame(aspect,target,5.61+wave*.72,.198-.366*smooth(.553,4.511,t),.063,32,3.34,.531)
   }
   // 远景和特写都在拍同一刻的动作，背面唤起时无需围着树急转半圈。
   const settle=1-hold(0,1.136,end-1.047,end,t)
