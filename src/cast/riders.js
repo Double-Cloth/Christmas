@@ -347,7 +347,7 @@ export function animateSanta(a,f,b,deer) {
     *(1-smooth(0,.965,f.gift.close??0)):0
   a.body.rotation.set(.033+.054*trot*Math.sin(2*stride-.93)-.098*ride+.31*shift+.261*land
     +.051*walk+.4*crouch+.352*knock-.128*high+.118*take+.623*courtesy+.122*puff+.092*pet+.111*photo-.138*duck,
-    -.054*take-.124*pocket+.131*salute-.231*point+.081*walk*Math.cos(beat),
+    -.054*take-.124*pocket+.131*salute-.231*point+.081*walk*Math.cos(beat)+(b.homeTurn??0),
     .25*shift+.051*walk*Math.cos(beat-.26)-.082*pet-.079*wave-.085*photo+(b.knockHand===1?-.092:.092)*knock,'YXZ')
   a.head.rotation.set(.011+.019*Math.sin(clock*1.932)-.053*ride+.079*walk-.042*crouch+.124*take
     +.171*courtesy-.249*hat+.209*pocket+.079*puff+.151*watch-.527*point-.214*idle+.155*rest+.194*pet-.166*photo,

@@ -1,8 +1,13 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { Group, Raycaster } from 'three'
+import { Group, Raycaster, Scene } from 'three'
 import { basketPressure, terrain } from '../src/clearing.js'
 import { makeGifts } from '../src/gifts.js'
+import { makeContents } from '../src/contents.js'
+import { makeRound } from '../src/selection.js'
+import { untying } from '../src/story.js'
+import { flightHome } from '../src/homeward.js'
+import { homeBeat } from '../src/beats.js'
 import { growFir } from '../src/branches.js'
 import { planTree, gifts } from '../src/layout.js'
 import { materials } from '../src/materials.js'
@@ -28,6 +33,12 @@ const values=()=>Object.values(cast.actors).flatMap(a=>a.root.visible?
   a.nodes.flatMap(n=>n.matrixWorld.elements):[0])
 const finite=()=>assert.ok(values().every(Number.isFinite))
 const near=(a,b,e=.00001)=>assert.ok(a.distanceTo(b)<e,`${a.toArray()} 与 ${b.toArray()} 间距超过 ${e}`)
+function sight(actor,target) {
+  const [left,right]=actor.eyes
+  const line=left.getWorldDirection(v()).add(right.getWorldDirection(v()))
+  const mid=world(left).lerp(world(right),.5)
+  return line.angleTo(target.clone().sub(mid))
+}
 
 test('五位角色都具备独立关节、近景细节和动态拾取锚点',()=>{
   run(80)
@@ -734,6 +745,62 @@ test('老人敲三盒正反 60 Hz 依次迈步，帽下木杈随枝抬起，两�
   }
 })
 
+test('三盒两张合影时五双眼睛都睁开并看向当帧的前镜片',()=>{
+  const scene=new Scene(),mats=materials(),clearing={contact(){},value:1}
+  const packs=makeGifts(scene,mats,clearing)
+  const round=makeRound({pool:['camera'],seed:777},7177)
+  const contents=makeContents(packs,{scene,mats,cast,clearing,renderer:{}})
+  contents.prepare(round)
+  for(const [slot,pack] of Object.entries(packs.boxes))for(const serial of [1,2]){
+    const gift={id:'camera',show:5.6,age:5.6+untying,action:'shutter',
+      elapsed:.6,serial,slot,operation:serial,close:0,state:{}}
+    const frame={story:null,time:7,round,gift,aspect:16/9,quality:1}
+    packs.update(frame)
+    contents.update(frame)
+    const b=cast.update(frame)
+    const glass=pack.root.getObjectByName('前镜片').localToWorld(v(0,0,.071))
+    near(b.photoEye,glass)
+    for(const actor of Object.values(cast.actors)){
+      assert.deepEqual(actor.blink.toArray(),[0,0])
+      assert.ok(sight(actor,glass)<.002)
+    }
+  }
+})
+
+test('尾声先移目光再转头，追到门灯后依次放松，双靴在原地',()=>{
+  const lamp=v(-1.51446,2.93818,2.553984)
+  const order=[rabbit,robin,deer,squirrel,santa]
+  for(const aspect of [16/9,390/844]){
+    const follow=(t,seen=true)=>run(null,aspect,{time:t,ending:t,spark:seen?flightHome(t,lamp):null})
+    follow(0)
+    const boots=santa.legs.map(leg=>world(leg.end))
+    for(const [i,start] of [2.669,2.882,3.123,3.344,3.579].entries()){
+      const actor=order[i]
+      const t=start-.035,star=flightHome(t,lamp)
+      follow(t,false)
+      const rest=actor.head.quaternion.clone(),before=sight(actor,star)
+      follow(t)
+      assert.ok(actor.head.quaternion.angleTo(rest)<.00001)
+      assert.ok(sight(actor,star)<before-.001)
+    }
+    for(const direction of [1,-1]){
+      for(let tick=0;tick<=6.9*60;tick++){
+        const t=2.1+(direction===1?tick:414-tick)/60
+        follow(t)
+        for(const [i,leg] of santa.legs.entries())near(world(leg.end),boots[i])
+        if(t>=homeBeat.lift&&t<=homeBeat.arrive){
+          const star=flightHome(t,lamp)
+          for(const actor of order)assert.ok(sight(actor,star)<.002)
+        }
+      }
+    }
+    follow(9)
+    const after=values()
+    follow(9,false)
+    assert.deepEqual(values(),after)
+  }
+})
+
 test('三种包装的演员合影避开翻盖，爪尖碰罩，六礼收起后恢复',()=>{
   const packs=makeGifts(new Group(),materials(),{contact(){}})
   const round={boxes:Object.fromEntries(Object.keys(packs.boxes).map(slot=>[slot,{id:'camera'}]))}
@@ -751,6 +818,10 @@ test('三种包装的演员合影避开翻盖，爪尖碰罩，六礼收起后�
     }
     for(const serial of [1,2]){
       const photo=present('camera',5.6,'shutter',.6,serial)
+      for(const actor of Object.values(cast.actors)){
+        assert.ok(sight(actor,photo.photoEye)<.034)
+        assert.deepEqual(actor.blink.toArray(),[0,0])
+      }
       assert.equal(photo.robinRest.id,'horn')
       for(const [i,leg] of robin.legs.entries()){
         const p=hornRest.clone()

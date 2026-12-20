@@ -1,4 +1,6 @@
+import { Quaternion } from 'three'
 import { clamp, group, smooth, v } from '../shared.js'
+import { homeBeat } from '../beats.js'
 import { makeCritter, makeRobin } from './critters.js'
 import { makeDeer } from './deer.js'
 import { makeSanta } from './santa.js'
@@ -16,20 +18,48 @@ const calls={deer:53.051,santa:53.051,rabbit:6.367,squirrel:29.013,robin:33.139}
 const choreography={deer:animateDeer,santa:animateSanta,rabbit:animateRabbit,squirrel:animateSquirrel,robin:animateRobin}
 const fract=f=>f-Math.floor(f)
 
-function followEnding(a,f) {
-  if(!f.spark||f.ending==null)return
-  const w=hold(.216,1.083,6.359,7.891,f.ending)
-  if(!w)return
-  const spot=a.head.parent.worldToLocal(f.spark.clone()).sub(a.head.position)
-  const yaw=clamp(Math.atan2(spot.x,spot.z),-1.134,1.134)
-  const pitch=clamp(Math.atan2(-spot.y,Math.hypot(spot.x,spot.z)),-.841,.671)
-  a.head.rotation.y+=(yaw-a.head.rotation.y)*w*.832
-  a.head.rotation.x+=(pitch-a.head.rotation.x)*w*.83
-  if(a.neck) {
-    a.neck.rotation.y+=.27*yaw*w
-    a.neck.rotation.x+=.23*pitch*w
+const ahead=v(0,0,1)
+const glanceOrder={rabbit:.269,robin:.482,deer:.723,squirrel:.944,santa:1.179}
+
+// 保留头部原有歪头和点头。先转眼睛，头部跟上后只用眼球补足剩余角度。
+function glance(a,target,eyes,head=0,limit=1.136) {
+  if(!eyes&&!head)return
+  const [left,right]=a.eyes
+  const middle=left.position.clone().lerp(right.position,.5)
+  const offset=()=>a.head.worldToLocal(target.clone()).sub(middle).normalize()
+  const turn=(dir,w,max)=>{
+    const q=new Quaternion().setFromUnitVectors(ahead,dir)
+    const span=ahead.angleTo(dir)
+    return new Quaternion().slerp(q,w*Math.min(1,max/Math.max(.0001,span)))
   }
-  if(a.ears)for(const [i,ear] of a.ears.entries())ear.rotation.y+=yaw*.16*w*(i?.947:.813)
+  if(head)a.head.quaternion.multiply(turn(offset(),head,limit))
+  const shift=turn(offset(),eyes,.276)
+  for(const eye of a.eyes)eye.quaternion.premultiply(shift)
+}
+
+function watch(a,f,b) {
+  if(b.photoEye&&b.photo){
+    const delay=glanceOrder[a.name]*.081
+    const t=f.gift.show-delay
+    const nod=a.name==='deer'?.371:.738
+    glance(a,b.photoEye,b.photo*smooth(3.162,3.714,t),nod*b.photo*smooth(3.267,3.81,t),.41)
+  }else if(f.ending!=null&&f.spark){
+    const t=f.ending,lag=glanceOrder[a.name]
+    const start=homeBeat.steps+lag,finish=homeBeat.arrive+lag*.361
+    const follow=age=>hold(start,start+(a.neck?.827:.682),finish,finish+1.469,age)
+    const eyes=follow(t+.108),head=follow(t)
+    if(a.neck&&head){
+      const dir=a.neck.worldToLocal(f.spark.clone())
+      a.neck.rotation.y+=clamp(Math.atan2(dir.x,dir.z),-1.12,1.12)*head*.263
+      a.neck.rotation.x+=clamp(-Math.asin(dir.normalize().y),-.823,.689)*head*.206
+    }
+    glance(a,f.spark,eyes,.831*head)
+    if(a.ears)for(const [i,ear] of a.ears.entries())ear.rotation.y+=a.head.rotation.y*.152*follow(t-.077-.06*i)
+  }else if(b.lid){
+    glance(a,b.lid,a.name==='santa'?hold(1.839,2.236,3.583,3.994,f.action.t):0)
+  }else if(b.catch&&a.name==='squirrel'){
+    glance(a,b.catch,hold(.891,1.258,2.668,2.947,f.action.t))
+  }
 }
 
 function quiet(actor,f,n,id) {
@@ -87,7 +117,7 @@ export function makeCast(scene,mats,plan) {
       quiet(a,f,n,id)
       choreography[id](a,f,b,actors.deer)
       if(a.ears&&f.response)a.ears[0].rotateZ(.171*f.response)
-      followEnding(a,f)
+      watch(a,f,b)
       a.update(f.eye,f.quality,f.look)
     }
     mirror.enable(f.action?.id==='squirrel'&&!f.reduced?f.action.t:-1)

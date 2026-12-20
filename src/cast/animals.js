@@ -2,6 +2,7 @@ import * as T from 'three'
 import { clamp, mix, smooth, TAU, v } from '../shared.js'
 import { trainHead } from '../treasures/train.js'
 import { terrain } from '../clearing.js'
+import { homeBeat } from '../beats.js'
 import { gifts } from '../layout.js'
 import { along, arc, goldBeat, hold, pose } from './blocking.js'
 import { basketSteps, braceFeet, forkSteps, stirrupSteps } from './footing.js'
@@ -100,6 +101,11 @@ export function animateRabbit(a,f,b) {
   a.head.rotation.x-=.119*raise+.136*facing
   a.head.position.x+=.031*lift
   a.head.rotation.y+=.263*lift
+  if(f.ending!=null){
+    // 星光越过兔耳时把重心移回脚跟，分担颈部的仰角。
+    a.body.rotation.x-=.234*hold(homeBeat.lift+.362,5.834,homeBeat.arrive+.079,8.398,f.ending)
+    a.body.rotation.y+=.117*hold(2.81,3.533,5.208,6.127,f.ending)
+  }
   a.nose.position.z+=.0044*Math.sin(clock*28.233)*(.19+.75*idle+.76*prod)
   a.nose.position.y+=.0053*Math.cos(clock*27.377)*(.15+.8*idle+.61*turn)
   const delayed=arc(26.267,26.71,t)+arc(28.599,29.021,t)
@@ -421,6 +427,10 @@ export function animateRobin(a,f,b,deer) {
   const trill=arc(4.036,4.172,e)+arc(4.244,4.472,e)
   a.body.rotation.set(.052*Math.sin(clock*6.049)*idle+.331*flying-.426*fall,.123*idle,bank*flying+.078*flutter)
   a.body.position.y+=.005*Math.sin(clock*4.109)+.009*flutter-.023*(b.robinRest?.crouch??0)
+  if(f.ending!=null){
+    a.body.rotation.x+=.217*hold(2.975,3.706,homeBeat.lift+.257,5.894,f.ending)
+    a.body.rotation.y-=.087*hold(3.171,3.826,homeBeat.arrive,8.389,f.ending)
+  }
   a.head.rotation.set(-.143*flying+.179*idle-.269*sky-.189*trill,
     -.778*idle+.397*look+.836*sky+.83*hear-.24*whale,-.124*idle-.037*trill+.429*whale+.274*look)
   a.tail.rotation.set(-.15+.244*idle+.177*Math.sin(clock*8.88)*flying-.211*fall,-bank*flying,.156*idle)
