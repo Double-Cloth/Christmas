@@ -8,6 +8,8 @@ export function minimumPitch(range,target) {
 }
 
 const handoff=.135
+const shortTurn=delta=>Math.atan2(Math.sin(delta),Math.cos(delta))
+const fadeTime=.174
 
 // 小偏角缓缓回正。大幅转动过的特写要保留两台机位，不能在上弦、触球时绕回正面。
 export function centerGift(g,reduced=false) {
@@ -59,12 +61,12 @@ export function makeCamera() {
   let directed=null, lensBias=0, inspection=0, residual=null
   const alternate=camera.clone()
   const motion=matchMedia('(prefers-reduced-motion: reduce)')
-  const save = () => ({...state, aim:aim.clone(),lensBias})
+  const save = () => ({...state, aim:aim.clone(),lensBias,inspection})
   const home = () => ({yaw:0,pitch:Math.max(-.047,minimumPitch(eyeDistance(distance),center)),
     radius:distance,macro:0,aim:center.clone()})
 
   function set(a,b,t) {
-    const delta=Math.atan2(Math.sin(b.yaw-a.yaw),Math.cos(b.yaw-a.yaw))
+    const delta=shortTurn(b.yaw-a.yaw)
     state.yaw=a.yaw+delta*t
     state.pitch=mix(a.pitch,b.pitch,t)
     state.macro=mix(a.macro,b.macro,t)
@@ -78,25 +80,31 @@ export function makeCamera() {
     return radius<=25?radius:25+Math.tanh(radius-25)
   }
 
-  function limitElevation() {
-    const k=state.macro
-    const bottom=minimumPitch(eyeDistance(),aim)
-    state.pitch=clamp(state.pitch,Math.max(bottom,mix(-.18,-.47,k)),mix(.737,.51,k))
+  function limitElevation(pose=state) {
+    const {macro:k,aim,radius}=pose
+    const bottom=minimumPitch(eyeDistance(radius),aim)
+    pose.pitch=clamp(pose.pitch,Math.max(bottom,mix(-.18,-.47,k)),mix(.737,.51,k))
+  }
+  function protect(pose) {
+    const {aim,yaw,macro}=pose
+    const inspecting=pose.inspection??inspection
+    limitElevation(pose)
+    // 推镜中途接管时，观察中心尚未到球心。按当前方位求视线与树冠安全边界的交点。
+    if(macro>0||inspecting) {
+      const along=aim.x*Math.sin(yaw)+aim.z*Math.cos(yaw)
+      const lateral2=aim.x*aim.x+aim.z*aim.z-along*along
+      const safety=inspecting?Math.max(1.371,3.71-aim.y*.196):3.62
+      const nearest=Math.sqrt(Math.max(0,safety**2-lateral2))-along
+      if(lateral2<safety*safety)pose.radius=Math.max(pose.radius,nearest/Math.cos(pose.pitch))
+      limitElevation(pose)
+    }
   }
   function position() {
     directed=null
-    if(residual)orient(alternate,residual.view)
+    const other=flight?.other??residual
+    if(other)orient(alternate,other.view)
     if(camera.view?.enabled)camera.clearViewOffset()
-    limitElevation()
-    // 推镜中途接管时，观察中心尚未到球心。按当前方位求视线与树冠安全边界的交点。
-    if(state.macro>0||inspection) {
-      const along=aim.x*Math.sin(state.yaw)+aim.z*Math.cos(state.yaw)
-      const lateral2=aim.x*aim.x+aim.z*aim.z-along*along
-      const safety=inspection?Math.max(1.371,3.71-aim.y*.196):3.62
-      const nearest=Math.sqrt(Math.max(0,safety**2-lateral2))-along
-      if(lateral2<safety*safety)state.radius=Math.max(state.radius,nearest/Math.cos(state.pitch))
-      limitElevation()
-    }
+    protect(state)
     const range=eyeDistance()
     const fov=Math.atan(tangent*state.radius/range)*360/Math.PI+lensBias
     if(Math.abs(fov-camera.fov)>.00001){
@@ -125,12 +133,15 @@ export function makeCamera() {
     center.y=4.87-(7.36-1.101*portrait)*margin
     closeRadius=3.07/(Math.min(1,camera.aspect)*lens)
     // 回程时 flight.b 与 from 指向同一姿态，只修正一次。
-    for(const s of new Set([state,flight?.a,flight?.b,from])) {
+    for(const s of new Set([state,flight?.a,flight?.b,from,residual?.pose])) {
       if (!s) continue
-      s.radius*=mix(distance/old,closeRadius/close,s.macro)
-      if(!inspection)s.aim.y+=(center.y-oldCenter)*(1-s.macro)
+      // 用当前景别的新旧距离之比。若直接插值两个倍率，半途拖停后反复转屏会越退越远。
+      s.radius*=mix(distance,closeRadius,s.macro)/mix(old,close,s.macro)
+      if(!(s.inspection??(s===state?inspection:0)))s.aim.y+=(center.y-oldCenter)*(1-s.macro)
     }
-    constrain()
+    if(residual?.pose)residual.view=ordinary(residual.pose)
+    if(flight)sampleTravel(flight.progress)
+    else constrain()
     position()
   }
   function constrain() {
@@ -138,28 +149,62 @@ export function makeCamera() {
     state.radius=clamp(state.radius,inspection?inspection:mix(5.82,1.36,k),mix(distance*1.37,closeRadius*2.74,k))
     limitElevation()
     if(k>.001) {
-      state.yaw=Math.atan2(Math.sin(state.yaw),Math.cos(state.yaw))
       const half=mix(Math.PI+.45,1.06,k)
-      state.yaw=clamp(state.yaw,-.461-half,-.461+half)
+      state.yaw=-.461+clamp(shortTurn(state.yaw+.461),-half,half)
     }
+  }
+
+  // 大角度时在远景交接。先换方位，再靠近纪念球。离开时先退远，再回到原方位。
+  // 两台摄影机都沿各自的短弧运动。主机始终是占比高的那幅，点选和接管共用它。
+  function sampleTravel(f) {
+    const {a,b,turn,tilt,startFade,endFade,still,arc,split}=flight
+    flight.progress=f
+    flight.other=null
+    // 收窄中段的角速度峰，保留起止的零速度。平移和推拉有自己的缓入缓出。
+    const u=smooth(0,1,f),steer=u+2*(f*(1-f))**2*(1-2*f)
+    const weight=still?u:smooth(startFade,endFade,f)
+    const incoming=weight>=.5
+    if(still){
+      set(a,b,incoming?1:0)
+      inspection=incoming?b.inspection??0:a.inspection
+    }else{
+      set(a,b,u)
+      state.yaw=a.yaw+turn*steer
+      state.pitch=a.pitch+tilt*steer
+      if(incoming&&split){
+        state.yaw=b.yaw-(1-steer)*turn
+        state.pitch=b.pitch-(1-steer)*tilt
+      }
+      if(arc)state.yaw+=Math.sin(f*Math.PI)**2*arc
+    }
+    if(!split||weight<=0||weight>=1)return
+    const pose=still?(incoming?a:b):save()
+    if(!still){
+      pose.yaw=incoming?a.yaw+turn*steer:b.yaw-(1-steer)*turn
+      pose.pitch=incoming?a.pitch+tilt*steer:b.pitch-(1-steer)*tilt
+      protect(pose)
+    }
+    flight.other={pose,view:ordinary(pose),weight:Math.min(weight,1-weight)}
   }
 
   function update(dt,time,canOrbit) {
     const reduced=motion.matches
     if(residual){
       residual.age+=dt
-      if(residual.age>=.174||reduced)residual=null
+      if(residual.age>=fadeTime)residual=null
     }
     if(reduced)velocity=pitchSpeed=0
+    if(reduced&&flight&&!flight.still){
+      const next=flight.b
+      stop()
+      travel(next,time)
+    }
     if(flight){
       const f=clamp((time-flight.start)/flight.length)
-      set(flight.a,flight.b,reduced?1:smooth(0,1,f))
-      if(flight.arc&&!reduced) state.yaw+=Math.sin(f*Math.PI)**2*.057
-      if(f>=1||reduced) {
-        if(flight.b.macro===0){
-          from=null
-          inspection=0
-        }
+      sampleTravel(f)
+      if(f>=1) {
+        inspection=flight.b.inspection??0
+        if(flight.b===from||flight.b.macro===0)from=null
         flight=null
       }
     } else {
@@ -182,17 +227,36 @@ export function makeCamera() {
   }
 
   function stop() {
+    if(flight?.other)residual={...flight.other,age:0}
     flight=null
     velocity=pitchSpeed=coast=0
   }
   function travel(to,time,arc=false) {
+    const dest=flight?.b
+    if(dest&&dest.radius===to.radius&&dest.yaw===to.yaw&&dest.pitch===to.pitch&&
+      dest.macro===to.macro&&dest.aim.equals(to.aim))return
     stop()
-    const delta=to.yaw-state.yaw
-    const turn=Math.abs(Math.atan2(Math.sin(delta),Math.cos(delta)))
+    const delta=shortTurn(to.yaw-state.yaw),pitch=to.pitch-state.pitch
     const reach=Math.abs(to.radius-state.radius)+to.aim.distanceTo(aim)
-    const length=Math.max(reach/17,turn/1.63,Math.abs(to.pitch-state.pitch)/.59)
-    const seconds=.46+1.39*smooth(0,1,length)
-    flight={a:save(),b:to,start:time,length:seconds,arc}
+    const swing=Math.hypot(delta,pitch)
+    if(reach+swing+Math.abs((to.lensBias??0)-lensBias)<1e-6){
+      set(save(),to,1)
+      inspection=to.inspection??0
+      if(to===from||to.macro===0)from=null
+      position()
+      return
+    }
+    const length=Math.max(reach/17,swing/mix(1.114,.65,smooth(.342,.574,swing)),Math.abs(pitch)/.59)
+    const still=motion.matches
+    const seconds=still?.32:.46+1.39*smooth(0,1,length)
+    const split=still||swing>.59||Math.abs(pitch)>.484
+    const startFade=arc?.1:state.macro>.5?.607:.296
+    const endFade=arc?.393:state.macro>.5?.9:.704
+    // 手势刚接管时保留上一台的余影，等这次淡出结束再占用第二条画面通道。
+    const delay=residual&&split?Math.max(0,fadeTime-residual.age-(still?0:startFade*seconds)):0
+    flight={a:save(),b:to,start:time+delay,length:seconds,progress:0,
+      turn:split?clamp(delta,-.217,.217):delta,tilt:split?clamp(pitch,-.158,.158):pitch,
+      arc:arc&&!split?.047*clamp(length):0,split,still,startFade,endFade}
   }
   function focus(point,time) {
     if(!from) from=save()
@@ -246,7 +310,7 @@ export function makeCamera() {
   function ordinary(s=state) {
     const r=eyeDistance(s.radius)
     return {...s,aim:s.aim.clone(),radius:r,focus:r,roll:0,
-      fov:Math.atan(tangent*s.radius/r)*360/Math.PI+(s===state?lensBias:0)}
+      fov:Math.atan(tangent*s.radius/r)*360/Math.PI+(s===state?lensBias:s.lensBias??0)}
   }
   function orient(eye,view) {
     const {yaw,pitch,radius,aim,fov,roll}=view
@@ -276,9 +340,11 @@ export function makeCamera() {
     const view=shot?{...shot,dissolve:null}:from?ordinary():null
     if(from) {
       set(save(),from,1)
+      inspection=from.inspection??0
       from=null
     }
     stop()
+    residual=null
     return view
   }
   function take(view=directed) {
@@ -287,7 +353,8 @@ export function makeCamera() {
     const transition=view.dissolve
     if(transition){
       const previous=transition.weight>.5
-      residual={view:previous?view:transition.view,age:0,weight:previous?1-transition.weight:transition.weight}
+      const weight=previous?1-transition.weight:transition.weight
+      residual=weight?{view:previous?{...view,dissolve:null}:transition.view,age:0,weight}:null
       if(previous)view=transition.view
     }
     stop()
@@ -310,7 +377,8 @@ export function makeCamera() {
     get view(){
       if(directed)return directed
       const shot=ordinary()
-      if(residual)shot.dissolve={view:residual.view,weight:residual.weight*(1-smooth(0,.174,residual.age))}
+      if(flight?.other)shot.dissolve={view:flight.other.view,weight:flight.other.weight}
+      else if(residual)shot.dissolve={view:residual.view,weight:residual.weight*(1-smooth(0,fadeTime,residual.age))}
       return shot
     },
     get distance(){return distance},
