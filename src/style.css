@@ -422,6 +422,17 @@ button.panel.raised { bottom: calc(var(--bottom) + var(--row)); }
   #letter.spread { padding-block: 7px; }
   #letter.spread .writing { padding-bottom: 0; }
 }
+#caption.greeting:not(.paragraph) { text-align: left; max-width: 37vw; }
+@media (max-height: 464px), (max-width: 549px) {
+  #caption.greeting:not(.paragraph) { line-height: 1.21; }
+}
+@media (max-height: 464px) and (max-width: 479px) {
+  #caption.greeting:not(.paragraph) {
+    max-width: 40vw; letter-spacing: .01em; text-wrap: wrap;
+    font-size: clamp(14px,4.1vw,16px); line-height: 1.08;
+  }
+  #caption.greeting span { display: inline; }
+}
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {
   :root { --glass: #091a30; --rim: #a9bdd4; --warm: #fff; --gold: #ffe1a4; }
   .panel { backdrop-filter: none; -webkit-backdrop-filter: none; background: var(--glass); }
