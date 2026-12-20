@@ -1,0 +1,147 @@
+import * as T from 'three'
+import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js'
+import { common, shader, uniforms } from './shared.js'
+import { settings } from './settings.js'
+
+const screen = /* glsl */ `
+  varying vec2 tex;
+  void main(){
+    tex = uv;
+    gl_Position = vec4(position.xy,0.,1.);
+  }
+`
+
+// 只截取超出漫反射与普通金属高光范围的灯芯、星芯和星火。
+const bright = /* glsl */ `
+  uniform sampler2D sceneMap;
+  uniform vec2 pixel;
+  varying vec2 tex;
+  void main(){
+    vec3 sum=vec3(0.);
+    for(int i=0;i<4;i++) {
+      vec2 d=vec2(float(i%2),float(i/2))-.5;
+      vec3 s=texture2D(sceneMap,tex+d*pixel*2.).rgb;
+      sum+=min(s,vec3(9.))*smoothstep(1.65,3.5,max(max(s.r,s.g),s.b));
+    }
+    gl_FragColor=vec4(sum*.25,1.);
+  }
+`
+
+const blur = /* glsl */ `
+  uniform sampler2D source;
+  uniform vec2 stepSize;
+  varying vec2 tex;
+  void main(){
+    vec3 c=texture2D(source,tex).rgb*.227027;
+    for(int i=-1;i<=1;i+=2){
+      c+=texture2D(source,tex+stepSize*(float(i)*1.384615)).rgb*.316216;
+      c+=texture2D(source,tex+stepSize*(float(i)*3.230769)).rgb*.070270;
+    }
+    gl_FragColor=vec4(c,1.);
+  }
+`
+
+const finish = common + /* glsl */ `
+  varying vec2 tex;
+  uniform sampler2D sceneMap, depthMap, bloomMap;
+  uniform vec2 pixel, clip;
+  uniform float bloom, focusDistance, focusAmount;
+
+  // 保留低照度的细微差异，明部连续压缩至接近胶片的肩部。
+  vec3 film(vec3 c) {
+    c=max(c,0.);
+    float top=max(max(c.r,c.g),c.b);
+    if(top<.44) return c;
+    float mapped=1.-.56/(1.+(top-.44)/.56);
+    return mix(c*(mapped/top),vec3(mapped),1.-exp(-.14*(top-.44)));
+  }
+  float viewZ(vec2 coords){
+    float d=texture2D(depthMap,coords).r;
+    return clip.x*clip.y/(clip.y-d*(clip.y-clip.x));
+  }
+  void main(){
+    vec3 col=texture2D(sceneMap,tex).rgb;
+    float z=viewZ(tex);
+    float circle=mix(1.9*smoothstep(23.,59.,z),
+      min(10.,18.*max(0.,abs(1.-focusDistance/z)-.165)),focusAmount);
+    circle*=uHeight/1080.;
+    if(circle>.38){
+      vec3 sum=col; float weight=1.;
+      for(int i=0;i<14;i++){
+        float t=float(i)+.5;
+        vec2 uv1=tex+vec2(cos(t*2.4),sin(t*2.4))*sqrt(t/14.)*circle*pixel;
+        float cap=mix(29.,focusDistance*1.72,focusAmount);
+        float w=smoothstep(.81,.997,viewZ(uv1)/min(z,cap));
+        sum+=texture2D(sceneMap,uv1).rgb*w;
+        weight+=w;
+      }
+      col=sum/weight;
+    }
+    col+=texture2D(bloomMap,tex).rgb*bloom;
+    col=film(col);
+    gl_FragColor=linearToOutputTexel(vec4(col,1.));
+    gl_FragColor.rgb+=(hash21(gl_FragCoord.xy)-.5)*.009;
+  }
+`
+
+export function createFilm(canvas, camera) {
+  const renderer = new T.WebGLRenderer({ canvas, powerPreference: 'high-performance' })
+  renderer.info.autoReset = false
+  const hdr = renderer.extensions.has('EXT_color_buffer_float')
+  const type = hdr ? T.HalfFloatType : T.UnsignedByteType
+  const sceneBuffer = new T.WebGLRenderTarget(1, 1, {
+    type, depthTexture: new T.DepthTexture(1, 1), samples: Math.min(4, renderer.capabilities.maxSamples),
+  })
+  const glowA = new T.WebGLRenderTarget(1, 1, { type, depthBuffer: false })
+  const glowB = glowA.clone()
+  const maps = {
+    sceneMap: { value: sceneBuffer.texture }, pixel: { value: new T.Vector2() },
+    depthMap: { value: sceneBuffer.depthTexture }, bloomMap: { value: glowA.texture },
+    clip: { value: new T.Vector2(camera.near, camera.far) },
+    bloom: { value: .28 * settings.light.bloom },
+    focusDistance: { value: 18 }, focusAmount: { value: 0 },
+  }
+  const pick = new FullScreenQuad(shader(screen, bright, maps))
+  const resolve = new FullScreenQuad(shader(screen, finish, maps))
+  const horizontal = new FullScreenQuad(shader(screen, blur, {
+    source: { value: glowA.texture }, stepSize: { value: new T.Vector2() },
+  }))
+  const vertical = new FullScreenQuad(shader(screen, blur, {
+    source: { value: glowB.texture }, stepSize: { value: new T.Vector2() },
+  }))
+
+  function resize(w, h, quality) {
+    const ratio = Math.min(2, devicePixelRatio, Math.sqrt(3650000 / (w * h))) * quality
+    renderer.setPixelRatio(ratio)
+    renderer.setSize(w, h, false)
+    const width = canvas.width, height = canvas.height
+    const scale = quality < .85 ? 6 : 4
+    sceneBuffer.setSize(width, height)
+    glowA.setSize(Math.ceil(width / scale), Math.ceil(height / scale))
+    glowB.setSize(glowA.width, glowA.height)
+    uniforms.uHeight.value = height
+    maps.pixel.value.set(1 / width, 1 / height)
+    horizontal.material.uniforms.stepSize.value.set(1.25 / glowA.width, 0)
+    vertical.material.uniforms.stepSize.value.set(0, 1.25 / glowA.height)
+  }
+
+  function render(scene, distance, macro, effects = true) {
+    maps.focusDistance.value = distance
+    maps.focusAmount.value = effects ? macro : 0
+    maps.bloom.value = effects && hdr ? .32 * settings.light.bloom : 0
+    renderer.info.reset()
+    renderer.setRenderTarget(sceneBuffer)
+    renderer.render(scene, camera)
+    if (maps.bloom.value > 0) {
+      renderer.setRenderTarget(glowA)
+      pick.render(renderer)
+      renderer.setRenderTarget(glowB)
+      horizontal.render(renderer)
+      renderer.setRenderTarget(glowA)
+      vertical.render(renderer)
+    }
+    renderer.setRenderTarget(null)
+    resolve.render(renderer)
+  }
+  return { renderer, render, resize }
+}

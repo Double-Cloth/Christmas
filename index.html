@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="theme-color" content="#071426">
+    <title>星落圣诞夜</title>
+    <link rel="icon" href="data:,">
+    <link rel="stylesheet" href="./src/style.css">
+  </head>
+  <body>
+    <main aria-label="星落圣诞夜">
+      <canvas id="night" aria-label="雪夜里的圣诞树。拖动环绕，滚轮缩放。点击树顶许愿，轻触雪花刻纹挂球查看祝福。" tabindex="0"></canvas>
+      <p id="hint"></p>
+      <p id="caption" role="status" aria-live="polite"></p>
+      <div id="controls" role="group" aria-label="场景控制">
+        <button id="music" aria-label="开启音乐" title="开启音乐" aria-pressed="false">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <ellipse cx="5.4" cy="17.8" rx="3.2" ry="2.55"/>
+            <ellipse cx="17.6" cy="15" rx="3.2" ry="2.55"/>
+            <path d="M8.6 17.8V6.4L20.8 3v12M8.6 10l12.2-3.4"/>
+          </svg>
+        </button>
+        <button id="reset" aria-label="恢复视角" title="恢复视角">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 6.5h4.4V2m-.2 4.3a9.3 9.3 0 1 0 1.05 8.5"/></svg>
+        </button>
+        <button id="fullscreen" aria-label="进入全屏" title="进入全屏">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6"/>
+            <path d="M9 3v6H3m12-6v6h6m-6 12v-6h6M9 21v-6H3" hidden/>
+          </svg>
+        </button>
+      </div>
+      <p id="error" role="alert" hidden>当前设备无法显示三维画面，请检查浏览器的图形加速设置。</p>
+    </main>
+    <script type="module" src="./src/main.js"></script>
+  </body>
+</html>
