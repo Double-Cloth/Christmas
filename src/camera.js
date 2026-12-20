@@ -21,7 +21,23 @@ export function makeCamera() {
     state.aim.lerpVectors(a.aim,b.aim,t)
   }
 
+  function limitElevation() {
+    const k=state.macro
+    const reach=state.radius+Math.hypot(aim.x,aim.z)
+    const floor=Math.max(.65,.139*reach+.156)
+    const bottom=Math.asin(clamp((floor-aim.y)/state.radius,-1,.48))
+    state.pitch=clamp(state.pitch,Math.max(bottom,mix(-.18,-.47,k)),mix(.68,.51,k))
+  }
   function position() {
+    limitElevation()
+    // 推镜中途接管时，观察中心尚未到球心。按当前方位求视线与树冠安全边界的交点。
+    if(state.macro>0) {
+      const along=aim.x*Math.sin(state.yaw)+aim.z*Math.cos(state.yaw)
+      const lateral2=aim.x*aim.x+aim.z*aim.z-along*along
+      const nearest=Math.sqrt(Math.max(0,3.62**2-lateral2))-along
+      state.radius=Math.max(state.radius,nearest/Math.cos(state.pitch))
+      limitElevation()
+    }
     camera.position.copy(polar(state.radius*Math.cos(state.pitch),state.yaw,state.radius*Math.sin(state.pitch))).add(aim)
     camera.lookAt(aim)
     camera.updateMatrixWorld()
@@ -29,10 +45,14 @@ export function makeCamera() {
 
   function resize(w,h) {
     camera.aspect=w/h
+    // 极窄的竖屏适当打开垂直视场，避免镜头为了容纳左右枝梢退到林后。
+    const lens=Math.max(1,.46/camera.aspect)
+    const tangent=Math.tan(19*Math.PI/180)*lens
+    camera.fov=Math.atan(tangent)*360/Math.PI
     camera.updateProjectionMatrix()
     const old=distance, close=closeRadius
-    distance=Math.max(18.15,3.35/(.884*camera.aspect*Math.tan(19*Math.PI/180)))
-    closeRadius=3.07/Math.min(1,camera.aspect)
+    distance=Math.max(18.15,3.46/(.884*camera.aspect*tangent))
+    closeRadius=3.07/(Math.min(1,camera.aspect)*lens)
     for(const s of [state,flight?.a,flight?.b,from]) {
       if (!s) continue
       s.radius*=mix(distance/old,closeRadius/close,s.macro)
@@ -43,8 +63,7 @@ export function makeCamera() {
   function constrain() {
     const k=state.macro
     state.radius=clamp(state.radius,mix(5.82,1.36,k),mix(distance*1.37,closeRadius*2.74,k))
-    const bottom=Math.asin(clamp((.65-state.aim.y)/state.radius,-1,0))
-    state.pitch=clamp(state.pitch,Math.max(bottom,mix(-.18,-.47,k)),mix(.68,.51,k))
+    limitElevation()
     if(k>.001) {
       state.yaw=Math.atan2(Math.sin(state.yaw),Math.cos(state.yaw))
       const half=mix(Math.PI+.45,1.06,k)

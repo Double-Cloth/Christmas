@@ -64,7 +64,16 @@ export function terrain(x, z) {
     const drift=.067+.028*noise(x*4.3,z*4.1)+.016*noise(x*9.,z*9.)
     powder=Math.max(powder,drift*Math.exp(-((edge+.046)**2)/.035))
   }
-  return base+bank+close*(1.-.64*trough)+apron+snowdrift+powder+.308*Math.exp(-d*d*1.99)-.015
+  // 在可环绕的内圈压低过陡的雪坡，留出朝向树脚的视线，越过林缘再逐渐升高。
+  const slope=base+bank+snowdrift
+  const start=d*(.067+.011*noise(x*.14,z*.107))
+  const room=.036*d
+  let land=slope
+  if(d>4&&slope>start) {
+    const rounded=start+room*Math.tanh((slope-start)/room)
+    land+=(rounded-slope)*smooth(4,8,d)*(1.-smooth(33,48,d))
+  }
+  return land+close*(1.-.64*trough)+apron+powder+.308*Math.exp(-d*d*1.99)-.015
 }
 
 const snowVertex = /* glsl */ `
@@ -77,6 +86,7 @@ const snowVertex = /* glsl */ `
 
 const snowFragment = common + /* glsl */ `
   varying vec3 p, norm;
+  uniform float parcels;
   float boxFade(vec2 center, vec2 halfSize, float theta, float softness) {
     vec2 t=p.xz-center;
     float s=sin(theta), c=cos(theta);
@@ -106,7 +116,7 @@ const snowFragment = common + /* glsl */ `
     vec3 c=vec3(.008,.019,.045)*sky*uSky;
     float bank=exp(-sq((p.x+6.48)*.39)-sq((p.z-1.26)*.24));
     float ridge=pow(sat(n.y-.78*n.x-.42*n.z),5.);
-    c+=ice*uMoon*(.078+.179*high+.595*bank*ridge)*l*moonShadow;
+    c+=ice*uMoon*(.078+.179*high+.873*bank*ridge)*l*moonShadow;
     c*=1.-.76*smoothstep(3.,20.,d);
     c*=.69+.34*snow+.21*grain;
     float crystal=hash21(floor(p.xz*136.));
@@ -117,7 +127,7 @@ const snowFragment = common + /* glsl */ `
     float contact=${gifts.map(({x,z,w,d,yaw})=>
       `boxFade(vec2(${x},${z}),vec2(${w/2},${d/2}),${yaw},.386)`
     ).join(' + ')};
-    ao*=1.-.874*sat(contact);
+    ao*=1.-.874*sat(contact)*parcels;
     vec2 lamp=p.xz-vec2(0.,1.84);
     float warm=.31*exp(-dot(lamp,lamp)*.29)+.24*exp(-sq((d-2.38)/.68));
     warm+=.15*exp(-sq((d-.66)/.68))+.09*exp(-sq((p.z-2.14)/.7)-sq(p.x*.233));
@@ -132,7 +142,10 @@ const snowFragment = common + /* glsl */ `
     c+=fire*warm*(.536+grain*.81+step(.943,crystal)*.73);
     c+=vec3(.59,.76,.94)*step(.991,crystal)*(.062+warm*.88)*(.44+.76*spec);
     c*=ao*uSnow;
-    c=mix(c,vec3(.011,.023,.052)*uSky,.8*smoothstep(5.,12.,p.z));
+    float close=(1.-smoothstep(1.,12.,length(p-cameraPosition)))*smoothstep(5.,10.,d);
+    c=mix(c,vec3(.006,.014,.031)*uSky+c*.36,close);
+    float cabin=exp(-sq((p.x-12.52)*.57)-sq((p.z+24.64)*.86));
+    c+=fire*cabin*uWindow*(.062+.017*uHome)*(.33+.67*snow);
     gl_FragColor=vec4(mist(c,p),1.);
   }
 `
@@ -151,5 +164,7 @@ export function makeClearing(scene) {
     const x = axis(i), z = axis(j)
     return v(x, terrain(x, z), z)
   })
-  mesh(scene, plane, shader(snowVertex, snowFragment))
+  const parcels={value:1}
+  mesh(scene, plane, shader(snowVertex, snowFragment,{parcels}))
+  return parcels
 }

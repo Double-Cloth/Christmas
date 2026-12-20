@@ -105,6 +105,7 @@ function winterFir(level, rand) {
 const forestVertex=common+/* glsl */`
   attribute float tone;
   centroid varying vec3 c,p;
+  centroid varying float depth;
   void main() {
     vec4 pos=instanceMatrix*vec4(position,1.);
     vec3 n=normalize(mat3(instanceMatrix)*normal);
@@ -113,17 +114,23 @@ const forestVertex=common+/* glsl */`
     float edge=smoothstep(.04,.19,length(position.xz));
     c=mix(vec3(.0006,.0021,.0042),vec3(.124,.245,.464),
       sat(tone*(.34*uSky+1.13*uMoon*light)*open*(.61+.89*edge)));
+    vec3 root=instanceMatrix[3].xyz;
+    float close=1.-smoothstep(24.8,31.,length(root.xz));
+    float height=length(instanceMatrix[1].xyz);
+    depth=close*mix(.39,.91,smoothstep(3.,19.,height));
     p=pos.xyz;
     gl_Position=projectionMatrix*viewMatrix*pos;
   }
 `
 const forestFragment=common+/* glsl */`
   centroid varying vec3 c,p;
+  centroid varying float depth;
   void main(){
     vec3 result=max(c,.0003);
     result*=.64+.45*noise2(p.xy*9.+p.z*6.);
     result*=.65+.35*smoothstep(.35,3.,p.y);
-    gl_FragColor=vec4(mist(result,p),1.);
+    float haze=depth*(.86-.46*smoothstep(36.,61.,length(p-cameraPosition)));
+    gl_FragColor=vec4(mix(mist(result,p),result,haze),1.);
   }
 `
 
@@ -135,6 +142,16 @@ export function makeForest(scene) {
   }))
   const tmp=new T.Object3D()
   function tree(x,z,h,level) {
+    // 近树保持首屏的水平投影，树干退到相机环绕轨道以外。
+    const r=Math.hypot(x,z)
+    if(r<24.7&&z<0) {
+      const depth=18.15-z
+      const c=x*x+depth*depth
+      const f=(18.15*depth+Math.sqrt(c*24.7**2-(18.15*x)**2))/c
+      x*=f
+      z=18.15-f*depth
+      h*=1.+(f-1.)*.85
+    }
     const y=terrain(x,z)-.76
     tmp.position.set(x,y,z)
     tmp.rotation.y=rand(0,TAU)
@@ -167,6 +184,12 @@ export function makeForest(scene) {
     [-21.2,-21.1,13.1],[-15.4,-12.7,9.8],[18.9,-16.1,8.9],[13.16,-17.96,3.71],
     [10.7,-22.4,6.52],[9.74,-22.16,3.15],[16.27,-17.4,5.3],[19.1,-19.4,9.8],
   ])tree(x,z,h,1)
+  for(const [x,z,h] of [
+    [11.04,22.86,7.12],[9.07,24.53,4.29],[13.34,21.66,6.2],[-14.69,21.31,8.2],
+    [-13.35,23.16,5.4],[23.15,10.21,8.52],[23.12,12.92,6.4],[23.09,15.36,10.59],
+    [-22.8,10.93,7.22],[-22.1,12.16,5.11],[-22.24,13.87,9.21],
+    [9.7,-19.3,4.88],[9.73,-18.6,2.74],[14.28,-19.31,3.69],[15.79,-19.32,6.34],
+  ])tree(x,z,h,1)
   for(const set of sets) {
     set.object=new T.InstancedMesh(set.geometry,material,set.entries.length)
     scene.add(set.object)
@@ -186,7 +209,7 @@ export function makeForest(scene) {
         const use=quality<.95?Math.min(3,level+1):level
         if(use!==Math.floor(i/3)||!frustum.intersectsSphere(sphere))continue
         const p=sphere.center
-        if(p.x*eye.x+p.z*eye.z>0&&Math.abs(p.x*eye.z-p.z*eye.x)<9*radius)continue
+        if(p.x*eye.x+p.z*eye.z>0&&Math.abs(p.x*eye.z-p.z*eye.x)<7.6*radius)continue
         object.setMatrixAt(count++,mat)
       }
       object.count=count
