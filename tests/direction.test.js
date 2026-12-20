@@ -655,6 +655,50 @@ test('竖屏蹭掌拍进两人的来回，抚额处停住，避开底栏并平�
   }
 })
 
+// 相邻两帧上一个观察点在新画面里的位移，按短边和实际播放秒换算。
+// 叠化时始终追踪特写机位，在首尾切换到入口的那一帧单独验证。
+function checkFollow(id,variant,limit,delta,moments){
+  const plan=planTree(),rig=makeCamera()
+  growFir(plan)
+  const cast=makeCast(new Group(),{},plan)
+  for(const [w,h] of [[1366,768],[390,844],[320,960],[768,1024]]){
+    const aspect=w/h
+    rig.resize(w,h)
+    const entry=rig.front()
+    for(const t of moments){
+      const action={id,variant,t}
+      const work=cast.update({story:null,action,time:t,eye:rig.camera.position,aspect,quality:1})
+      rig.direct(actorView(action,work,entry,aspect))
+      const gap=edgeGap(cast.actors[id],rig.camera,w,h,0)
+      assert.ok(gap>Math.min(w,h)*.034,`${w}×${h} ${id} 第 ${t} 秒距边 ${gap}`)
+    }
+    let prev,speed
+    const rate=60,end=actors[id]
+    for(let i=0;i<=Math.ceil(playSeconds('character',end)*rate);i++){
+      const t=Math.min(end,end*i/(playSeconds('character',end)*rate))
+      const action={id,variant,t}
+      const work=stage(plan,{action,story:null,aspect})
+      const shot=actorView(action,work,entry,aspect)
+      if(!i||t>=end){assert.deepEqual(shot,entry);continue}
+      verify(shot)
+      rig.direct(shot)
+      if(prev){
+        const p=prev.aim.clone().project(rig.camera)
+        const shift=v(p.x*w,p.y*h,0).multiplyScalar(.5*rate/Math.min(w,h))
+        assert.ok(shift.length()<limit,`${w}×${h} ${id} 在 ${t} 秒跟拍过快 ${shift.length()}`)
+        if(speed)assert.ok(shift.distanceTo(speed)<delta,
+          `${w}×${h} ${id} 在 ${t} 秒突然变速 ${shift.distanceTo(speed)}`)
+        speed=shift
+      }
+      prev=shot
+    }
+  }
+}
+
+test('照金球的两跳保留尾尖，摄影机沿枝间的弧线缓入缓出',()=>{
+  checkFollow('squirrel',0,.86,.092,[.62,.83,.894,.96,1.174,1.95,2.49,2.88,3.16,3.34,3.59])
+})
+
 test('五位伙伴从树背面唤起时不绕树急转，叠化两侧任意一帧都能无跳位接管',()=>{
   const plan=planTree(),rig=makeCamera()
   for(const [w,h] of sizes)for(const [id,length] of Object.entries(actors)){

@@ -6,6 +6,7 @@ import { homeBeat, wishBeat } from './beats.js'
 import { trunkHeight, trunkPoint } from './branches.js'
 import { terrain } from './clearing.js'
 import { minimumPitch } from './camera.js'
+import { forks } from './cast/climb.js'
 
 const rad=Math.PI/180
 export const eyeOf=view=>polar(view.radius*Math.cos(view.pitch),view.yaw,
@@ -448,9 +449,13 @@ export function actorView(act,work,entry,aspect,reduced=false,exit=entry) {
     target.y=mix(terrain(work.rabbit.x,work.rabbit.z)+.439,target.y,.137)
     view=frame(aspect,target,2.741,-.42+.21*smooth(.69,2.82,t),variant?.324:.262,32,1.924,.713)
   }else if(id==='squirrel'){
+    // 从常驻枝到照金球的低枝。保持两处落脚点可见，取跳弧中段的少量升幅。
     const peek=hold(1.124,1.986,2.464,3.339,t)
-    const target=work.squirrel.clone().add(v(.042+.12*peek,.331+.004*peek,.038-.08*peek))
-    view=frame(aspect,target,2.65-.731*peek,.354-.299*smooth(.294,2.409,t),.015+.052*peek,
+    const slide=hold(.419,1.328,2.879,3.727,t)
+    const lift=.328*hold(.379,.891,.921,1.361,t)+.177*hold(2.844,3.308,3.344,3.744,t)
+    const target=forks.home.at.clone().lerp(forks.mirror.at,slide)
+    target.add(v(.042+.12*peek,.357+.004*peek+lift,.038-.08*peek))
+    view=frame(aspect,target,2.778-.859*peek,.354-.299*smooth(.294,2.409,t),.015+.052*peek,
       33,1.861-.389*peek,.747)
   }else if(id==='deer'&&variant&&aspect<.77){
     // 竖屏从画幅两边走到一起，固定焦距和平视方向，按视野倍率缓入，在抚额处停留。
