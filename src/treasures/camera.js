@@ -1,7 +1,8 @@
 import * as T from 'three'
-import { group, mesh, mix, shader, smooth, surface, TAU, v } from '../shared.js'
+import { clamp, group, mesh, mix, shader, smooth, surface, TAU, v } from '../shared.js'
 import { etching, joinParts, ring } from '../craft.js'
 import { reflection, worldVertex } from '../materials.js'
+import { portrait } from '../cast/staging.js'
 import {
   block, cylinder, finishMat, halo, line, pulse, range, shade, shot, tissue, weave,
 } from './atelier.js'
@@ -79,7 +80,8 @@ function optics(body,m) {
     return v(.079*t*Math.cos(a),.079*t*Math.sin(a),.053+.018*(1-t*t))
   }),dome)
   lens.renderOrder=4
-  return ({show,close,action,elapsed})=>{
+  lens.name='前镜片'
+  function apply({show,close,action,elapsed}){
     const t=action==='shutter'?elapsed:-1
     const a=smooth(1.3,1.83,show)*(1-smooth(.43,.62,close))
     const b=smooth(1.95,2.54,show)*(1-smooth(.31,.48,close))
@@ -96,6 +98,7 @@ function optics(body,m) {
       leaf.rotation.z=alpha+.18*shut
     }
   }
+  return {apply,glass:lens}
 }
 
 function bodywork(body,m) {
@@ -272,67 +275,76 @@ function flashAndShutter(body,m) {
   ]}
 }
 
-function leatherStraps(ctx,body,m) {
-  const {root,width,depth}=ctx
-  const strap=weave(root,m.wine,56,v(0,0,1),6)
-  const edge=weave(root,m.brass,56,v(0,0,1),3)
-  const loops=[-1,1].map(()=>weave(root,m.saddle,28,v(1,0,0),5,true))
-  const wr=v(),out=v(),path=range(10,()=>v())
-  const pin=v()
+function leatherStraps(body,m) {
+  // 腕带穿过左侧吊耳，随机身转动。两侧固定皮扣抱住托板边缘。
+  const strap=weave(body,m.wine,56,v(0,0,1),6)
+  const edge=weave(body,m.brass,56,v(0,0,1),3)
+  for(const s of [-1,1]){
+    const x=s*.311
+    const handle=weave(body,m.saddle,28,v(1,0,0),5,true)
+    handle.set([v(x,-.012,.178),v(x,-.026,.175),v(x,-.031,.147),
+      v(x,-.031,.006),v(x,-.031,-.132),v(x,-.026,-.157),v(x,-.012,-.166)],.046)
+  }
+  const path=range(17,()=>v())
   let last
-  return (p,turn,close)=>{
-    p=Math.min(4.15,p)
-    const tick=p+turn*5+close*2
+  return (show,close)=>{
+    const loosen=smooth(1.153,1.843,show)*(1-smooth(.34,.562,close))
+    const fall=.034*Math.sin(show*13+.53)*pulse(show,1.153,1.83,2.16,2.62)*(1-close)
+    const hem=mix(.051,Math.max(-.296,.051-body.position.y),loosen)
+    const tick=hem+loosen+fall
     if(tick===last)return
     last=tick
-    body.updateMatrix()
-    const loosen=smooth(.73,1.39,p)*(1-smooth(.35,.61,close))
-    wr.set(-.37,.235,.019).applyMatrix4(body.matrix)
-    out.set(-1,0,0).applyQuaternion(body.quaternion)
-    const extent=Math.min((width*.5+.086)/Math.max(.01,Math.abs(out.x)),
-      (depth*.5+.122)/Math.max(.01,Math.abs(out.z)))
-    const fall=.093*Math.sin(p*13.+.53)*pulse(p,.83,1.32,1.57,2.02)*(1-close)
     for(const [i,q] of path.entries()){
       const s=i/(path.length-1),k=Math.sin(s*Math.PI)
-      pin.set(-.358+.472*k,.24+.154*smooth(0,.29,k),.021+.046*Math.sin(s*TAU)).applyMatrix4(body.matrix)
-      const a=extent+.043*k+.041*Math.cos(k*5)+fall
-      q.set(out.x*a-out.z*Math.sin(s*TAU)*.048,
-        .25-.528*smooth(.25,1,k),out.z*a+out.x*Math.sin(s*TAU)*.048+.04)
-      q.lerp(wr,1-smooth(.0,.473,k))
-      q.lerp(pin,1-loosen)
+      q.set(-.367-(.081+.085*loosen+fall)*k,.232+(hem-.232)*k*k,
+        .019+(.066+.026*loosen)*Math.sin(s*TAU))
     }
-    strap.set(path,.047,.71)
-    for(const q of path)q.y+=.0015
-    edge.set(path,.0028,.71)
-    for(const [i,handle] of loops.entries()) {
-      const s=i?1:-1
-      const x=s*.311
-      const h=body.position.y
-      const z=body.position.z
-      const bottom=Math.max(-.474,h-.094)
-      handle.set([v(x,-.423,.13+z),v(x,bottom,.155+z),
-        v(x,h-.041,.137+z),v(x,h-.039,z),v(x,h-.041,z-.137),
-        v(x,bottom,z-.155),v(x,-.423,z-.13)],.046)
-    }
+    strap.set(path,.032,.436)
+    for(const q of path)q.y+=.002
+    edge.set(path,.0025,.436)
   }
 }
 
-function mount(root,m) {
-  const stand=group(root)
-  const rigid=group(stand)
-  block(rigid,m.saddle,.773,.027,.381,0,-.018,.008,.013)
-  block(rigid,m.brass,.765,.008,.379,0,-.027,.008,.004)
-  for(let j=0;j<4;j++)block(rigid,m.ivory,.525,.007,.329,.004*j,-.041+j*.009,.051+.014*j,.003)
-  joinParts(rigid)
-  shade(stand,.835,.461,0,.004,0,.76)
-  const rams=[-1,1].map(s=>cylinder(root,m.bronze,.026,1,s*.231,-.205,.003))
-  return body=>{
-    stand.position.copy(body.position)
-    stand.rotation.y=body.rotation.y
-    const top=stand.position.y-.031
-    for(const ram of rams){
-      ram.scale.y=Math.max(.001,top+.463)
-      ram.position.y=(top-.463)*.5
+const axisHeight=.041
+function mount(root,body,m,floor) {
+  const tray=group(body)
+  block(tray,m.saddle,.773,.021,.356,0,-.009,.008,.009)
+  block(tray,m.brass,.765,.007,.354,0,-.02,.008,.003)
+  for(let j=0;j<4;j++)block(tray,m.ivory,.525,.005,.323,.004*j,-.016+j*.005,.028+.014*j,.002)
+  cylinder(tray,m.bronze,.02,.297,0,-axisHeight,0,'x')
+  for(const s of [-1,1]){
+    cylinder(tray,m.gold,.015,.01,s*.149,-axisHeight,0,'x')
+    block(tray,m.brass,.029,.026,.039,s*.079,-.031,0,.006)
+  }
+  joinParts(tray)
+  shade(body,.773,.376,0,.003,0,.76)
+  const bearing=group(root)
+  cylinder(bearing,m.graphite,.163,.012,0,-.024,0)
+  cylinder(bearing,m.brass,.169,.005,0,-.028,0)
+  for(const s of [-1,1]){
+    cylinder(bearing,m.brass,.024,.024,s*.121,0,0,'x')
+    block(bearing,m.bronze,.026,.022,.041,s*.121,-.012,0,.006)
+  }
+  joinParts(bearing)
+  const feet=group(root)
+  feet.name='升降架底脚'
+  const rams=[-1,1].map(s=>{
+    cylinder(feet,m.graphite,.054,.006,s*.098,floor+.003,.014)
+    cylinder(feet,m.brass,.044,.004,s*.098,floor+.008,.014)
+    const sleeve=cylinder(root,m.bronze,.029,1,s*.098,0,.014)
+    const rod=cylinder(root,m.brass,.023,1,s*.098,0,.014)
+    return {rod,sleeve}
+  })
+  joinParts(feet)
+  return pivot=>{
+    bearing.position.copy(pivot)
+    bearing.rotation.y=body.rotation.y
+    const base=floor+.01,span=pivot.y-.03-base
+    for(const {rod,sleeve} of rams){
+      sleeve.scale.y=span*.54
+      sleeve.position.y=base+span*.27
+      rod.scale.y=span*.46
+      rod.position.y=base+span*.77
     }
   }
 }
@@ -340,12 +352,10 @@ function mount(root,m) {
 const setupShots=[
   [0,0,.06,0,2.71,.26,.59,33],
   [1.3,0,.24,.08,2.13,.35,.343,30],
-  [2.66,.003,.262,.185,1.64,.097,.18,29,1.473],
-  [4.09,.011,.46,-.159,4.786,-.367,.568,32],
-  [5.6,-.036,.301,.103,2.306,-.259,.365,30],
+  [2.47,.003,.262,.185,1.729,.097,.18,29,1.552],
 ]
 const printShots=[
-  [0,-.036,.301,.103,2.306,-.259,.365,30],
+  [0,-.036,.301,.103,2.306,-.147,.365,30],
   [.64,-.065,.32,.128,2.087,-.226,.428,30],
   [1.686,.036,.248,.382,2.398,-.216,.663,31],
   [2.48,.059,.413,.287,2.536,-.11,.265,31],
@@ -368,61 +378,85 @@ export function makeCameraGift(ctx) {
   bodywork(body,m)
   const lens=optics(body,m)
   const shutter=flashAndShutter(body,m)
-  const prints=makePrints(ctx,body)
-  const strap=leatherStraps(ctx,body,m)
-  const lift=mount(root,m)
+  const prints=makePrints(ctx,body,lens.glass)
+  const strap=leatherStraps(body,m)
+  const floor=ctx.spec?(.1095-ctx.spec.h)/root.scale.x:-ctx.height
+  const folded=Math.max(-.454,floor+.083)
+  const lift=mount(root,body,m,floor)
   const wrap=tissue(root,width,depth,-.029)
-  // 绿盒和红盒位于树干两侧。限制合影转向量，出片面和快门同时朝向观察范围。
-  const end=Math.PI+({green:.117,red:-.149,ivory:-.08}[ctx.slot]??0)
-  const observed=setupShots.slice()
-  const side={green:-.33,ivory:.187,red:.39}[ctx.slot]??0
-  // 先把取景窗、相机和完整的人物队形装进同一幅画，再停到快门旁。
-  // 红盒从队形最右侧看过去，需向左留出更大的视野。
-  const tableau={
-    green:[1.217,.404,-.674,4.533,-.261,.474,34],
-    ivory:[-.225,.423,-.817,4.764,.128,.539,35],
-    red:[-1.881,.545,-.979,5.862,.277,.433,36],
-  }
-  const cast=tableau[ctx.slot]??tableau.ivory
-  observed[3]=[4.069,...cast]
-  observed[4]=[4.443,...cast]
-  observed[5]=[5.6,-.036,.301,.103,2.306,side*.56,.365,30]
-  const printing=printShots.slice()
-  printing[0]=[0,...observed.at(-1).slice(1)]
+  const pivot=v(),target=v()
+  body.name='相机机身'
+  let height=.076
   function update(frame){
     const {show,close}=frame
+    frame.hasPhoto=prints.count>0
+    const plan=frame.portrait=portrait(frame,root)
     const raised=smooth(.41,1.355,show)*(1-smooth(.578,.98,close))
-    const turn=smooth(2.78,4.13,show)*(1-smooth(.37,.741,close))
-    body.rotation.x=-raised*.078
-    body.rotation.y=mix(-.087,end,turn)
-    body.position.set(0,mix(-.438,.076,raised),.063*raised)
-    lift(body)
-    strap(show,turn,close)
+    const turn=smooth(2.49,4.073,show)*(1-smooth(.37,.745,close))
+    height=clamp((1.08-plan.origin.y)/root.scale.x-.168,.22,.62)
+    const base=mix(folded,.076,raised)+(height-.076)*turn
+    pivot.set(0,base-axisHeight,.014)
+    // 在盒口坐标中先绕竖轴、再绕水平销。偏心镜头在转轴右侧 .017，
+    // 光轴高出水平销 .209；解横向和竖向投影，避免只让机身原点对准人群。
+    target.copy(root.worldToLocal(plan.center.clone())).sub(pivot)
+    const lateral=Math.max(.018,Math.hypot(target.x,target.z))
+    const forward=Math.sqrt(lateral*lateral-.017**2)
+    const direction=Math.atan2(target.x,target.z)-Math.asin(.017/lateral)
+    const elevation=Math.asin(Math.min(1,(.168+axisHeight)/Math.hypot(forward,target.y)))
+      -Math.atan2(target.y,forward)
+    body.rotation.y=mix(.17,direction<0?direction+TAU:direction,turn)
+    body.rotation.x=mix(-.05*raised,elevation,turn)
+    body.position.set(0,axisHeight,0).applyQuaternion(body.quaternion).add(pivot)
+    lift(pivot)
+    strap(show,close)
     wrap(clampShow(show,close))
-    lens(frame)
+    lens.apply(frame)
+    frame.photoEye=lens.glass.localToWorld(v(0,0,.071))
     shutter.apply(frame)
     prints.update(frame)
   }
+
   function view(frame) {
-    if(frame.show<5.6){
-      const keys=prints.count?[...observed.slice(0,-1),[5.6,...printing.at(-1).slice(1)]]:observed
-      const out=shot(frame.show,keys)
-      const width={green:4.16,ivory:4.484,red:5.852}[ctx.slot]??4.4
-      out.wide=mix(1.212,width,pulse(frame.show,2.694,4.043,4.44,5.599))
+    const {show,action,elapsed}=frame
+    // 后背、相夹和摆开的旧相纸随实际转轴居中。中间留一拍从右侧看清人、镜筒与盖板。
+    const axis=frame.portrait??portrait(frame,root)
+    const heading=root.getWorldDirection(v())
+    const angle=Math.atan2(heading.x,heading.z)-Math.atan2(axis.origin.x,axis.origin.z)
+    const c=Math.cos(angle),s=Math.sin(angle)
+    if(frame.reduced){
+      return {aim:v(.215*c-.164*s,.216+height,.164*c+.215*s),
+        radius:2.83,yaw:-.127-angle,pitch:.316,fov:32,wide:1.883}
+    }
+    const retake=action==='shutter'&&frame.state.retake
+    const printing=printShots.map(([t,x,y,z,r,yaw,pitch,fov])=>
+      [t,x*c-z*s,y+height-.076,z*c+x*s,r,yaw-angle,pitch,fov])
+    if(retake)for(const key of printing.slice(1,4)){
+      key[1]+=.27*c
+      key[3]+=.27*s
+      key[4]+=.19
+    }
+    const done=printing.at(-1)
+    if(show<5.6){
+      const aim=root.worldToLocal(axis.center.clone().lerp(axis.origin,.48))
+      aim.y=(1.147-axis.origin.y)/root.scale.x
+      const cast=[...aim,5.97/root.scale.x,.569,.31,34]
+      const observed=[...setupShots,[4.017,...cast],[4.289,...cast],
+        [5.6,...(prints.count?done:printing[0]).slice(1)]]
+      const out=shot(show,observed)
+      out.wide=mix(1.212,5.21/root.scale.x,pulse(show,2.47,4.017,4.289,5.6))
       return out
     }
-    const {action,elapsed}=frame
     if(prints.count&&action!=='shutter') {
       const deploy=action==='previous'?pulse(elapsed,0,.336,.399,.72):0
-      return {...shot(4.8,printShots),wide:1.212+.531*deploy}
+      return {...shot(4.8,printing),wide:1.212+.531*deploy}
     }
-    if(action==='shutter'&&frame.state.retake&&elapsed<.64){
-      const o=shot(elapsed,[[0,...printShots.at(-1).slice(1)],printShots[1]])
-      return {...o,wide:1.212+.531*smooth(0,.64,elapsed)}
+    if(retake&&elapsed<.64){
+      const o=shot(elapsed,[[0,...done.slice(1)],printing[1]])
+      return {...o,wide:1.212+.71*smooth(0,.64,elapsed)}
     }
     const e=action==='shutter'?elapsed:0
-    const file=frame.state.retake&&action==='shutter'?1-smooth(1.889,3.272,e):0
-    return {...shot(e,printing),wide:1.212+.531*file}
+    const file=retake?1-smooth(2.292,3.272,e):0
+    return {...shot(e,printing),wide:1.212+.71*file}
   }
   return {
     primary:'shutter',targets:[...shutter.targets,...prints.targets],update,view,

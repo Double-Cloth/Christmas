@@ -91,7 +91,7 @@ export function animateDeer(a,f,b) {
     let aim,tilt=0,yaw=0
     if(t>=53.18&&t<77.928)({aim,tilt,yaw}=hoofStep(leg,b,t,f.aspect))
     else {
-      const walk=arc(.753,1.99,e)*nuzzle+arc(2.9,3.97,e)*nuzzle+(b.step??0)
+      const walk=arc(.753,1.99,e)*nuzzle+arc(2.9,3.97,e)*nuzzle+(b.deerStep??b.step??0)
       const stride=clock*18.647+(fore===(side>0)?0:Math.PI)
       aim=along(b.deer,b.deerYaw,side*.18,0,(fore?.368:-.386)+.141*walk*Math.sin(stride))
       aim.y=terrain(aim.x,aim.z)+.137+.105*walk*Math.max(0,Math.cos(stride))
@@ -296,7 +296,7 @@ export function animateSanta(a,f,b,deer) {
   const walk=hold(62.188,62.638,65.821,66.138,t)+hold(66.363,66.624,69.471,69.673,t)
     +hold(69.994,70.271,71.893,72.188,t)+hold(73.383,73.689,75.99,76.526,t)
     +(action?.box?arc(.661,2.411,note)+arc(3.947,6.144,note):0)
-    +arc(.744,1.93,border)+arc(2.922,3.944,border)+(b.step??0)
+    +arc(.744,1.93,border)+arc(2.922,3.944,border)+(b.santaStep??b.step??0)
   const beat=f.story!=null?(t-61.934)*TAU/strideTime:clock*16.057
   const saddle=deer.saddle.getWorldPosition(v())
   const stride=(t-53.099)*TAU/.408

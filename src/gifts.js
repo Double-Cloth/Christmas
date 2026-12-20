@@ -92,6 +92,11 @@ function parcel(parent,spec,index,m,clearing) {
   const [tx,tz,turn]=clearSpace[index]
   const slot=slots[index]
   const origin=v(x,-.137,z), travel=v(tx,terrain(tx,tz)-.087,tz)
+  // 相机需要在树与盒盖之间留出站位。三只盒子各自沿雪道向外多滑一段，
+  // 在同一取景半径上停下，铰链略偏到镜筒侧后方。
+  const photoZ=Math.sqrt(7.12**2-tx**2)
+  const photoStage=v(tx,terrain(tx,photoZ)-.087,photoZ)
+  const photoAngle=Math.atan2(tx,photoZ)+.31
   const body=group(parent,origin)
   const sweep={value:-1}
   const paper=(deep,base=dye,felt=0)=>shader(worldVertex,paperFragment,{
@@ -167,14 +172,19 @@ function parcel(parent,spec,index,m,clearing) {
     const age=active?gift.age:0
     const press=hover===slot&&story==null
     const arrival=t-touch[index]
-    const moving=smooth(.048,.716,age)
+    const portrait=active&&gift.id==='camera'
+    const destination=portrait?photoStage:travel
+    const sidestep=portrait&&index<2
+    const moving=smooth(sidestep?.313:.048,portrait?1.36:.716,age)
     body.visible=t>=release[index]
     body.position.copy(work?.boxes[index]??origin)
-    body.position.lerp(travel,moving)
+    body.position.lerp(destination,moving)
     const pos=body.position
+    // 白盒先从红盒左边错开；绿盒避开竖屏时在外沿等候的小兔。
+    if(sidestep)pos.x+=(index===0?.846:-.691)*smooth(.026,.51,age)*(1-smooth(.583,1.36,age))
     pos.y+=.068*Math.sin(moving*Math.PI)-.021*h*Math.sin(Math.PI*smooth(.015,.367,age))
-    body.rotation.y=mix(yaw,turn,moving)
-    clearing.contact(index,pos.x,pos.z,smooth(-.18,.012,arrival)*Number(body.visible),moving*(tz-z))
+    body.rotation.y=mix(yaw,portrait?photoAngle:turn,moving)
+    clearing.contact(index,pos.x,pos.z,smooth(-.18,.012,arrival)*Number(body.visible),moving*(destination.z-z))
     const tap=action?.id==='rabbit'&&index===0?Math.exp(-(((action.t-2.73)*17)**2)):
       action?.id==='santa'&&action.variant===2&&action.box===slot?
         Math.exp(-(((action.t-2.74)*21)**2))+Math.exp(-(((action.t-3.17)*21)**2)):0
@@ -194,6 +204,11 @@ function parcel(parent,spec,index,m,clearing) {
     const open=smooth(1.834,2.375,age)
     hinge.position.y=lower+lift
     hinge.rotation.x=-1.977*open-.029*Math.sin(open*Math.PI*2)*open
+    // 照相时盖板继续绕原铜销向后放平。合盖先等镜筒缩回，再回到共用铰链轨迹。
+    if(portrait){
+      const tilt=index===1?.397:.263
+      hinge.rotation.x-=(Math.PI+tilt-1.977)*smooth(2.19,3.46,age)*(1-smooth(.64,.91,gift.close??0))
+    }
     for(const slide of slides)slide.position.y=lower+lift*.55
     const answer=action?.id==='santa'&&action.variant===2&&action.box===slot?
       smooth(2.72,2.974,action.t)*(1-smooth(3.78,4.36,action.t))*(.57+.27*Math.cos(13.86*(action.t-3.17))):0
