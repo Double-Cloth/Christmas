@@ -12,6 +12,7 @@ import { makePaths, starTips } from '../src/magic.js'
 import { terrain } from '../src/clearing.js'
 import { windPhase } from '../src/snow.js'
 import { wishBeat, ascentProgress } from '../src/beats.js'
+import { actors } from '../src/story.js'
 
 globalThis.matchMedia=()=>({matches:false})
 after(()=>{delete globalThis.matchMedia})
@@ -314,6 +315,54 @@ test('知更鸟越过前枝到落脚始终在画幅内，保留近景，退回�
       assert(Math.abs(pos.x)<.97&&Math.abs(pos.y)<.97,`${w}×${h} 飞行 ${i} 帧越过边缘`)
       if(i===213)assert(view.radius<3.6&&view.macro>.6)
       if(i===276)assert.deepEqual(view,base)
+    }
+  }
+})
+
+test('五位伙伴从树背面唤起时不绕树急转，叠化两侧任意一帧都能无跳位接管',()=>{
+  const plan=planTree(),rig=makeCamera()
+  for(const [w,h] of sizes)for(const [id,length] of Object.entries(actors)){
+    rig.resize(w,h)
+    const boxes=id==='santa'?['green','ivory','red']:['green']
+    for(const box of boxes){
+      let last
+      const rate=60
+      for(let i=0;i<=Math.ceil(length*rate);i++){
+        const t=i/rate
+        rig.frame(3.071)
+        const entry=rig.freeView()
+        const action={id,box,t,variant:id==='santa'?2:0}
+        const work=stage(plan,{action,story:null,aspect:w/h})
+        const shot=actorView(action,work,entry,w/h)
+        verify(shot)
+        if(!i||t>=length){
+          assert.deepEqual(shot,entry)
+          continue
+        }
+        if(last){
+          const angle=Math.acos(Math.min(1,Math.cos(shot.pitch)*Math.cos(last.pitch)*Math.cos(shot.yaw-last.yaw)
+            +Math.sin(shot.pitch)*Math.sin(last.pitch)))
+          assert.ok(angle*rate*.8*180/Math.PI<20,`${id} 在第 ${t} 秒转向过快`)
+        }
+        last=shot
+        if(shot.dissolve)assert.deepEqual(shot.dissolve.view,entry)
+        const from=shot.dissolve?.weight>.5?entry:shot
+        rig.direct(shot)
+        rig.take()
+        near(eyeOf(from).distanceTo(rig.camera.position),0)
+        near(rig.camera.fov,from.fov)
+        rig.update(.19,t+.19,false)
+        assert.ok(!rig.view.dissolve)
+        near(rig.camera.fov,from.fov)
+        near(rig.view.aim.distanceTo(from.aim),0)
+        rig.drag(.023,0)
+        near(rig.view.yaw,from.yaw+.023)
+        rig.zoom(.94)
+        near(rig.view.aim.y,from.aim.y)
+        rig.reset(t)
+        rig.update(2,t+2,false)
+        near(rig.camera.fov,rig.front().fov)
+      }
     }
   }
 })
