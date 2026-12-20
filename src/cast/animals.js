@@ -33,6 +33,18 @@ function cradle(arm,center,yaw,weight) {
   wrist.quaternion.slerp(wrist.parent.getWorldQuaternion(new T.Quaternion()).invert().multiply(q),weight)
 }
 
+// 两次击掌由肉垫接触，指尖向前上方。掌面平行后才合拢，手肘留在各自一侧。
+export const clapTime=[29.102,29.284]
+function clap(arm,side,weight,beat) {
+  const y=v(0,-.729,-.684).normalize()
+  const z=v(-side,0,0)
+  const pose=new T.Quaternion().setFromRotationMatrix(new T.Matrix4().makeBasis(v().crossVectors(y,z),y,z))
+  const q=arm.end.parent.getWorldQuaternion(new T.Quaternion()).invert()
+  q.multiply(arm.parent.getWorldQuaternion(new T.Quaternion())).multiply(pose)
+  arm.end.quaternion.slerp(q,weight)
+  arm.end.rotateY(side*(.163*(1-beat)-.032)*weight)
+}
+
 function animalFeet(a,rabbit,wave,moving,air,tuck,stage) {
   const root=a.root
   for(const [i,leg] of a.legs.entries()) {
@@ -63,7 +75,8 @@ export function animateRabbit(a,f,b) {
   const first=b.lift.on,leap=b.lift.off
   const facing=hold(25.217,25.536,25.556,25.828,t)
   const raise=hold(27.482,27.756,27.811,28.107,t)
-  const cheer=hold(28.971,29.063,29.324,29.547,t)
+  const cheer=hold(28.825,29.046,29.353,29.568,t)
+  const clapBeat=clapTime.reduce((hit,at)=>hit+hold(at-.081,at-.005,at+.006,at+.088,t),0)
   const spindle=hold(33.38,33.913,38.633,39.147,t)
   const globe=hold(39.771,40.03,45.684,45.921,t)
   const lift=hold(45.644,45.781,47.708,47.965,t)
@@ -150,9 +163,9 @@ export function animateRabbit(a,f,b) {
   }
   for(const [i] of a.arms.entries()) {
     const side=2*i-1
-    const gather=cheer*(.052+.026*Math.sin(t*34.383))
-    const rest=v(side*(.073-gather),.138+.026*stride*Math.sin(gait+i*Math.PI)+.076*jump+.12*cheer,
-      .179+.046*clean+.026*turn)
+    const reach=mix(.073,mix(.112,.03891,clapBeat),cheer)
+    const rest=v(side*reach,.138+.026*stride*Math.sin(gait+i*Math.PI)+.076*jump+.077*cheer+.008*clapBeat,
+      .179+.046*clean+.026*turn+.041*cheer+.018*clapBeat)
     rest.y+=(i===1?.151:.056)*clean
     rest.y+=.217*(b.cheer??0)+.096*snap
     rest.z+=.049*snap-.019*(b.cheer??0)
@@ -206,7 +219,8 @@ export function animateRabbit(a,f,b) {
       target.y=terrain(target.x,target.z)+.041
       contact=settle
     }
-    paws(a,i,target,rest,contact,cheer*side*.736,onLift||brace||b.rabbitHop?1:1.175)
+    paws(a,i,target,rest,contact,0,onLift||brace||b.rabbitHop||cheer?1:1.175)
+    if(cheer)clap(a.arms[i],side,cheer,clapBeat)
     if(catchGold)cradle(a.arms[i],b.gold,b.rabbitYaw,catchGold)
     if(globe)cradle(a.arms[i],b.globe,b.rabbitYaw,globe*(1-lift))
   }
