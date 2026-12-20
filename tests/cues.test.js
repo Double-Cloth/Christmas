@@ -1,13 +1,13 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { DynamicDrawUsage, Group } from 'three'
-import { planTree } from '../src/layout.js'
+import { gifts, planTree } from '../src/layout.js'
 import { seedBed, seedRoot, snowAt, snowRise, terrain } from '../src/clearing.js'
 import { closingBeat, sampleSeconds, untying } from '../src/beats.js'
 import { makeCone } from '../src/pinecone.js'
 import { growFir, trunkHeight } from '../src/branches.js'
 import { makeMemory } from '../src/memory.js'
-import { random, uniforms, v } from '../src/shared.js'
+import { random, uniforms, up, v } from '../src/shared.js'
 import { soundCues } from '../src/soundScore.js'
 import { makeCast } from '../src/cast/index.js'
 import { goldBeat, parcelBeat } from '../src/cast/blocking.js'
@@ -402,6 +402,19 @@ test('展枝由低到高，三次落粉声都有承雪后正在下落的实体�
   assert.ok(!score.some(([t])=>t>=23&&t<23.8))
 })
 
+// 掌垫藏在角色合批几何里。只取完全随掌骨运动的表面点，去掉腕部过渡。
+function palmSkin(rabbit,palm){
+  const points=[]
+  for(const batch of rabbit.blocks){
+    const {position,bone}=batch.geometry.attributes
+    for(let i=0;i<bone.count;i++)if(bone.getX(i)===palm.userData.bone&&bone.getZ(i)<=0){
+      points.push(v().fromBufferAttribute(position,i))
+    }
+  }
+  assert.ok(points.length)
+  return points
+}
+
 test('推篮先听见双掌触柄，再听到篮底滑动，落雪声只留第一跳和松爪前两处',()=>{
   const cast=makeCast(new Group(),{},plan)
   const at=t=>cast.update({story:t,time:t,aspect:16/9,seed:7177,quality:1})
@@ -409,17 +422,14 @@ test('推篮先听见双掌触柄，再听到篮底滑动，落雪声只留第�
   assert.equal(pads.length,1)
   const [touchBar]=pads
   const {rabbit}=cast.actors
+  const palms=rabbit.arms.map(arm=>palmSkin(rabbit,arm.end))
   const palmGap=(t,i)=>{
     const {tow}=at(t)
     const palm=rabbit.arms[i].end,p=v()
     let gap=Infinity
-    for(const batch of rabbit.blocks){
-      const {position,bone}=batch.geometry.attributes
-      for(let j=0;j<bone.count;j++){
-        if(bone.getX(j)!==palm.userData.bone||bone.getZ(j)>0)continue
-        p.fromBufferAttribute(position,j).applyMatrix4(palm.matrixWorld).sub(tow.arms[i])
-        gap=Math.min(gap,Math.hypot(p.x,p.y,Math.max(0,Math.abs(p.z)-.046))-drawbar.radius)
-      }
+    for(const pt of palms[i]){
+      p.copy(pt).applyMatrix4(palm.matrixWorld).sub(tow.arms[i])
+      gap=Math.min(gap,Math.hypot(p.x,p.y,Math.max(0,Math.abs(p.z)-.046))-drawbar.radius)
     }
     return gap
   }
@@ -441,6 +451,37 @@ test('推篮先听见双掌触柄，再听到篮底滑动，落雪声只留第�
     const feet=at(t).rabbitFeet
     assert.equal(feet.length,2)
     assert.ok(feet.every(p=>p.kind==='snow'&&p.weight===1))
+  }
+})
+
+test('接松绿长盒时双脚先落稳，近掌抵盖沿的瞬间才发出轻拍声',()=>{
+  const cast=makeCast(new Group(),{},plan)
+  const {rabbit}=cast.actors
+  const palm=rabbit.arms[0].end,points=palmSkin(rabbit,palm)
+  const {yaw,w}=gifts[0]
+  const snow=times(score,'snow',63,67),pat=times(score,'pat',63,67)
+  assert.equal(snow.length,1)
+  assert.equal(pat.length,1)
+  for(const aspect of [16/9,390/844]){
+    const at=t=>cast.update({story:t,time:t,aspect,seed:7177,quality:1})
+    const gap=t=>{
+      const {boxes}=at(t)
+      let distance=Infinity
+      const p=v()
+      for(const point of points){
+        p.copy(point).applyMatrix4(palm.matrixWorld).sub(boxes[0]).applyAxisAngle(up,-yaw)
+        if(p.y>=.616&&p.y<=.679)distance=Math.min(distance,-w*.5-.011-p.x)
+      }
+      return distance
+    }
+    const [land]=snow,[tap]=pat
+    assert.ok(land<65.117&&tap>66.096)
+    const feet=t=>at(t).rabbitFeet.map(p=>[p.kind,p.weight])
+    assert.deepEqual(feet(land-.001),[['air',0],['air',0]])
+    assert.deepEqual(feet(land),[['snow',1],['snow',1]])
+    const closest=gap(tap)
+    assert.ok(closest>=0&&closest<.001)
+    assert.ok(closest<gap(tap-.001)&&closest<gap(tap+.001))
   }
 })
 
