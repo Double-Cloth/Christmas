@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { Group } from 'three'
 import { basketPressure, terrain } from '../src/clearing.js'
 import { makeGifts } from '../src/gifts.js'
+import { growFir } from '../src/branches.js'
 import { planTree, gifts } from '../src/layout.js'
 import { materials } from '../src/materials.js'
 import { v } from '../src/shared.js'
@@ -10,8 +11,10 @@ import { makeCast } from '../src/cast/index.js'
 import { pressureUniforms } from '../src/cast/pressure.js'
 import { along, blocking, goldBeat, hold, liftFrame } from '../src/cast/blocking.js'
 import { hoofContact, hoofOffset, trot } from '../src/cast/riders.js'
+import { forks, handhold, loaded, perchRadius, perchWidth } from '../src/cast/climb.js'
 
 const plan=planTree()
+growFir(plan)
 const cast=makeCast(new Group(),{},plan)
 const {rabbit,squirrel,robin,deer,santa}=cast.actors
 const world=n=>n.getWorldPosition(v())
@@ -103,6 +106,93 @@ function vertices(actor,node,accept=()=>true) {
   assert.ok(list.length>0)
   return list
 }
+
+function branchContact() {
+  const {sprigs,beds}=cast.bench.roost
+  const props=new Map()
+  for(const {id,tip,origin,binding} of sprigs)if(id){
+    const wood=vertices(beds.find(batch=>batch.nodes.includes(tip)),tip)
+    assert.ok(binding.parent)
+    const {yaw}=forks[id]
+    const {back,below,radius}=handhold
+    const at=loaded(id,0)
+    const support=(p,limit)=>{
+      const nearest=wood.reduce((a,b)=>a.distanceToSquared(p)<b.distanceToSquared(p)?a:b)
+      near(nearest,p,limit)
+      return nearest.clone().sub(origin)
+    }
+    const feet=[],paws=[]
+    for(const [i,leg] of squirrel.legs.entries()){
+      const side=2*i-1
+      const axis=along(at,yaw,side*perchWidth,0,0)
+      feet.push(support(along(axis,yaw+side*.103,0,0,leg.pad.z),.003))
+      paws.push(support(along(at,yaw,side*perchWidth,below+radius,back),.006))
+    }
+    props.set(id,{feet,paws,tip,origin})
+  }
+  return props
+}
+
+test('松鼠正反 60 Hz 先扣住真木横杈再换脚，系结和入挂点时双脚随承重细枝下沉',()=>{
+  const wood=branchContact()
+  const pads=squirrel.legs.map(l=>vertices(squirrel,l.end,p=>p.y<-.011))
+  const hands=squirrel.arms.map(a=>vertices(squirrel,a.end))
+  const point=v()
+  for(const dir of [1,-1]){
+    const last=[null,null]
+    let climb=0,jumps=0,land=0
+    for(let frame=0;frame<=735;frame++){
+      const t=29.013+(dir===1?frame:735-frame)/60
+      const b=run(t)
+      const {air,grip,limb}=b.perchStep
+      const standing=b.squirrelFeet.some(q=>q.weight)
+      if(air){
+        // 侧跳至红球、逐枝送冰晶和回地途中有短暂的抛物线腾空。
+        assert.ok(t>35.02&&b.squirrelFeet.every(q=>q.kind==='air'&&!q.weight))
+        jumps++
+      }else if(!standing){
+        assert.ok(grip)
+        climb++
+        const {tip,paws}=wood.get(limb)
+        for(const [i,arm] of squirrel.arms.entries()){
+          const surface=tip.localToWorld(paws[i].clone())
+          near(arm.end.localToWorld(v(0,0,handhold.palm)),surface,.006)
+          let gap=Infinity
+          for(const p of hands[i])gap=Math.min(gap,point.copy(p).applyMatrix4(arm.end.matrixWorld).distanceTo(surface))
+          assert.ok(gap<.01,'横杈与爪心间隙 '+gap+'，原片 '+t)
+        }
+      }
+      if(t>=31.16&&t<33.41||t>=35.6&&t<36.95||t>=39.162&&t<39.35){
+        assert.ok(b.squirrelFeet.every(q=>q.kind==='branch'&&q.weight))
+        land++
+      }
+      for(const [i,leg] of squirrel.legs.entries()){
+        const mark=b.squirrelFeet[i]
+        assert.equal(leg.upper.userData.stretch,1)
+        assert.equal(squirrel.arms[i].upper.userData.stretch,1)
+        if(!mark.weight){last[i]=null;continue}
+        const {tip,feet,origin}=wood.get(mark.id)
+        const pad=leg.end.localToWorld(leg.pad.clone())
+        near(pad,tip.localToWorld(feet[i].clone()),.003)
+        const local=tip.worldToLocal(pad.clone())
+        if(last[i]?.id===mark.id)near(last[i].local,local,.002)
+        last[i]={id:mark.id,local}
+        const bank=tip.localToWorld(loaded(mark.id,0).sub(origin))
+        const axle=along(bank,forks[mark.id].yaw,(2*i-1)*perchWidth,-perchRadius,0)
+        const axis=along(v(),mark.heading,0,0,1)
+        let min=Infinity
+        for(const p of pads[i]){
+          point.copy(p).applyMatrix4(leg.end.matrixWorld).sub(axle)
+          const z=axis.dot(point)
+          if(z<0||z>.131)continue
+          min=Math.min(min,point.addScaledVector(axis,-z).length()-perchRadius)
+        }
+        assert.ok(Math.abs(min)<.005,'木芯和足底间隙 '+min+'，原片 '+t)
+      }
+    }
+    assert.ok(climb>50&&jumps>190&&land>220)
+  }
+})
 
 test('拖篮时椭圆压雪区域跟随真实篮底，踏板承重后加深，离开段落后清空',()=>{
   const bin=cast.bench.bin

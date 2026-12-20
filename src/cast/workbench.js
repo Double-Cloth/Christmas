@@ -2,7 +2,8 @@ import * as T from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { color, common, mesh, mix, sequence, shader, smooth, TAU, up, v } from '../shared.js'
 import { trunkTime } from '../branches.js'
-import { hold, liftFrame } from './blocking.js'
+import { along, hold, liftFrame } from './blocking.js'
+import { forks, handhold, loaded, perchRadius, perchWidth } from './climb.js'
 import { HIDE, METAL, POWDER, WOOD, WOOL, workshop } from './sculpt.js'
 
 const sides=[-1,1],gilt='#d3a968',mahogany='#69381e',wheat='#ae7341'
@@ -142,71 +143,118 @@ function steplift(s,bin) {
   return {update,deck,bars,platform}
 }
 
-// 为低枝和树顶的借力点保留几根真实弯枝，位置取自产生树冠时未被灯线占用的木质分支。
-function roosts(root) {
-  const s=workshop(root,'roosts')
+// 接枝起点绑定到实木。根部与梢部用两根关节插值，载荷只影响末端，左右落脚杈随之下沉。
+function roosts(root,plan) {
   const random=sequence(734)
-  const sprigs=[]
-  const branch=(a,b,rise=.046,cushion=false)=>{
-    const z=v(...b),origin=v(...a)
-    const twig=s.joint(s.base,...a)
-    twig.userData.bind=new T.Matrix4().makeTranslation(-a[0],-a[1],-a[2])
-    const start=Math.max(18.475+.102*origin.x,trunkTime(origin.y)+1.195)
-    sprigs.push({twig,start})
-    const tip=origin.clone().lerp(z,1.108)
-    const mid=origin.clone().lerp(z,.56)
+  const stem=sequence(19)
+  const beds=[],sprigs=[]
+  const grain=(c,p,u,t)=>c.multiplyScalar(.78+.17*Math.cos(TAU*u*4+t*2)+.19*Math.sin(TAU*u*9-t*4))
+  let s=workshop(root,'roosts'),count=1
+  function branch(a,b,rise=.046,cushion=false,id=null) {
+    if(count+2>48){
+      beds.push(s.finish())
+      s=workshop(root,'roosts')
+      count=1
+    }
+    const binding=plan?.roost?.(v(...a))
+    const z=v(...b),origin=binding?.origin??v(...a)
+    const twig=s.joint(s.base,...origin)
+    const tip=s.joint(twig)
+    count+=2
+    twig.userData.bind=tip.userData.bind=new T.Matrix4().makeTranslation(-origin.x,-origin.y,-origin.z)
+    const start=Math.max(17.875+.102*origin.x,trunkTime(origin.y)+1.195)
+    const bind=t=>[twig,tip,smooth(0,1,t)]
+    sprigs.push({twig,tip,binding,start,id,origin})
+    const end=id?z:z.clone().lerp(origin,-.108)
+    const mid=origin.clone().lerp(end,.56)
     mid.y-=rise
-    const curve=new T.CatmullRomCurve3([origin,mid,z,tip])
-    const wood=Array.from({length:11},(_,i)=>[...curve.getPoint(i/10),mix(.031,.006,i/10)])
-    s.string(twig,'#473523',WOOD,wood,{sides:7,rings:13,plume:.138,folds:5})
-    const length=origin.distanceTo(tip)
-    const k=Math.max(14,Math.floor(length*98))
+    const curve=new T.CatmullRomCurve3([origin,mid,end])
+    const wood=Array.from({length:11},(_,i)=>[...curve.getPoint(i/10),
+      id?mix(.044,.026,i/10):mix(.031,.006,i/10)])
+    s.string(twig,'#3e3026',WOOD,wood,{sides:10,rings:15,plume:.073,folds:5,bind,tint:grain})
+    const k=Math.max(14,Math.floor(origin.distanceTo(end)*53))
     for(let i=0;i<k;i++) {
-      const u=random(.14,.984),p=curve.getPoint(u),f=curve.getTangent(u)
+      const u=random(.14,.974),p=curve.getPoint(u),f=curve.getTangent(u)
       const norm=v().crossVectors(f,up).normalize()
       const side=i%2?1:-1
-      const end=p.clone().addScaledVector(norm,side*random(.027,.103)).addScaledVector(f,random(.042,.134))
-      end.y+=random(-.052,.026)
+      const q=p.clone().addScaledVector(norm,side*random(.027,.108)).addScaledVector(f,random(.042,.134))
+      q.y+=random(-.052,.026)
       s.string(twig,i%3?'#163128':'#29533b',WOOD,[
-        [...p,.005],[...p.clone().lerp(end,.62),.006],[...end,.0003],
-      ],{sides:3,rings:3})
+        [...p,.005],[...p.clone().lerp(q,.62),.006],[...q,.0003],
+      ],{sides:3,rings:3,bind:()=>bind(u)})
     }
-    if(cushion) {
-      for(const side of sides) {
-        const snow=Array.from({length:6},(_,i)=>{
-          const q=curve.getPoint(.343+i*.127)
-          q.z+=side*.021
-          q.y+=.014
-          return [...q,.004+.03*Math.sin(i/5*Math.PI),.004+.022*Math.sin(i/5*Math.PI)]
-        })
-        s.string(twig,'#a9bbc8',POWDER,snow,{sides:8,plume:.068})
+    if(cushion)for(const side of sides) {
+      const snow=Array.from({length:6},(_,i)=>{
+        const q=curve.getPoint(.28+i*.11)
+        q.z+=side*.021
+        q.y+=id?.032:.014
+        return [...q,.004+.03*Math.sin(i/5*Math.PI),.004+.022*Math.sin(i/5*Math.PI)]
+      })
+      s.string(twig,'#a9bbc8',POWDER,snow,{sides:8,plume:.068,bind:t=>bind(.28+.55*t)})
+    }
+    if(!id)return
+    const {yaw}=forks[id]
+    const bed=loaded(id,0)
+    const {back,below,radius}=handhold
+    const cross=x=>along(bed,yaw,x,below,back)
+    // 横生的短杈由爪心向下扣住。木芯向两边收细后分叉，前掌落在两支平行的着力段。
+    s.string(tip,'#3e2b1e',WOOD,[[-.119,.002],[-.097,.017],[-.081,radius],[-.049,radius],
+      [0,.029],[.049,radius],[.081,radius],[.104,.016],[.123,.001]].map(([x,r])=>[...cross(x),r]),
+    {sides:12,rings:24,side:up,tint:grain})
+    for(const side of sides){
+      const bearing=yaw+side*.103
+      const axle=along(bed,yaw,side*perchWidth,-perchRadius,0)
+      const point=(u,r=perchRadius)=>[...along(axle,bearing,0,0,u),r]
+      const fan=stem(.039,.084),h=stem(.001,.028),length=stem(.255,.312)
+      const rows=[[...cross(side*perchWidth),.022],point(-.035,.027),point(.001),point(.034),point(.073),
+        point(.099),point(.131),point(.159,.02),
+        [...along(axle,bearing,side*fan*.39,-.003,.203),.009],
+        [...along(axle,bearing,side*fan,h,length),.0003]]
+      s.string(tip,side===1?'#452f21':'#382a1e',WOOD,rows,
+        {sides:12,rings:27,side:v(Math.cos(bearing),0,-Math.sin(bearing)),tint:grain})
+      for(const [x,y,z] of [[.092,-.017,.094],[.111,-.033,.201],[fan,h,length]]) {
+        const p=along(axle,bearing,side*.017,-.011,z-.116)
+        const q=along(axle,bearing,side*x,y,z)
+        s.string(tip,'#392d23',WOOD,[[...p,.011],[...q,.001]],{sides:5,rings:3})
+        for(let i=0;i<14;i++){
+          const base=p.clone().lerp(q,stem(.19,.995))
+          const dir=stem(-.26,1.138)
+          const dest=along(base,bearing,side*dir*.066,stem(-.041,.036),stem(.028,.094))
+          s.string(tip,i%3?'#13332a':'#29503b',WOOD,[[...base,.004],[...dest,.0002]],{sides:3,rings:1})
+        }
       }
     }
   }
-  branch([1.654,1.488,2.312],[1.94,1.668,2.675],.061,true)
-  branch([1.82,1.54,2.536],[1.841,1.762,2.761],.029)
-  branch([1.081,1.469,2.417],[1.171,1.564,2.813],.035,true)
-  branch([1.134,1.522,2.677],[1.015,1.571,2.964],.034,true)
+  for(const [id,{at,yaw,sag}] of Object.entries(forks)) {
+    if(!sag)continue
+    const q=along(at,yaw,0,sag-perchRadius,-.079)
+    const a=q.clone()
+    const r=Math.hypot(a.x,a.z)
+    const d=Math.max(.12,1-.647/r)
+    a.x*=d
+    a.z*=d
+    a.y-=.124
+    branch(a.toArray(),q.toArray(),random(.025,.067),random()>.52,id)
+  }
   branch([1.342,5.327,.904],[1.792,5.471,1.561],.062,true)
-  branch([1.378,4.643,.935],[1.533,4.874,1.831],.097,true)
-  branch([1.565,4.793,1.66],[1.936,4.947,2.01],.045)
-  branch([1.56,3.179,1.472],[1.634,3.294,1.881],.029,true)
-  branch([-.3,6.733,1.287],[-.355,6.959,1.201],.019)
   branch([.015,8.354,-.005],[.253,8.676,.123],.024)
-  // 挂绳的两个转向点固定在伸出的叉枝上，球入位后右下的短枝接住脚掌。
   branch([-1.478,3.926,1.957],[-2.066,3.977,2.407],.026,true)
   branch([-.782,3.989,2.11],[-1.195,3.948,2.412],.039)
   branch([-.31,2.632,2.251],[-.936,2.571,2.427],.047,true)
-  const rig=s.finish()
-  let grown=false
-  return f=>{
+  beds.push(s.finish())
+  function update(f,b) {
     const t=f.story==null||f.story<5?24:f.story
-    rig.root.visible=t>18.426
-    if(!rig.root.visible||grown&&t>=24)return
-    for(const {twig,start} of sprigs)twig.scale.setScalar(Math.max(.0001,smooth(start,start+.597,t)))
-    grown=t>=24
-    rig.update(f.eye,f.quality)
+    const loads=b.perchStep?.loads
+    for(const rig of beds)rig.root.visible=t>=16
+    if(t<16)return
+    for(const {twig,tip,binding,start,id} of sprigs) {
+      const growth=binding?binding.update(t,twig.position,f.seed,f.reduced):smooth(start,start+.597,t)
+      twig.scale.setScalar(Math.max(.0001,growth))
+      tip.position.y=id?-forks[id].sag*(loads?.[id]??0):0
+    }
+    for(const rig of beds)rig.update(f.eye,f.quality)
   }
+  return {update,sprigs,beds}
 }
 
 const stitchVertex=/* glsl */`
@@ -321,11 +369,11 @@ export function makeWorkbench(root,plan,actors) {
   const lift=steplift(s,bin)
   for(const leg of actors.rabbit.legs)s.volume(leg.end,.055,0,.001,.066)
   s.volume(actors.rabbit.body,.128,0,.069,0)
-  const props=s.finish(),roost=roosts(root),strip=bands(root)
+  const props=s.finish(),roost=roosts(root,plan),strip=bands(root)
   function update(f,b,actors) {
     const t=f.story??80
     const {rabbit:r,squirrel:m,robin:o,deer:d,santa}=actors
-    roost(f)
+    roost.update(f,b)
     props.root.visible=t>=5&&t<40.14
     if(props.root.visible) {
       const stow=1-smooth(30.32,32.76,t)
@@ -338,10 +386,17 @@ export function makeWorkbench(root,plan,actors) {
       spool.position.y+=.17-.401*(1-pushing)
       spool.rotation.x=-t*6.68
       spool.rotation.y=-.131
-      roll.position.copy(m.arms[0].end.getWorldPosition(v())).lerp(m.arms[1].end.getWorldPosition(v()),.5)
-      roll.position.y+=.021
-      roll.rotation.set(-t*7.53,b.squirrelYaw,.061,'YXZ')
-      roll.scale.setScalar(.0001+hold(28.889,29.029,31.167,31.611,t))
+      const unreel=smooth(30.991,31.246,t)
+      const handle=m.arms[0].end.getWorldPosition(v()).lerp(m.arms[1].end.getWorldPosition(v()),.5)
+      const shoulder=m.body.localToWorld(v(-.156,.132,-.072))
+      roll.position.copy(shoulder).lerp(handle,unreel)
+      roll.rotation.set(.069-(t-31.036)*7.53*unreel,b.squirrelYaw+1.416*(1-unreel),.061,'YXZ')
+      roll.scale.setScalar(.0001+hold(28.989,29.039,31.167,31.611,t))
+      if(t>=29.013&&unreel<1){
+        const p=m.body.localToWorld(v(-.078,.218,-.016))
+        strip.add([p,shoulder.clone().add(v(0,.057,.044)),shoulder,
+          m.body.localToWorld(v(-.072,.134,-.088))],.01*(1-unreel),.003,'#984028',up,.171,true)
+      }
       props.update(f.eye,f.quality)
     }
     if(t>=5&&t<32.76){
@@ -360,10 +415,19 @@ export function makeWorkbench(root,plan,actors) {
       const size=hold(30.931,31.264,32.229,32.879,t)
       const at=(x,y,z)=>m.head.localToWorld(v(x,y,z))
       const p=roll.position.clone(),q=b.bow.clone()
-      const low=at(-.156,.014,.123).lerp(p,.79*(1-wrap))
-      const high=at(.19,.028,.029).lerp(q,.783*(1-wrap))
-      const middle=at(.064,.012+.018*Math.sin(t*12),.205).lerp(p.clone().lerp(q,.5),1-wrap)
-      strip.add([p,low,middle,high,q],.077*size,.004,'#8f2639',up,.077,true)
+      const low=at(-.151,-.119,.123).lerp(p,.79*(1-wrap))
+      const high=at(.145,-.077,.029).lerp(q,.783*(1-wrap))
+      const middle=at(.053,-.125+.01*Math.sin(t*12),.172).lerp(p.clone().lerp(q,.5),1-wrap)
+      strip.add([p,low,middle,high,q],.035*size,.004,'#8f2639',up,.077,true)
+    }
+    if(t>=31.162&&t<33.585){
+      const tug=hold(31.162,31.404,33.394,33.585,t)
+      const center=along(b.bow,.17,0,.014,.11*tug)
+      for(const [i,arm] of m.arms.entries()){
+        const pinch=arm.end.localToWorld(v(0,-.022,.022))
+        const bend=along(pinch,b.squirrelYaw,(2*i-1)*.039,.048,.032)
+        strip.add([center,bend,pinch,center],.018*tug,.0029,'#9b3042',up,-.317,true)
+      }
     }
     if(t>=45.477&&t<47.983){
       const anchor=v(-1.5,3.858,2.39)
@@ -417,5 +481,5 @@ export function makeWorkbench(root,plan,actors) {
     if(t>=53.061&&t<=62.173)reins(strip,t,d,santa)
     strip.commit()
   }
-  return {update,bin,lift}
+  return {update,bin,lift,roost}
 }
