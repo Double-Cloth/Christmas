@@ -57,6 +57,24 @@ export function titles(rig,picker,contents) {
   const caption=byId('caption'),sheet=byId('letter'),expand=byId('read')
   caption.setAttribute('aria-atomic','true')
   caption.setAttribute('aria-hidden','true')
+  caption.addEventListener('keydown',event=>{
+    // 极矮窗口里的长文可以独立滚动，空格仍暂停主片，Tab、Esc 照常切换。
+    if(caption.tabIndex===0&&['Home','End','PageDown','PageUp','ArrowDown','ArrowUp','ArrowLeft','ArrowRight','Enter'].includes(event.key)){
+      event.stopPropagation()
+      // Tab 离开探索栏即将重排。先确定首尾位置，避免重排打断浏览器的滚动动画。
+      if(event.key==='Home'||event.key==='End'){
+        event.preventDefault()
+        caption.scrollTop=event.key==='Home'?0:caption.scrollHeight
+      }
+    }
+  })
+  function captionProgress(){
+    if(caption.tabIndex!==0)return
+    const travel=caption.scrollHeight-caption.clientHeight
+    const marker=caption.offsetWidth===caption.clientWidth?100*clamp(caption.scrollTop/Math.max(1,travel))+'%':'-100px'
+    caption.style.setProperty('--progress',marker)
+  }
+  caption.addEventListener('scroll',captionProgress,{passive:true})
   sheet.setAttribute('aria-atomic','true')
   expand.setAttribute('aria-controls','letter')
   expand.setAttribute('aria-expanded','false')
@@ -193,7 +211,7 @@ export function titles(rig,picker,contents) {
     screen.set(x,0,0,x,0,-y,0,y,0,0,1,0,0,0,0,1).multiply(cameraPlane)
     sheet.style.transform='matrix3d('+screen.elements.join(',')+')'
   }
-  function paragraph(kind,pad) {
+  function paragraph(kind,pad,offset) {
     // 长文不再逢逗号强制分行。宽画面借用树边的松林，窄画面留出人物和礼物所在的中段。
     const side=innerWidth>innerHeight*1.17
     const portraitEnd=!side&&kind==='finale'
@@ -220,6 +238,27 @@ export function titles(rig,picker,contents) {
       caption.style.maxWidth=Math.floor(room)+'px'
       if(caption.offsetHeight>available)caption.style.lineHeight='1.06'
     }
+    // 浏览器的最小字号可能让整段都放不下。只在这时接收指针和键盘。
+    if(caption.offsetHeight>available){
+      const line=parseFloat(getComputedStyle(caption).lineHeight)
+      // 时间条换到上一排后，极矮的横屏有时连一行也放不下，借用下排左侧的空位。
+      const below=available<line&&area.bounds.bottom<=area.tools.top
+      const limit=below?area.tools.height:Math.max(1,Math.min(available,innerHeight*.45))
+      const rows=Math.max(1,Math.floor(limit/line))
+      const extent=Math.min(limit,Math.round(rows*line*1.12))
+      caption.classList.add('scrollable')
+      caption.tabIndex=0
+      caption.style.maxHeight=extent+'px'
+      caption.style.lineHeight=extent/rows+'px'
+      if(below){
+        caption.style.left=area.left+'px'
+        caption.style.top=area.tools.top+'px'
+        caption.style.maxWidth=Math.floor(area.tools.left-area.left-8)+'px'
+      }
+      caption.scrollTop=offset*(caption.scrollHeight-caption.clientHeight)
+      captionProgress()
+      if(below)return
+    }
     const w=caption.offsetWidth,h=caption.offsetHeight
     const beside=side&&w<=width+1
     const x=portraitEnd&&w<=width+1?innerWidth*.59:
@@ -231,7 +270,12 @@ export function titles(rig,picker,contents) {
   function place(text,kind='lower',item=null,note=false) {
     if(!text){
       caption.classList.remove('show')
-      if(previous!==null)caption.setAttribute('aria-hidden','true')
+      if(previous!==null){
+        if(caption===document.activeElement)byId('night').focus({preventScroll:true})
+        // 淡出时马上归还手势和 Tab 顺序，保留阅读位置与裁剪范围直到下一句。
+        caption.removeAttribute('tabindex')
+        caption.setAttribute('aria-hidden','true')
+      }
       previous=null
       return
     }
@@ -241,6 +285,8 @@ export function titles(rig,picker,contents) {
     const narrow=innerWidth<740,short=innerHeight<465
     let side=kind==='story'&&(short||innerWidth>innerHeight*.522)
     if(previous!==key){
+      const offset=caption.tabIndex===0&&caption.textContent===text?
+        clamp(caption.scrollTop/Math.max(1,caption.scrollHeight-caption.clientHeight)):0
       if(previous===null)caption.removeAttribute('aria-hidden')
       if(previous===null||caption.textContent!==text){
         // 让短句在标点处换行。组合后仍是原来的文本，屏幕阅读器可以一次读完。
@@ -258,11 +304,14 @@ export function titles(rig,picker,contents) {
       caption.classList.toggle('note',note)
       caption.classList.toggle('paragraph',long)
       caption.classList.toggle('beside',side)
+      caption.classList.remove('scrollable')
       caption.classList.add('show')
       caption.style.maxWidth=''
+      caption.style.maxHeight=''
       caption.style.fontSize=''
       caption.style.lineHeight=''
-      if(long)return paragraph(kind,pad)
+      if(caption.tabIndex===0)caption.tabIndex=-1
+      if(long)return paragraph(kind,pad,offset)
       let size=caption.getBoundingClientRect()
       if(kind==='story'&&!side){
         // 细长屏上，拉绳时兔脚最远落在中心下方约 0.53 幅宽处。给多行题字和底部手势区另留余量。
@@ -277,7 +326,7 @@ export function titles(rig,picker,contents) {
       const room=Math.min(area.tools.top,area.bounds.top)-12-Math.max(area.top+2,short?12:pad)
       if(size.height>room){
         caption.classList.add('paragraph')
-        return paragraph(kind,pad)
+        return paragraph(kind,pad,offset)
       }
       width=Math.ceil(size.width)
       height=Math.ceil(size.height)
