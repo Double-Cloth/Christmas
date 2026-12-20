@@ -433,15 +433,17 @@ export function actorView(act,work,entry,aspect,reduced=false,exit=entry) {
   if(!approach)return begin
   let view
   if(id==='robin'){
-    // 后半圈保留树冠与遮挡，等鸟从左侧掠出再贴近，跟到脚爪落稳。
-    const turn=smooth(.409,2.962,t),near=smooth(2.116,3.536,t)
+    // 知更鸟掠出左侧枝叶后横穿画面。先在两端留出羽翼的距离，靠近落枝时再缓缓推近。
     const point=work.robin.clone().add(v(0,.172,0))
-    const aim=v(point.x*.373,6.42+(point.y-6.42)*.59,.214).lerp(point,near)
-    const yaw=.329-.493*turn+.312*near
-    const range=mix(8.48,2.333,near)
+    const aim=path(t,[0,.874,6.079,.214],[1.011,.84,6.67,.214],[1.821,.083,7.46,.214],
+      [2.353,-1.228,6.903,.91],[2.623,-1.038,6.363,1.953],[3.017,.283,5.721,2.912],
+      [3.392,1.384,5.481,3.167],[3.771,2.137,5.607,2.464],[4.192,2.364,5.656,1.446])
+    const near=smooth(2.119,3.68,t)
+    const yaw=.18-.296*smooth(.254,2.803,t)
+    const pitch=.021-.195*smooth(.738,3.158,t)
+    const range=8.48*Math.pow(2.32/8.48,near)
     const focus=range-(point.z-aim.z)*Math.cos(yaw)-(point.x-aim.x)*Math.sin(yaw)
-    view=frame(aspect,aim,range,yaw,.02+.078*near,37-3*near,mix(6.31,1.735,near),
-      .224+.487*near,focus)
+    view=frame(aspect,aim,range,yaw,pitch,40,range*.756,.224+.487*near,focus)
   }else if(id==='rabbit'){
     // 视线在前后两枚雪印间移动，让兔子自己跳过画面，落地时镜头不跟趾尖一起刹住。
     const hop=work.rabbitHop
