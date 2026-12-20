@@ -1,7 +1,8 @@
 import { after, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { makeCamera } from '../src/camera.js'
-import { eyeOf } from '../src/cinematography.js'
+import { actorView, eyeOf } from '../src/cinematography.js'
+import { stage } from '../src/cast/staging.js'
 import { terrain } from '../src/clearing.js'
 import { planTree, span } from '../src/layout.js'
 import { v } from '../src/shared.js'
@@ -9,7 +10,7 @@ import { v } from '../src/shared.js'
 const preference={matches:false}
 globalThis.matchMedia=()=>preference
 after(()=>{delete globalThis.matchMedia})
-const point=planTree().ornaments[0].point
+const plan=planTree(),point=plan.ornaments[0].point
 const sizes=[[1366,768],[390,844],[320,960],[568,320],[768,1024]]
 const near=(a,b)=>assert(Math.abs(a-b)<1e-6,`${a} 与 ${b} 不相邻`)
 const angle=(a,b)=>Math.atan2(Math.sin(a-b),Math.cos(a-b))
@@ -260,4 +261,60 @@ test('减少动态只在两台静态机位间柔和交接，中途切换偏好�
     same(back,rig.view)
     assert.ok(!rig.moving&&!rig.focused)
   }finally{preference.matches=false}
+})
+
+test('从角色近景转到背面看纪念球，回程末帧不跳位，树冠和地面的余量全程保留',()=>{
+  for(const [id,variant,t,turn] of [
+    ['robin',0,3.45,2.48],['deer',0,1.5,-1.53],['deer',1,2.5,-1.53],
+    ['santa',2,3.1,2.48],['squirrel',1,2.1,.86],['rabbit',0,1.5,.86],
+  ])for(const [w,h]of sizes){
+    const rig=makeCamera()
+    rig.resize(w,h)
+    rig.frame(Math.PI)
+    const action={id,t,variant,box:'ivory'}
+    const aspect=w/h
+    const pose=actorView(action,stage(plan,{action,story:null,aspect}),rig.view,aspect)
+    rig.direct(pose)
+    rig.take()
+    rig.drag(turn,0)
+    const from=rig.view
+    rig.focus(point,0)
+    for(let i=1;i<=120;i++){
+      rig.update(1/60,i/60)
+      inspect(rig)
+    }
+    rig.leave(2)
+    let last=rig.view
+    for(let i=1;i<=120;i++){
+      rig.update(1/60,2+i/60)
+      inspect(rig)
+      const next=rig.view
+      if(!last.dissolve&&!next.dissolve){
+        assert.ok(eyeOf(last).distanceTo(eyeOf(next))*60<24,`${id} 在 ${i}/60 秒跳位`)
+      }
+      last=next
+    }
+    same(rig.view,from)
+    assert.ok(!rig.focused&&!rig.moving)
+  }
+})
+
+test('窄屏鸟近景与纪念球之间即使距离相近也要给焦段转换留足时间',()=>{
+  const rig=makeCamera()
+  rig.resize(320,960)
+  const aspect=1/3,action={id:'robin',variant:0,t:2.875}
+  rig.direct(actorView(action,stage(plan,{action,story:null,aspect}),rig.view,aspect))
+  rig.take()
+  const original=rig.view
+  for(const [start,go]of [[0,()=>rig.focus(point,0)],[2,()=>rig.leave(2)]]){
+    go()
+    let last=rig.view
+    for(let i=1;i<=120;i++){
+      rig.update(1/60,start+i/60)
+      assert.ok(Math.abs(rig.view.fov-last.fov)*60<20)
+      last=rig.view
+    }
+    assert.ok(!rig.moving)
+  }
+  same(rig.view,original)
 })

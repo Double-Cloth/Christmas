@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { span } from './layout.js'
 import { clamp, mix, polar, smooth, v } from './shared.js'
 
 export function minimumPitch(range,target) {
@@ -10,6 +11,7 @@ export function minimumPitch(range,target) {
 const handoff=.135
 const shortTurn=delta=>Math.atan2(Math.sin(delta),Math.cos(delta))
 const fadeTime=.174
+const closest=pose=>pose.inspection||mix(5.82,1.36,pose.macro)
 
 // 小偏角缓缓回正。大幅转动过的特写要保留两台机位，不能在上弦、触球时绕回正面。
 export function centerGift(g,reduced=false) {
@@ -93,10 +95,18 @@ export function makeCamera() {
     if(macro>0||inspecting) {
       const along=aim.x*Math.sin(yaw)+aim.z*Math.cos(yaw)
       const lateral2=aim.x*aim.x+aim.z*aim.z-along*along
-      const safety=inspecting?Math.max(1.371,3.71-aim.y*.196):3.62
-      const nearest=Math.sqrt(Math.max(0,safety**2-lateral2))-along
-      if(lateral2<safety*safety)pose.radius=Math.max(pose.radius,nearest/Math.cos(pose.pitch))
-      limitElevation(pose)
+      // 仰拍时眼点低于视线目标，按可能碰到的最低一层树枝留出同样余量。
+      const low=aim.y+Math.min(0,Math.tan(pose.pitch))*(3.62+Math.hypot(aim.x,aim.z))
+      const safety=inspecting?Math.max(1.371,3.71-aim.y*.196,span(low)+.46):3.62
+      if(lateral2>=safety*safety)return
+      const reach=Math.sqrt(safety*safety-lateral2)-along
+      // 退离枝梢后，雪坡可能要求再抬高一点。让水平净空和高度在本帧同时满足。
+      for(let i=0;i<5;i++){
+        const radius=reach/Math.cos(pose.pitch)
+        if(radius<=pose.radius+1e-8)break
+        pose.radius=radius
+        limitElevation(pose)
+      }
     }
   }
   function position() {
@@ -168,6 +178,8 @@ export function makeCamera() {
       set(a,b,incoming?1:0)
       inspection=incoming?b.inspection??0:a.inspection
     }else{
+      // 从特写进入和返回要走同一条安全边界，不能到最后一帧才允许靠近树上方。
+      inspection=a.inspection||b.inspection?mix(closest(a),closest(b),u):0
       set(a,b,u)
       state.yaw=a.yaw+turn*steer
       state.pitch=a.pitch+tilt*steer
@@ -237,16 +249,19 @@ export function makeCamera() {
       dest.macro===to.macro&&dest.aim.equals(to.aim))return
     stop()
     const delta=shortTurn(to.yaw-state.yaw),pitch=to.pitch-state.pitch
-    const reach=Math.abs(to.radius-state.radius)+to.aim.distanceTo(aim)
+    const shift=to.aim.distanceTo(aim),lens=Math.abs((to.lensBias??0)-lensBias)
+    const reach=Math.abs(to.radius-state.radius)+shift
     const swing=Math.hypot(delta,pitch)
-    if(reach+swing+Math.abs((to.lensBias??0)-lensBias)<1e-6){
+    if(reach+swing+lens<1e-6){
       set(save(),to,1)
       inspection=to.inspection??0
       if(to===from||to.macro===0)from=null
       position()
       return
     }
-    const length=Math.max(reach/17,swing/mix(1.114,.65,smooth(.342,.574,swing)),Math.abs(pitch)/.59)
+    // 特写之间的物距有时很接近，焦段与视线目标却相差很远。
+    const pan=shift/Math.max(2.9,Math.min(state.radius,to.radius))
+    const length=Math.max(reach/17,pan,lens/20,swing/mix(1.114,.65,smooth(.342,.574,swing)),Math.abs(pitch)/.59)
     const still=motion.matches
     const seconds=still?.32:.46+1.39*smooth(0,1,length)
     const split=still||swing>.59||Math.abs(pitch)>.484
