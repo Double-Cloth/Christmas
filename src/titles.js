@@ -267,7 +267,7 @@ export function titles(rig,picker,contents) {
     caption.style.left=Math.round(clamp(x,area.left,area.tools.right-w))+'px'
     caption.style.top=Math.round(Math.max(inset,y))+'px'
   }
-  function place(text,kind='lower',item=null,note=false) {
+  function place(text,kind='lower',item=null,note=false,act=null) {
     if(!text){
       caption.classList.remove('show')
       if(previous!==null){
@@ -280,9 +280,14 @@ export function titles(rig,picker,contents) {
       return
     }
     const final=kind==='finale'
-    const key=[text,kind,note,item,revision].join('|')
+    const actor=act?.id
+    const key=[text,kind,note,item,actor,act?.variant,act?.box,revision].join('|')
     const pad=Math.min(28,innerWidth*.052)
     const narrow=innerWidth<740,short=innerHeight<465
+    const aspect=innerWidth/innerHeight
+    const aside=actor&&aspect>=.52
+    const compact=short&&innerWidth<480
+    const knock=actor==='santa'&&act.variant===2
     let side=kind==='story'&&(short||innerWidth>innerHeight*.522)
     if(previous!==key){
       const offset=caption.tabIndex===0&&caption.textContent===text?
@@ -304,6 +309,7 @@ export function titles(rig,picker,contents) {
       caption.classList.toggle('note',note)
       caption.classList.toggle('paragraph',long)
       caption.classList.toggle('beside',side)
+      caption.classList.toggle('greeting',!!aside)
       caption.classList.remove('scrollable')
       caption.classList.add('show')
       caption.style.maxWidth=''
@@ -312,6 +318,11 @@ export function titles(rig,picker,contents) {
       caption.style.lineHeight=''
       if(caption.tabIndex===0)caption.tabIndex=-1
       if(long)return paragraph(kind,pad,offset)
+      if(!aside&&actor==='rabbit'){
+        caption.style.maxWidth=Math.floor(innerWidth*.531)+'px'
+        caption.style.lineHeight='1.3'
+      }
+      if(compact&&knock)caption.style.maxWidth='min(40vw, 8.25em)'
       let size=caption.getBoundingClientRect()
       if(kind==='story'&&!side){
         // 细长屏上，拉绳时兔脚最远落在中心下方约 0.53 幅宽处。给多行题字和底部手势区另留余量。
@@ -358,7 +369,22 @@ export function titles(rig,picker,contents) {
     if(kind==='gift'&&!short&&innerWidth<750)y=Math.max(pad,innerHeight*.092)
     if(kind==='gift'&&short)y=10
     if(kind==='upper'||kind==='welcome'&&short)y=short?12:Math.max(pad,innerHeight*.092)
-    if(kind==='actor')y=short?12:innerHeight*.106
+    // 从近景直到回到树下都用同一处留白，避开叠化时的树星、左侧蓬尾与中间的兔耳。
+    if(aside){
+      const edge=Math.max(pad,innerWidth*.053)
+      const low=knock&&act.box!=='ivory'&&aspect>=1.5&&!compact
+      const leftSide=actor==='robin'||actor==='rabbit'&&aspect>=1&&!compact||
+        knock&&act.box==='ivory'&&!compact||low||actor==='deer'&&act.variant&&(compact||aspect<.67)
+      x=leftSide?edge:innerWidth-edge-w
+      // 叩盒两侧都有走动，窄横屏借用树顶星右侧、鹿角上方的天光。
+      if(compact&&knock)x=innerWidth*.532
+      if(actor==='robin')y=innerHeight*.22
+      else if(low)y=innerHeight*.412
+      else y=compact?top:innerHeight*(short||innerWidth<550||knock?.036:.073)
+    }else if(actor){
+      if(actor==='rabbit')x+=innerWidth*.162
+      y=innerHeight*(actor==='robin'?.36:actor==='deer'?.701:actor==='rabbit'?.026:.048)
+    }
     if(item!==null){
       const p=picker.target(item)
       const gap=Math.max(16,innerWidth*.012)
@@ -381,12 +407,15 @@ export function titles(rig,picker,contents) {
     }
     if(note&&kind==='lower'&&bounds.top<tools.top&&innerHeight<681)y=top+2
     caption.style.left=Math.round(clamp(x,Math.max(pad,left),Math.min(innerWidth-pad,tools.right)-w))+'px'
-    caption.style.top=Math.round(clamp(y,Math.max(top+2,short?12:pad),floor))+'px'
+    const ceiling=aside&&compact?top:Math.max(top+2,short?12:pad)
+    caption.style.top=Math.round(clamp(y,ceiling,floor))+'px'
+    if(compact&&knock&&top<=6)caption.style.top='max(2px, env(safe-area-inset-top))'
   }
   function update(scene,display) {
     letter(scene.gift)
     const entry=captionFor(scene,display)
-    place(entry?.text,entry?.kind,entry?.item,entry?.note)
+    const act=entry?.kind==='actor'?scene.action??scene.tip:null
+    place(entry?.text,entry?.kind,entry?.item,entry?.note,act)
   }
   return {read,update,layout,get expanded(){return expanded},get visible(){return caption.classList.contains('show')}}
 }
