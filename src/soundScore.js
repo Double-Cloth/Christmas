@@ -136,6 +136,7 @@ function actor({id,variant,box}) {
 // 三种盒高使压雪最低点略有差别。相机还须先横移让出合影站位。
 const press={green:.072,ivory:.075,red:.064}
 const portraitPress={green:.191,ivory:.191,red:.151}
+const listenSteps={green:[2.987,3.721,4.224],ivory:[3.191,3.952],red:[3.142,3.893]}
 const unbox=[
   [.291,'grain',.51],[.637,'ribbon',.69,-.14],
   [.99,'ribbon',.64,.19],[1.34,'paper',.48,-.09],[1.467,'hook',.44,.15],
@@ -155,9 +156,10 @@ const display={
     [2.982,'rail',.43,-.33],[3.11,'rail',.59,-.26],[3.25,'rail',.51,-.1],
     [3.37,'steam',.58,-.13],[3.451,'rail',.62],[3.542,'ratchet',.54,.19],
     [3.843,'ratchet',.47,.21],[3.85,'steam',.48],[4.163,'rail',.42,.13],[4.728,'wood',.49,.13]],
-  musicBox:[[.084,'ribbon',.52],[.586,'ratchet',.53,-.18],[.857,'ratchet',.56,.194],
-    [1.148,'latch',.66],[1.689,'motor',.41,.06,55,1.26],[2.82,'ratchet',.42,-.21],
-    [3.276,'leaf',.49],[4.968,'glass',.5,-.05,78],[5.559,'glass',.42,.25,86],[5.731,'tine',.73,-.12,78]],
+  musicBox:[[.084,'ribbon',.52],[.586,'ratchet',.43,-.18],[.857,'ratchet',.49,.194],
+    [1.148,'latch',.56],[1.689,'motor',.37,.06,55,1.26],[2.953,'latch',.32,.17],
+    [4.824,'wood',.54,.23],[5.547,'glass',.39,.19,86],[5.731,'tine',.71,-.12,78],
+    [5.98,'latch',.28,-.16],[6.633,'wood',.32,.21]],
   letter:[[.089,'paper',.43],[.479,'latch',.49],[.775,'paper',.68,-.22],
     [1.369,'paper',.74,.14],[2.123,'fold',.87],[2.802,'fold',.66,-.28],
     [3.174,'fold',.59,.31],[3.643,'fold',.69,-.05],[4.079,'fold',.67,.07],
@@ -209,7 +211,8 @@ const actions={
   lever:[[.083,'latch',.54],[.294,'latch',.76]],
   station:[[.068,'hook',.58],[.201,'tine',.56,.03,81]],
   pine:[[.069,'leaf',.65],[.187,'powder',.88],[.623,'snow',.38]],
-  wind:[[.074,'ratchet',.66],[.227,'ratchet',.67],[.463,'ratchet',.57],
+  // 旋钮拧两次，八齿棘轮每次越过两齿。只在铜舌真正回落时给一声短响。
+  wind:[[.111,'tooth',.54,-.1],[.208,'tooth',.74,-.1],[.362,'tooth',.59,-.1],[.446,'tooth',.68,-.1],
     ...melody.map(([at,key],i)=>[at,'tine',i%3?.876:1,(key-78)*.018,key])],
   dome:[[.043,'glass',.56,.13,81],[.225,'powder',.6],[1.239,'powder',.32,-.14]],
   figures:[[.189,'wood',.54],[.629,'tine',.44,-.16,74],[1.051,'tine',.53,.16,78]],
@@ -272,6 +275,22 @@ export function feedbackEvent({key,n,type}) {
   return [[0,type==='ice'?'crystal':'glass',.64,Math.sin(n*2.304)*.22,pitch]]
 }
 
+function opening({id,slot='green'},reduced){
+  const rows=boxes[id]
+  if(reduced){
+    const accents=id==='musicBox'?rows.filter(([t,voice])=>t>untying&&['glass','wood','tine'].includes(voice)):[rows.at(-1)]
+    return [[.768,'ribbon',.51],[2.187,'paper',.57],...accents]
+  }
+  const at=(id==='camera'?portraitPress:press)[slot]
+  const cues=[[at,'snow',.54],...rows]
+  if(id==='musicBox'){
+    const [leave,...land]=listenSteps[slot]
+    cues.push([leave+untying,'leaf',.28,.18])
+    for(const time of land)cues.push([time+untying,'snow',.34,.2])
+  }
+  return ordered(cues)
+}
+
 // 减少动态时沿用机构自己的虚拟秒，省去密集的小声部，避免多声同时挤在同一帧。
 export function soundCues(s) {
   if(s.mode==='story')return story
@@ -281,11 +300,7 @@ export function soundCues(s) {
   const g=s.gift
   if(s.mode==='closing')return s.reduced?fold(g).filter(([,voice])=>voice==='latch'||voice==='snow'):fold(g)
   if(s.mode!=='gift')return []
-  if(!g.action){
-    if(s.reduced)return [[.768,'ribbon',.51],[2.187,'paper',.57],boxes[g.id].at(-1)]
-    const at=(g.id==='camera'?portraitPress:press)[g.slot??'green']
-    return [[at,'snow',.54],...boxes[g.id]]
-  }
+  if(!g.action)return opening(g,s.reduced)
   const a=g.action
   let rows
   if(a==='engine')rows=engine(g.state)
@@ -293,7 +308,7 @@ export function soundCues(s) {
     rows=shooting(a==='replay'?g.state.foot??1:a==='left'?-1:1,a==='replay'?2:1)
   }else rows=actions[a]??[]
   if(!s.reduced)return rows
-  if(a==='wind')return rows.filter(([,voice],i)=>voice==='tine'&&(i-3)%4===0)
+  if(a==='wind')return rows.filter(([,voice],i)=>voice==='tine'||i===1||i===3)
   if(a==='engine')return rows.filter(([,voice])=>voice==='whistle'||voice==='latch')
   return rows.filter(([at],i)=>!i||at-rows[i-1][0]>.449).slice(0,5)
 }
