@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Group } from 'three'
-import { terrain } from '../src/clearing.js'
+import { basketPressure, terrain } from '../src/clearing.js'
 import { makeGifts } from '../src/gifts.js'
 import { planTree, gifts } from '../src/layout.js'
 import { materials } from '../src/materials.js'
@@ -103,6 +103,26 @@ function vertices(actor,node,accept=()=>true) {
   assert.ok(list.length>0)
   return list
 }
+
+test('拖篮时椭圆压雪区域跟随真实篮底，踏板承重后加深，离开段落后清空',()=>{
+  const bin=cast.bench.bin
+  for(const dir of [1,-1]){
+    for(let frame=0;frame<=360;frame++){
+      const t=23.7+(dir===1?frame:360-frame)/60
+      run(t)
+      near(v().copy(basketPressure),world(bin))
+      assert.ok(basketPressure.w>=1)
+      if(t>26.71&&t<28.5)assert.ok(basketPressure.w>1.18)
+    }
+    for(const t of [33,80,null,4]) {
+      run(t)
+      assert.equal(basketPressure.w,0)
+    }
+    run(16)
+    near(v().copy(basketPressure),world(bin))
+    assert.equal(basketPressure.w,1)
+  }
+})
 
 test('雪兔正反 60 Hz 退步、起跳、剪叉翻板承重、踮脚入环和退回雪面',()=>{
   const {jump,land,depart,hook,snow}=goldBeat
