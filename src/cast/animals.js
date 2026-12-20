@@ -71,8 +71,8 @@ export function animateRabbit(a,f,b) {
   const prod=hold(8.678,9.153,9.29,9.501,t)
   const flinch=hold(9.382,9.621,9.817,10.326,t)
   const growth=hold(10.344,14.791,18.839,21.54,t)
-  const pull=hold(23.55,24.036,25.231,25.536,t)
-  const catchGold=hold(25.278,25.548,28.046,28.22,t)
+  const pull=b.tow?.contact??0
+  const catchGold=hold(25.329,25.548,28.046,28.22,t)
   const first=b.lift.on,leap=b.lift.off
   const facing=hold(25.217,25.536,25.556,25.828,t)
   const raise=hold(27.482,27.756,27.811,28.107,t)
@@ -106,14 +106,27 @@ export function animateRabbit(a,f,b) {
     +.023*Math.abs(Math.sin(gait)) *stride-.048*arc(65.05,65.528,t)+.096*(tap+pat)
   a.body.position.y-=.041*heave
   a.body.position.y+=.047*raise-.024*facing
-  a.body.rotation.set(.087+prod*.331+jump*.176-.118*catchGold+.471*facing-.163*raise+dig*.478+pull*.18-.197*support-.097*growth-tap*.08+.347*settle-.176*heave,
-    -.178*turn+.213*pull,-.051*Math.cos(gait)*stride-.199*support+.03*Math.sin(clock*1.24),'YXZ')
+  a.body.position.y-=(.033*jump+.012*Math.abs(Math.sin(gait))*stride)*pull
+  a.body.rotation.set(.087+prod*.331+jump*.176-.118*catchGold+.276*facing-.163*raise+dig*.478+pull*.058-.197*support-.097*growth-tap*.08+.347*settle-.176*heave,
+    -.178*turn,-.051*Math.cos(gait)*stride-.199*support+.03*Math.sin(clock*1.24),'YXZ')
   a.head.rotation.set(.128*idle+.27*prod-.35*flinch-.924*growth-.874*watch+.177*dig
     -.283*(jump+first)-.211*(tap+pat)+.114*pull-.226*catchGold+.041*Math.sin(clock*1.873)-.11*turn,
     -.187*idle-.411*turn-.229*catchGold-.16*globe+look*.4+.211*growth-.31*turnRight-.37*cheer,
     -.296*hold(8.268,8.627,9.044,9.513,t)+.161*idle-.168*turn+.167*acorn+.083*Math.sin(clock*1.11),'YXZ')
   a.head.position.z-=.023*catchGold+.052*globe+.038*(jump+first)*catchGold+.024*raise
   a.head.rotation.x-=.119*raise+.136*facing
+  const loose=hold(25.244,25.331,25.391,25.506,t)
+  if(pull){
+    // 雪坡两侧不一样高。爪心仍朝着横柄，肩线向握把中点转，双脚保留各自的承重点。
+    const center=b.tow.arms[0].clone().lerp(b.tow.arms[1],.5).sub(b.rabbit)
+    const twist=Math.atan2(center.x-.0495,center.z)-b.rabbitYaw
+    a.body.rotation.y+=clamp(twist*.68,-.157,.246)*pull
+    a.body.rotation.x-=.108*(1-smooth(.052,.188,b.rabbit.y-b.basket.y))*pull
+  }
+  a.head.position.y+=.026*loose
+  const recoil=hold(25.424,25.527,25.653,25.798,t)
+  a.body.rotation.x-=.102*recoil
+  a.head.position.z-=.047*loose+.029*pull+.021*recoil
   a.head.position.x+=.031*lift
   a.head.rotation.y+=.263*lift
   a.body.rotation.x-=.184*(b.cheer??0)
@@ -154,7 +167,7 @@ export function animateRabbit(a,f,b) {
   else {
     // 坡上的待机脚踩在前掌处。离地后逐渐收脚，让自由站姿、合影和听琴共用起跳点。
     const rise=f.story==null?Math.abs(b.rabbit.y-terrain(b.rabbit.x,b.rabbit.z)):1
-    const support=1-smooth(0,.069,rise+.112*(jump+stride+compress+settle))
+    const support=b.tow?smooth(23.327,23.581,t):1-smooth(0,.069,rise+.112*(jump+stride+compress+settle))
     if(support<1)animalFeet(a,true,gait,stride,jump+.711*settle,compress+prod,jump>0||photo>.29)
     if(support)b.rabbitFeet=a.legs.map((leg,i)=>{
       const side=i*2-1
@@ -181,18 +194,31 @@ export function animateRabbit(a,f,b) {
     rest.y+=.217*(b.cheer??0)+.096*snap
     rest.z+=.049*snap-.019*(b.cheer??0)
     rest.x+=side*.057*(b.cheer??0)
+    rest.y+=.069*loose
+    rest.x+=.087*loose*side
+    rest.z+=.014*loose
     if(b.rail){
       rest.z-=.064*b.rail
       rest.y+=.031*b.rail
     }
     let target, contact=0
     if(prod&&i===0){target=v(-.175,.386,.153);contact=prod}
-    if(pull){target=b.basket.clone().add(v(-.214,.332,.138+side*.087));contact=pull}
+    if(pull){
+      const release=smooth(25.244,25.329,t)
+      target=b.tow.arms[i].clone().add(v(-.0495-.067*release,.023+.072*release,0))
+      // 推到远侧的肩胛顺着推力前送，肘部仍留弯曲余量。
+      const arm=a.arms[i]
+      const guide=arm.parent.worldToLocal(target.clone()).sub(arm.upper.position)
+      const forward=.024*pull*smooth(.212,.254,guide.length())
+      arm.upper.position.addScaledVector(guide.normalize(),forward)
+      contact=pull
+    }
     if(catchGold) {
       const bend=hold(25.332,25.533,25.751,25.89,t)
       a.arms[i].upper.position.z+=.032*bend
       a.arms[i].upper.position.y+=.031*catchGold+.031*raise-.023*bend
-      target=along(b.gold,b.rabbitYaw,.112*side,-.087,-.122)
+      target=along(b.gold,b.rabbitYaw,.1142*side,-.0887,-.12445)
+      target.y+=.115*loose
       contact=catchGold
     }
     if(spindle) {
@@ -230,7 +256,16 @@ export function animateRabbit(a,f,b) {
       target.y=terrain(target.x,target.z)+.041
       contact=settle
     }
-    paws(a,i,target,rest,contact,0,onLift||brace||b.rabbitHop||cheer?1:1.175)
+    const pushing=hold(23.431,23.789,25.581,25.806,t)
+    const bend=pushing?v((.557+.84*pushing)*side,-1+.43*catchGold,-.35+.416*pushing):null
+    paws(a,i,target,rest,contact,0,onLift||brace||b.rabbitHop||cheer?1:1.175,bend)
+    const grip=hold(23.607,23.937,25.335,25.446,t)
+    if(grip){
+      const wrist=a.arms[i].end
+      const q=wrist.parent.getWorldQuaternion(new T.Quaternion()).invert()
+      q.multiply(new T.Quaternion().setFromAxisAngle(v(0,1,0),Math.PI*.5))
+      wrist.quaternion.slerp(q,grip)
+    }
     if(cheer)clap(a.arms[i],side,cheer,clapBeat)
     if(catchGold)cradle(a.arms[i],b.gold,b.rabbitYaw,catchGold)
     if(globe)cradle(a.arms[i],b.globe,b.rabbitYaw,globe*(1-lift))

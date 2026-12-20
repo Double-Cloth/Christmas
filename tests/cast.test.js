@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { Group, Raycaster, Scene } from 'three'
+import { Group, Raycaster, Scene, Triangle } from 'three'
 import { basketPressure, terrain } from '../src/clearing.js'
 import { makeGifts } from '../src/gifts.js'
 import { makeContents } from '../src/contents.js'
@@ -21,6 +21,7 @@ import { capLift, pressureUniforms } from '../src/cast/pressure.js'
 import { along, blocking, goldBeat, hold, liftFrame, parcelBeat } from '../src/cast/blocking.js'
 import { hoofContact, hoofOffset, trot } from '../src/cast/riders.js'
 import { handles, handoff, uncover } from '../src/cast/carry.js'
+import { cup, drawbar } from '../src/cast/tow.js'
 import { landTime } from '../src/wrapping.js'
 import { forks, handhold, loaded, perchRadius, perchWidth } from '../src/cast/climb.js'
 import { rigging } from '../src/cast/hoist.js'
@@ -663,6 +664,105 @@ test('雪兔拍爪两声落在掌垫上，腕肘各居一侧',()=>{
     for(const t of clapTime){
       assert.ok(sweep(t)<.0005)
       assert.ok(sweep(t-.072)>.105&&sweep(t+.076)>.105)
+    }
+  }
+})
+
+// 托圈近旁有备用球、黄铜小帽、剪叉和抬球轴，直接用最终合批的三角面检查净空。
+function basketSkin(bin) {
+  const mesh=bin.parent.parent.children.filter(n=>n.isMesh)
+  const joints=new Map()
+  bin.traverse(n=>joints.set(n.userData.bone,{node:n,faces:[]}))
+  for(const {geometry} of mesh){
+    const {position,bone}=geometry.attributes
+    const indices=geometry.index.array
+    for(let i=0;i<indices.length;i+=3){
+      const part=joints.get(bone.getX(indices[i]))
+      if(part)part.faces.push(new Triangle(...[0,1,2].map(j=>v().fromBufferAttribute(position,indices[i+j]))))
+    }
+  }
+  const q=v(),p=v()
+  return (at,r,seat)=>{
+    let touch=Infinity,space=Infinity
+    for(const {node,faces} of joints.values()){
+      node.worldToLocal(p.copy(at))
+      let min=Infinity
+      for(const face of faces)min=Math.min(min,p.distanceToSquared(face.closestPointToPoint(p,q)))
+      if(node===seat)touch=Math.sqrt(min)-r
+      else space=Math.min(space,Math.sqrt(min)-r)
+    }
+    return {touch,space}
+  }
+}
+
+test('雪兔五跳推篮时双腕压住提耳，松爪后托圈升球并水平收回',()=>{
+  const {bin,levers,rockerSeat}=cast.bench
+  const inspect=basketSkin(bin)
+  const face=[rabbit.head,rabbit.nose].map(node=>({node,skin:vertices(rabbit,node)}))
+  const heels=rabbit.legs.map(leg=>vertices(rabbit,leg.end,p=>p.y<-.006))
+  const palms=rabbit.arms.map(arm=>vertices(rabbit,arm.end))
+  const radius=plan.ornaments[22].radius,pt=v()
+  const steps=[[24.117,24.472],[24.513,24.695],[24.731,24.912],[24.954,25.244],[25.298,25.538]]
+  const times=Array.from({length:155},(_,i)=>23.6+i/60)
+  times.push(...steps.flat(),23.937,25.302,25.55,25.765,26.118)
+  times.sort((a,b)=>a-b)
+  for(const dir of [1,-1]){
+    const last=[null,null]
+    for(const t of dir===1?times:[...times].reverse()){
+      const b=run(t)
+      const jumping=steps.some(([a,z])=>t>a&&t<z)
+      const {seat}=rockerSeat
+      const axis=seat.localToWorld(v(0,1,0)).sub(world(seat))
+      near(axis,v(0,1,0))
+      for(const link of rockerSeat.levers){
+        const end=seat.worldToLocal(link.localToWorld(v(cup.length,0,0)))
+        near(end,link.position.clone().sub(cup.base))
+      }
+      const gap=seat.worldToLocal(b.gold.clone())
+      const contact=Math.hypot(gap.y,cup.radius-Math.hypot(gap.x,gap.z))-radius-cup.wire
+      const {touch,space}=inspect(b.gold,radius,seat)
+      assert.ok(touch>=0&&space>.003&&Number.isFinite(space))
+      if(t<=25.55)assert.ok(touch<.0002)
+      if(t>=25.3)for(const {node,skin} of face){
+        const center=node.worldToLocal(b.gold.clone())
+        for(const p of skin)assert.ok(p.distanceTo(center)>radius+.004,'接球时给鼻尖和两颊留出间距 '+t)
+      }
+      if(t<=25.55)assert.ok(Math.abs(contact)<.00001)
+      else assert.ok(contact>0)
+      if(t<=25.302||t>=26.118)near(world(seat).sub(world(bin)),v(.038,.295-cup.height,.053))
+      if(t===25.55)assert.ok(world(seat).y>world(bin).y+.27)
+      if(t>25.55)continue
+      for(const [i,leg] of rabbit.legs.entries()){
+        const mark=b.rabbitFeet[i],spot=leg.end.localToWorld(leg.pad.clone())
+        assert.equal(mark.kind,jumping?'air':'snow')
+        assert.equal(mark.weight,jumping?0:1)
+        assert.equal(leg.upper.userData.stretch,1)
+        let height=Infinity
+        for(const p of heels[i]){
+          pt.copy(p).applyMatrix4(leg.end.matrixWorld)
+          height=Math.min(height,pt.y-terrain(pt.x,pt.z))
+        }
+        if(jumping){
+          last[i]=null
+          assert.ok(height>-.01)
+        }else{
+          near(spot,mark.point,.001)
+          if(last[i])near(spot,last[i],.001)
+          last[i]=spot
+          assert.ok(Math.abs(height)<.01)
+        }
+        const arm=rabbit.arms[i]
+        assert.equal(arm.upper.userData.stretch,1)
+        if(t<23.937||t>25.244)continue
+        const pivot=levers[i],bar=pivot.localToWorld(v(-drawbar.length,0,0))
+        near(bar,b.tow.arms[i])
+        let min=Infinity
+        for(const p of palms[i]){
+          pt.copy(p).applyMatrix4(arm.end.matrixWorld).sub(bar)
+          min=Math.min(min,Math.hypot(pt.x,pt.y,Math.max(0,Math.abs(pt.z)-.046))-drawbar.radius)
+        }
+        assert.ok(Math.abs(min)<.001,'掌垫与提耳相距 '+min+'，原片 '+t)
+      }
     }
   }
 })

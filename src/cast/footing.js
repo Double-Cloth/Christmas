@@ -4,6 +4,7 @@ import { terrain } from '../clearing.js'
 import { along, arc, goldBeat, ground } from './blocking.js'
 import { forks, loaded, perchWidth } from './climb.js'
 import { braceStep, rigging } from './hoist.js'
+import { pickup } from './tow.js'
 
 // 先锁定前掌的世界坐标，再绕前掌抬跟。每次从当前秒重算，暂停逆拖都不依赖上一帧。
 export function snowNormal(x,z,h=.016) {
@@ -61,7 +62,8 @@ export function basketSteps(a,b,t) {
   const {jump,land,depart,snow}=goldBeat
   const {standing,angle,toe,exit}=b.lift
   const weight=1-Math.min(1,b.lift.on+b.lift.off)
-  a.base.position.y+=.038*toe
+  // 最后一跳的屈膝反应贯穿扶球交接点，避免切换支撑表时骨盆突然回弹。
+  a.base.position.y+=.038*toe-.021*arc(25.538,25.665,t)
   const soles=[]
   for(const [i,leg] of a.legs.entries()){
     const side=i*2-1
@@ -69,7 +71,7 @@ export function basketSteps(a,b,t) {
     if(t<land){
       const start=25.571+i*.211,end=start+.185
       const step=smooth(start,end,t)
-      const p=ground(-3.055,2.587).lerp(ground(-3.223,2.591),step)
+      const p=pickup.clone().lerp(ground(-3.223,2.591),step)
       const mark=footTarget(leg,p,mix(1.637,1.771,step),side,'snow',.094)
       if(t>start&&t<end){
         mark.point.y+=.048*arc(start,end,t)
