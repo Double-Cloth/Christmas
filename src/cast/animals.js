@@ -215,7 +215,7 @@ export function animateSquirrel(a,f,b) {
   const globe=hold(41.219,41.507,rigging.release,47.928,t)
   const riding=t>=41.284&&t<=47.763
   const lift=hold(45.482,45.929,47.436,47.768,t)
-  const star=hold(48.368,48.651,51.671,52.086,t)
+  const star=hold(48.298,48.645,52.112,52.324,t)
   const assist=hold(67.832,68.16,70.24,70.83,t)
   const duck=hold(68.548,68.86,69.382,69.677,t)
   const tumble=arc(69.493,69.927,t)
@@ -228,7 +228,7 @@ export function animateSquirrel(a,f,b) {
   a.cone.position.set(0,.16,.183)
   a.cone.scale.setScalar(Math.max(.0001,cozy))
   a.cone.rotation.y=clock*.92
-  const bearing=Math.max(ice,red,globe)
+  const bearing=Math.max(ice,red,globe,star)
   a.head.position.z-=.024*ice+.067*globe+.037*grab+.021*peek
   a.head.position.y+=.024*peek
   a.body.rotation.set(.061+.38*stride*(1-.966*bearing)+.504*tumble+.011*ice-.047*globe-.253*star+.12*tug+.156*grab-.117*peek-.119*recover,
@@ -254,6 +254,18 @@ export function animateSquirrel(a,f,b) {
   a.head.rotation.x+=.117*climbing
   a.head.position.z-=.067*bow
   a.body.rotation.x-=.159*tug
+  if(star){
+    // 先向后收颏，再抬肩抵住套筒。落座时只屈肘，不让足下的叉枝跟着金星升降。
+    const high=hold(50.914,51.122,51.177,51.442,t)
+    a.head.position.z-=.054*star
+    a.head.rotation.x+=.233*star
+    a.head.rotation.y+=.531*hold(50.781,51.132,52.091,52.416,t)
+    a.body.rotation.x+=.111*star
+    for(const arm of a.arms){
+      arm.upper.position.z+=.042*star
+      arm.upper.position.y+=(.016+.052*high)*star
+    }
+  }
   a.body.rotation.y+=.197*bow
   a.body.position.y+=.077*hold(47.258,47.336,47.385,47.506,t)
   if(globe){
@@ -294,6 +306,9 @@ export function animateSquirrel(a,f,b) {
   a.tail[0].rotation.x+=.628*cozy
   a.tail[1].rotation.x+=.194*cozy
   a.tail[0].rotation.z+=-.84*cozy-.194*grab+.329*star+.433*ice
+  const onTop=hold(50.716,51.072,52.181,52.486,t)
+  a.tail[0].rotation.y+=1.061*onTop
+  a.tail[0].rotation.z-=.312*onTop
   const board=hold(44.327,44.724,45.37,45.956,t)
   const tuck=hold(44.979,45.183,45.862,46.263,t)
   a.tail[0].rotation.x+=.241*board-.471*tuck
@@ -343,7 +358,14 @@ export function animateSquirrel(a,f,b) {
       a.arms[i].upper.position.z+=.029*globe
       contact=globe
     }
-    if(star){target=along(b.star,0,side*.041,-.371,.038);contact=star}
+    if(star){
+      rest.y+=.056*star-.069*star*(route?.air??0)
+      rest.z-=.054*star
+      if(b.starGrip){
+        target=along(b.starRig.sleeve,b.squirrelYaw,side*.059,0,-.043)
+        contact=b.starGrip
+      }
+    }
     if(assist){
       target=along(b.boxes[1],gifts[1].yaw,.032+.069*side+.067*duck,1.122,.074+.033*duck)
       contact=assist
@@ -361,6 +383,7 @@ export function animateSquirrel(a,f,b) {
     if(red)cradle(a.arms[i],b.red,b.squirrelYaw,red)
     if(ice)cradle(a.arms[i],b.ice,b.squirrelYaw,ice)
     if(globe)cradle(a.arms[i],b.globe,b.squirrelYaw,globe)
+    if(b.starGrip)cradle(a.arms[i],b.starRig.sleeve,b.squirrelYaw,b.starGrip)
   }
 }
 

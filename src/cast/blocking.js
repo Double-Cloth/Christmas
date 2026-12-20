@@ -1,7 +1,8 @@
 import { clamp, mix, polar, smooth, TAU, v } from '../shared.js'
 import { gifts, span } from '../layout.js'
-import { climb, forks, station } from './climb.js'
+import { climb, climbCrown, forks, station } from './climb.js'
 import { hoist } from './hoist.js'
+import { guideStar } from './star.js'
 import { along, arc, ground, hold, path, pose } from './track.js'
 
 export { along, arc, ground, hold, path, pose }
@@ -106,13 +107,11 @@ function deliver(t,plan,basket) {
   const ice=plan.ornaments[ICE].point.clone()
   const globe=plan.ornaments[0].point.clone()
   const bow=plan.ornaments[3].point.clone()
-  const star=path(t,[48.5,2.24,5.39,1.629],[49.48,1.683,7.062,1.418],
-    [50.53,.707,8.981,.723],[51.145,.026,9.596,.098],[51.48,.003,9.442,0])
-  return {gold,red,ice,bow,globe,star}
+  return {gold,red,ice,bow,globe,...guideStar(t)}
 }
 
 // 以灯座曲线的参数定位铜线末端；鸟只沿平滑的外沿飞，给喙与枝尖留出弧垂。
-function flight(t,star) {
+function flight(t,starRig) {
   const f=clamp((t-35.25)/4.55)
   const wire=f-(Math.sin(TAU*f)/TAU)*.57
   const q=wire*(.69+.31*wire), a=q*TAU*4.47
@@ -130,13 +129,10 @@ function flight(t,star) {
   }else{
     bird=path(t,[39.8,...tip],[40.272,-2.267,7.49,.553],[40.949,-3.722,3.776,2.74],
       [41.448,-2.503,2.563,2.27],[41.85,-2.162,2.321,2.177],[45.3,-2.162,2.321,2.177],
-      [46.24,-2.23,3.038,2.829],[47.16,-1.573,4.305,2.614],[47.713,-1.41,4.383,2.415],
-      [48.5,2.36,6.213,1.695],[51.6,.33,10.095,.088],[52.248,-.478,9.43,.22],[53.19,-.483,8.129,.282],
+      [46.24,-2.23,3.038,2.829],[47.16,-1.573,4.305,2.614],[47.813,-1.313,6.257,2.512],
+      [48.5,2.36,6.213,1.695],[51.6,.33,10.23,.088],[52.097,-.393,10.241,.698],[52.46,-.771,9.39,.312],[53.19,-.483,8.129,.282],
       [55,-.483,8.129,.282],[57.546,1.698,6.376,1.766],[58.35,1.697,5.708,1.754])
-    if(t>=48.5 && t<52.248) {
-      const up=hold(48.5,48.91,51.49,52.248,t)
-      bird.lerp(star.clone().add(v(.145+.092*Math.sin(t*7),.82+.052*Math.sin(t*11),.049)),up)
-    }
+    if(starRig)bird.lerp(starRig.beak,starRig.weight)
     yaw=pose(t,[39.8,-1.749],[40.9,.554],[41.71,1.269],[45.3,1.269],[47.78,.179],
       [48.7,1.17],[50.73,-.622],[51.96,-1.79],[53.3,.904],[55,1.09],[57.77,-1.037],[58.35,-.451])
   }
@@ -175,7 +171,7 @@ export function blocking(plan,t=80,aspect=16/9) {
   const spool=onSnow(path(t,[33.42,-2.154,0,2.412],[34.74,-1.19,0,2.763],[36.37,-.362,0,3.176],
     [39.081,-.151,0,3.081],[40,-.034,0,2.793]))
   const work=deliver(t,plan,basket)
-  const air=flight(t,work.star)
+  const air=flight(t,work.starRig)
   const boxes=parcels(t)
   const deerPath=deerRoute(t,aspect)
   const {p:deer,yaw:deerYaw}=deerPath
@@ -197,11 +193,7 @@ export function blocking(plan,t=80,aspect=16/9) {
     [15.37,1.78],[20.23,2.176],[23.47,1.823],[24.9,.114],[25.59,1.219],[26.45,1.432],[27.88,1.754],[28.889,.767],
     [34.02,1.902],[37.03,1.934],[39.56,1.347],[41.281,1.316],[45.542,1.354],[47.819,2.326],
     [55.892,1.094],[63.708,.641],[65.118,1.046],[66.168,1.317],[67.482,.642],[68.622,.461])
-  const squirrel=path(t,[41.645,-.913,.124,3.301],[45.649,-.913,.112,3.301],
-    [46.664,-1.102,1.946,3.041],[47.61,-1.188,2.766,2.485],[48.238,.363,4.203,2.441],
-    [48.543,1.998,4.793,1.797],[49.506,1.436,6.513,1.468],[50.544,.529,8.319,.865],
-    [51.232,.255,8.904,.177],[51.68,.263,8.784,.133],[52.442,.41,8.111,.379],
-    [54.771,.41,8.111,.379],[58.21,...forks.home.at],[66.054,...forks.home.at],
+  const squirrel=path(t,[58.21,...forks.home.at],[66.054,...forks.home.at],
     [66.634,1.11,1.238,3.372],[67.121,-.205,1.207,3.618],[67.447,.054,1.801,3.884],
     [67.857,.944,1.936,4.168],[68.058,1.271,1.768,3.918],
     [69.63,1.602,.816,1.204],[70.423,1.595,.824,1.206],[71.274,1.789,1.684,2.322],[72.838,...forks.home.at])
@@ -212,34 +204,24 @@ export function blocking(plan,t=80,aspect=16/9) {
     q.y+=.163*arc(67.527,68.017,t)
     squirrel.lerp(q,hold(67.447,67.882,70.423,71.274,t))
   }
-  let squirrelYaw=pose(t,[41.704,4.931],[45.754,4.881],[47.682,4.714],[48.73,2.269],[49.787,2.306],
-    [50.492,2.56],[51.235,4.212],[52.76,6.714],[54.074,7.324],[59.31,5.76],[66,5.762],
+  let squirrelYaw=pose(t,[58.21,forks.home.yaw],[66,5.762],
     [67.996,4.557],[69.838,4.529],[70.458,5.51],[72.841,5.731])
-  // 先约束物件轨迹，再让承重者的重心跟随握点。预留吻部厚度与手掌接触深度。
-  const carry=(prop,who,yaw,forward,w,height)=>{
-    if(w<=0)return
-    const aim=along(prop,yaw,0,0,-forward)
-    aim.y=height??who.y
-    who.lerp(aim,w)
-  }
   const lift=liftBasket(t,basket,plan.ornaments[GOLD],rabbit,rabbitYaw,work.gold)
   rabbitYaw=lift.yaw
-  carry(work.star,squirrel,squirrelYaw,.279,hold(48.334,48.588,51.718,52.097,t),work.star.y-.748)
   const rig=t>=39.46&&t<48.52?hoist(t,plan.ornaments[0]):null
   if(rig) {
     const w=hold(39.46,39.84,47.811,48.52,t)
     rabbit.lerp(rig.rabbit,w)
     rabbitYaw=mix(rabbitYaw,1.318,w)
     work.globe.copy(rig.ball)
-    if(t>=41.284) {
-      const release=1-smooth(47.763,48.142,t)
-      squirrel.lerp(rig.rider,release)
-      squirrelYaw=mix(squirrelYaw,rig.yaw,release)
+    if(t>=41.284&&t<47.763) {
+      squirrel.copy(rig.rider)
+      squirrelYaw=rig.yaw
     }
   }
   let perch
-  if(t>=29.013&&t<41.284){
-    perch=climb(t,work,plan)
+  if(t>=29.013&&t<41.284||t>=47.763&&t<58.21){
+    perch=t<41.284?climb(t,work,plan):climbCrown(t)
     squirrel.copy(perch.position)
     squirrelYaw=perch.yaw
   }else if(t>=72.838||t>=58.21&&t<=66.054)perch=station('home')

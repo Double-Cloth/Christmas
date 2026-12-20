@@ -3,6 +3,7 @@ import { bow, etching, joinParts, ring, sphere, starPoint, tube, polygon } from 
 import { attribute, common, group, mesh, surface, TAU, v, shader, clamp, smooth, up, random, uniforms } from './shared.js'
 import { GOLD, RED, ICE, goldBeat, goldLoad, hold } from './cast/blocking.js'
 import { globeLoad, rigging } from './cast/hoist.js'
+import { guideStar, starBeat } from './cast/star.js'
 import { reflection, worldVertex } from './materials.js'
 
 function faces(triangles) {
@@ -20,7 +21,7 @@ function faces(triangles) {
 
 function makeStar(parent,m) {
   const g=group(parent,v(.003,9.442,0))
-  g.rotation.y=-.087
+  g.rotation.y=starBeat.yaw
   const main=[],border=[]
   const eye=shader(worldVertex,reflection+/* glsl */`
     void main(){
@@ -61,9 +62,12 @@ function makeStar(parent,m) {
   }
   mesh(g,faces(main),m.star)
   mesh(g,faces(border),m.edging)
-  const sleeve=mesh(g,new T.CylinderGeometry(.038,.052,.231,20),m.metal,v(0,-.333,0))
+  // 下口外翻、内壁渐收。顶芽穿过整段管腔，抵住上端内肩，金属外壁不贯穿木料。
+  const profile=[[.045,-.4485],[.052,-.4485],[.052,-.443],[.038,-.222],[.038,-.2175],
+    [0,-.2175],[0,-.277],[.031,-.277],[.031,-.333],[.039,-.431],[.045,-.4485]]
+  mesh(g,new T.LatheGeometry(profile.map(([r,y])=>new T.Vector2(r,y)),32),m.metal)
   for(const y of [-.255,-.41,-.44]){
-    mesh(g,ring(.05,.006),m.edging,v(0,y,0)).rotation.x=Math.PI/2
+    mesh(g,ring(y===-.255?.041:.05,.006),m.edging,v(0,y,0)).rotation.x=Math.PI/2
   }
   mesh(g,etching(.027),m.bronze,v(0,-.353,.049))
   joinParts(g)
@@ -307,11 +311,11 @@ export function makeOrnaments(scene,plan,m) {
   function update(time,hoverIndex=-1,reduced=false,story=null,work=null) {
     const past=story!=null&&story>=5&&story<54
     const t=past?story:80
-    star.visible=t>=48.5
-    if(work)star.position.copy(work.star)
-    const s=t-51.48
-    star.rotation.y=-.087+(s<0?(1-smooth(48.5,51.51,t))*3.69:0)
-    star.rotation.z=s<0?-.133*(1-smooth(50.4,51.48,t)):.061*Math.sin(15*s)*Math.exp(-5.12*s)
+    star.visible=t>=starBeat.enter
+    const flight=work??guideStar(t)
+    star.position.copy(flight.star)
+    if(flight.starRig)star.rotation.copy(flight.starRig.rotation)
+    else star.rotation.set(0,starBeat.yaw,0)
     trinket.visible=t>=38.4
     for(const e of entries) {
       const {item,pivot,index:i}=e
