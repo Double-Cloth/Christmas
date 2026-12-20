@@ -236,7 +236,7 @@ export function titles(rig,picker,contents) {
     const key=[text,kind,note,item,revision].join('|')
     const pad=Math.min(28,innerWidth*.052)
     const narrow=innerWidth<740,short=innerHeight<465
-    const side=kind==='story'&&short
+    const side=kind==='story'&&(short||innerWidth>innerHeight*.522)
     if(previous!==key){
       if(previous===null)caption.removeAttribute('aria-hidden')
       if(previous===null||caption.textContent!==text){
@@ -268,7 +268,11 @@ export function titles(rig,picker,contents) {
     const w=width,h=height
     let floor=Math.min(tools.top,bounds.top)-h-12
     let x=(innerWidth-w)/2,y=innerHeight-h-Math.max(28,innerHeight*.051)
-    if(side){x=Math.max(left,pad);y=top+6}
+    // 取景中段的兔脚落在字幕左端，宽屏借用左侧空林；细长竖屏保留雪地题字。
+    if(side){
+      x=Math.max(left,short?pad:innerWidth*.074)
+      y=Math.max(top+6,short?0:innerHeight*(innerWidth<innerHeight?.068:.158))
+    }
     if(final) {
       // 尾镜拉远时星星从左上移回中央，竖屏将整句留在右侧天光里。
       if(innerWidth/innerHeight<=.6){

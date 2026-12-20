@@ -6,7 +6,9 @@ import { actorView, eyeOf, giftView, storyView, veilAt, wishView } from '../src/
 import { growFir, trunkHeight, trunkPoint, trunkTime } from '../src/branches.js'
 import { planTree, stringLights } from '../src/layout.js'
 import { blocking } from '../src/cast/blocking.js'
+import { rigging } from '../src/cast/hoist.js'
 import { stage } from '../src/cast/staging.js'
+import { makeCast } from '../src/cast/index.js'
 import { v, wishLanding } from '../src/shared.js'
 import { makePaths, starTips } from '../src/magic.js'
 import { terrain } from '../src/clearing.js'
@@ -21,6 +23,10 @@ import { makeContents } from '../src/contents.js'
 globalThis.matchMedia=()=>({matches:false})
 after(()=>{delete globalThis.matchMedia})
 
+const storySizes=[
+  [1366,768,78],[390,844,149],[568,320,77],[320,960,125],[768,1024,78],[1920,1080,78],
+  [740,500,125],[375,550,133],[1024,768,78],[720,720,125],[844,390,77],[384,640,127],
+]
 const sizes=[[1920,1080],[390,844],[320,960],[812,375]]
 const near=(a,b,eps=1e-5)=>assert(Math.abs(a-b)<eps,`${a} 与 ${b} 之差应小于 ${eps}`)
 function verify(view){
@@ -137,7 +143,15 @@ test('主片按实际秒检查角速度和机位连续性，剪接两端停稳�
         }
         previous=view
       }
-      assert.equal(fades,7)
+      assert.equal(fades,6)
+      // 起吊至登顶改为连续机位，余下六次交接逐一查验两侧的取景。
+      for(const [a,b]of [[24.05,24.53],[29.117,29.46],[33.701,34.078],[39.722,40.088],[51.979,52.436],[72.1,72.302]]){
+        const mid=sample((a+b)*.5),{dissolve,...current}=mid
+        near(dissolve.weight,.5)
+        assert.deepEqual(dissolve.view,sample(a))
+        assert.deepEqual(current,sample(b))
+      }
+      for(let i=0;i<=12*rate;i++)assert.ok(!sample(40.1+i*.98/rate).dissolve)
       for(const [a,b]of [[22.75,24.05],[51.381,51.979],[72.302,72.792]]) {
         assert.deepEqual(sample(a),sample(b))
         assert.deepEqual(sample(a),sample((a+b)/2))
@@ -149,7 +163,7 @@ test('主片按实际秒检查角速度和机位连续性，剪接两端停稳�
 
 test('减动叠化两侧都能容纳继续拔高的树梢，底部按横屏和竖屏安全区留地',()=>{
   const plan=planTree(),rig=makeCamera()
-  for(const [w,h,room]of [[568,320,77],[740,500,125],[1366,768,78],[390,844,149],[320,960,125],[768,1024,78],[1920,1080,78]]){
+  for(const [w,h,room] of storySizes){
     rig.resize(w,h,room)
     const front=rig.front()
     for(let i=0;i<=600;i++){
@@ -312,6 +326,90 @@ test('二十分钟风场各次主峰间隔保持在 15 到 35 秒之间',()=>{
     peak++
   }
   assert(peak>=50)
+})
+
+test('托球中段到松爪保留上下滑轮、环、脚蹬与雪地上的双脚',()=>{
+  const plan=planTree(),rig=makeCamera()
+  for(const [w,h,room]of storySizes){
+    rig.resize(w,h,room)
+    const front=rig.front()
+    for(const reduced of [false,true]){
+      for(let i=0;i<=72;i++){
+        const t=46.5+(rigging.release-46.5)*i/72
+        const b=blocking(plan,t,w/h),r=b.rig
+        const shot=storyView(t,front,front,w/h,reduced,h,room)
+        for(const view of [shot,shot.dissolve?.view]){
+          if(!view)continue
+          rig.direct(view)
+          for(const p of [r.pin,r.guide,r.anchor,r.loop,r.bar,r.ball,b.squirrel,b.rabbit]){
+            const q=p.clone().project(rig.camera)
+            const top=(1-q.y)*h/2
+            assert.ok(Math.abs(q.x)<.94&&top>h*.05&&h-top>room+8,
+              `${w}×${h} 第 ${t} 秒 ${p.toArray()} 距顶 ${top}，距栏 ${h-top-room}`)
+          }
+        }
+      }
+    }
+  }
+})
+
+test('脚蹬展开至起升，尾尖回勾和蹲身蓄力均在安全区内',()=>{
+  const plan=planTree(),rig=makeCamera(),p=v(),q=v()
+  growFir(plan)
+  const cast=makeCast(new Group(),{},plan)
+  const {squirrel}=cast.actors
+  const bones=squirrel.mat.uniforms.bones.value
+  for(const [w,h,room] of storySizes){
+    rig.resize(w,h,room)
+    const front=rig.front()
+    for(const reduced of [false,true]){
+      for(const t of [44.85,rigging.enter,45.06,45.12,45.14,45.19,rigging.board,rigging.rise]){
+        const shot=storyView(t,front,front,w/h,reduced,h,room)
+        cast.update({story:t,time:t,eye:rig.camera.position,aspect:w/h,reduced,quality:1})
+        for(const view of [shot,shot.dissolve?.view]){
+          if(!view)continue
+          rig.direct(view)
+          let gap=Infinity
+          for(const block of squirrel.blocks){
+            const {position,bone}=block.geometry.attributes
+            for(let i=0;i<position.count;i++){
+              p.fromBufferAttribute(position,i).applyMatrix4(bones[bone.getX(i)])
+              const weight=bone.getZ(i)
+              if(weight)p.lerp(q.fromBufferAttribute(position,i).applyMatrix4(bones[bone.getY(i)]),weight)
+              p.project(rig.camera)
+              gap=Math.min(gap,(1-Math.abs(p.x))*w/2,(1-p.y)*h/2,(1+p.y)*h/2-room)
+            }
+          }
+          assert.ok(gap>9,`${w}×${h} 第 ${t} 秒松鼠距边仅 ${gap} 像素`)
+        }
+      }
+    }
+  }
+})
+
+test('连续跟住吊架起跳和扶星落脚，减动交接的两幅机位均保留承重点',()=>{
+  const rig=makeCamera(),plan=planTree()
+  for(const [w,h,room] of storySizes){
+    rig.resize(w,h,room)
+    const front=rig.front()
+    for(const reduced of [false,true]){
+      for(let i=0;i<=254;i++){
+        const t=47.736+i/60,b=blocking(plan,t,w/h)
+        const shot=storyView(t,front,front,w/h,reduced,h,room)
+        for(const view of [shot,shot.dissolve?.view]){
+          if(!view)continue
+          rig.direct(view)
+          const points=[b.squirrel]
+          if(t>=47.92)points.push(b.star,b.bird)
+          for(const point of points){
+            const p=point.clone().project(rig.camera)
+            assert.ok(Math.abs(p.x)<.94&&p.y<.964&&(1+p.y)*h/2>room+6,
+              `${w}×${h} 第 ${t} 秒 ${point.toArray()} 越界 ${p.toArray()}`)
+          }
+        }
+      }
+    }
+  }
 })
 
 test('空球对准远窗期间横竖共用眼点和视线，窗口宽度只改变视场',()=>{
@@ -518,4 +616,3 @@ test('五位伙伴从树背面唤起时不绕树急转，叠化两侧任意一�
     }
   }
 })
-
