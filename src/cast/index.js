@@ -59,7 +59,7 @@ export function makeCast(scene,mats,plan) {
   }
   const entries=Object.entries(actors)
   const grounding=makeGrounding(root)
-  const bench=makeWorkbench(root)
+  const bench=makeWorkbench(root,plan,actors)
   const weather=makeWeather(root)
   const pressure=makePressure(plan)
   const mirror=makeMirror(root,actors.squirrel,plan.ornaments[20])
@@ -98,5 +98,5 @@ export function makeCast(scene,mats,plan) {
     return b
   }
   update({time:0,story:null,aspect:16/9})
-  return {root,actors,update,reflect:mirror.align}
+  return {root,actors,bench,update,reflect:mirror.align}
 }

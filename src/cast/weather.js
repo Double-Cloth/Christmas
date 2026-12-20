@@ -1,7 +1,7 @@
 import * as T from 'three'
 import { clamp, common, instances, mesh, sequence, shader, smooth, TAU, uniforms, v } from '../shared.js'
 import { terrain } from '../clearing.js'
-import { along, arc, hold } from './blocking.js'
+import { along, arc, goldBeat, hold } from './blocking.js'
 
 const pearl=0, powder=1, mist=2, spark=3, flare=4, flake=5
 const grainVertex=/* glsl */`
@@ -241,11 +241,11 @@ export function makeWeather(root) {
       }
     }
     if(r.root.visible) {
-      for(const start of [8.172,8.721,9.742,28.515])field.spray(b.rabbit,t-start,18,b.rabbitYaw,.738)
+      for(const start of [8.172,8.721,9.742,goldBeat.snow])field.spray(b.rabbit,t-start,18,b.rabbitYaw,.738)
       for(const start of [1.154,2.063])field.spray(b.rabbit,hop-start,21,b.rabbitYaw,.826)
       if(action?.variant===1)for(const start of [2.096,2.802])field.spray(along(b.rabbit,b.rabbitYaw,0,.01,.243),hop-start,13,b.rabbitYaw,.75)
       field.breath(r.nose.getWorldPosition(v()),t-7.609,b.rabbitYaw,.527)
-      field.spray(b.gold,t-28.053,23,0,.814,true,.729)
+      field.spray(b.lift.ring,t-goldBeat.hook-.023,23,0,.814,true,.729)
     }
     if(story==null&&!action&&!f.gift&&f.ending==null&&!(f.wish>=0)) {
       const age=(clock+Math.abs(Number(seed)||0)%7)%16.732

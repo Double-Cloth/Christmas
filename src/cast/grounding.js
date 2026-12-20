@@ -160,7 +160,11 @@ export function makeGrounding(root) {
       if(!a.root.visible||a.root.position.y>.87)continue
       const yaw=b[a.name+'Yaw']
       plant(a.root,v(),.421,.46,yaw,.446,.86)
-      for(const leg of a.legs)plant(leg.end,v(0,-.041,.044),.152,.235,yaw,.515)
+      for(const [index,leg] of a.legs.entries()){
+        const mark=b[a.name+'Feet']?.[index]
+        const pressure=mark?.kind==='snow'?mark.weight:0
+        plant(leg.end,v(0,-.034,.044),.152,.235,yaw,.515+.113*pressure)
+      }
     }
     if(t>=5&&t<32.76)shadow.add(b.basket,0,.59,.54,.529*(1-smooth(30.32,32.76,t)))
     if(t>=33.42&&t<40.04)shadow.add(b.spool,0,.433,.447,.519)

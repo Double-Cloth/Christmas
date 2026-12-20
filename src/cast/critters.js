@@ -140,10 +140,11 @@ function rearFoot(s,parent,side,rabbit) {
   const foot=hinge(s,parent,[side*(rabbit?.093:.069),rabbit?.149:.116,-.038],
     rabbit?.111:.087,rabbit?.101:.084)
   const r=rabbit?.086:.065
+  foot.pad=v(0,-r*.41,.044+r*.83)
   s.lens(foot.upper,rabbit?'#ebdcc6':'#ae491e',FUR,[0,-.049,.008],[r*.916,r*1.365,r],{sides:20})
   s.lens(foot.lower,rabbit?'#e7d7bd':'#994321',FUR,[0,-.031,0],[r*.672,r*.946,r*.708],{sides:15})
   s.loft(foot.end,rabbit?'#fff2d8':'#783114',FUR,[
-    [-r*.41,r*.13,r*.271,.044],[-r*.31,r*.64,r*1.034,.041],[0,r*.71,r*1.273,.047],
+    [-r*.41,.001,.001,.044],[-r*.41,r*.477,r*.83,.044],[-r*.31,r*.64,r*1.034,.041],[0,r*.71,r*1.273,.047],
     [r*.36,r*.572,r*1.014,.031],[r*.631,r*.061,r*.127,.001],
   ],{sides:18})
   for(let i=-1;i<=1;i++){

@@ -1,7 +1,8 @@
 import * as T from 'three'
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { color, common, mesh, mix, sequence, shader, smooth, TAU, up, v } from '../shared.js'
 import { trunkTime } from '../branches.js'
-import { hold } from './blocking.js'
+import { hold, liftFrame } from './blocking.js'
 import { HIDE, METAL, POWDER, WOOD, WOOL, workshop } from './sculpt.js'
 
 const sides=[-1,1],gilt='#d3a968',mahogany='#69381e',wheat='#ae7341'
@@ -77,6 +78,68 @@ function basket(s,parent) {
   roll.position.set(-.177,.239,-.132)
   roll.rotation.y=.414
   return bin
+}
+
+function steplift(s,bin) {
+  const {pivot,length,depth,thick,beam,rail,base,bracket}=liftFrame
+  const platform=s.joint(bin)
+  const deck=s.joint(platform)
+  const center=pivot.x-length*.5
+  const bars=[]
+  function block(node,code,w,h,d,x,y,z,r=.004,kind=WOOD) {
+    s.part(node,new RoundedBoxGeometry(w,h,d,1,r),code,kind,{pos:[x,y,z]})
+  }
+  function pin(node,x,y,z,r,h) {
+    s.part(node,new T.CylinderGeometry(r,r,h,12),gilt,METAL,{pos:[x,y,z],rot:[Math.PI*.5,0,0]})
+  }
+  // 翻板用三条拼接的白蜡木，两侧各有托槽和铰页。铜钉只压在板面边缘。
+  for(let i=-1;i<=1;i++){
+    block(deck,i===0?'#ce9455':'#b47840',length,thick,depth/3-.002,-length*.5,0,i*depth/3,.005)
+    for(const x of [-.035,.035-length]){
+      s.lens(deck,gilt,METAL,[x,thick*.5,i*depth/3],[.009,.002,.009],{sides:9})
+    }
+  }
+  for(const x of [-.044,-length+.044])block(deck,mahogany,.033,.015,depth-.022,x,-.021,0)
+  for(const side of sides){
+    const z=rail*side
+    pin(platform,0,0,z*.681,.019,.084)
+    block(deck,gilt,.072,.008,.075,-.028,-.021,z*.681,.003,METAL)
+    block(platform,gilt,.021,.053,.043,0,-.022,z*.857,.004,METAL)
+    block(platform,mahogany,length+.046,.039,.043,-length*.5,-bracket,z)
+    block(bin,mahogany,length+.046,.04,.045,center,base,pivot.z+z)
+    for(const x of [-.052,.232]) {
+      const lip=side*Math.sqrt(1-(x/.33)**2)*.253
+      const extent=pivot.z+z-lip
+      block(bin,wheat,.039,.056,.051+Math.abs(extent),x,base-.038,lip+extent*.5)
+      pin(bin,x,base-.038,lip,.012,.091)
+    }
+    for(const [parent,x,y,z0] of [[platform,-length*.5,-bracket,z],[bin,center,base,pivot.z+z]]){
+      block(parent,'#3b241c',length-.01,.013,.007,x,y,z0+side*.022,.003)
+    }
+    // 同层两杆在相邻平面交叉，第二层反向叠装，中央和端部均穿销。
+    for(let row=0;row<2;row++)for(const dir of sides) {
+      const bar=s.joint(bin,center,0,pivot.z+z+side*(.034+.021*dir))
+      block(bar,dir===1?'#c79051':'#99633d',beam+.032,.031,.017,0,0,0,.007)
+      for(const x of [-beam*.5,0,beam*.5]){
+        if(x===0&&dir<0)continue
+        pin(bar,x,0,-dir*.011*side,.0091,x===0?.056:.082)
+        s.lens(bar,gilt,METAL,[x,0,.016*side],[.012,.012,.006],{sides:9})
+      }
+      bars.push({bar,row,dir})
+    }
+  }
+  function update(b){
+    const {hinge,unfold}=b.lift
+    platform.position.subVectors(hinge,b.basket)
+    deck.rotation.z=-Math.PI*.5*(1-unfold)
+    const height=(platform.position.y-bracket-base)*.5
+    const angle=Math.asin(height/beam)
+    for(const {bar,row,dir} of bars){
+      bar.position.y=base+(row+.5)*height
+      bar.rotation.z=angle*dir
+    }
+  }
+  return {update,deck,bars,platform}
 }
 
 // 为低枝和树顶的借力点保留几根真实弯枝，位置取自产生树冠时未被灯线占用的木质分支。
@@ -252,9 +315,12 @@ function reins(strip,t,d,s) {
   }
 }
 
-export function makeWorkbench(root) {
+export function makeWorkbench(root,plan,actors) {
   const s=workshop(root,'workbench')
   const bin=basket(s,s.base),spool=coil(s,s.base,1,'wire'),roll=coil(s,s.base,.624,'ribbon')
+  const lift=steplift(s,bin)
+  for(const leg of actors.rabbit.legs)s.volume(leg.end,.055,0,.001,.066)
+  s.volume(actors.rabbit.body,.128,0,.069,0)
   const props=s.finish(),roost=roosts(root),strip=bands(root)
   function update(f,b,actors) {
     const t=f.story??80
@@ -266,6 +332,7 @@ export function makeWorkbench(root) {
       bin.position.copy(b.basket)
       bin.position.y-=.791*(1-stow)
       bin.rotation.z=.037*Math.sin(t*17.821)*hold(24.11,24.347,25.49,25.896,t)
+      lift.update(b)
       const pushing=hold(33.42,33.683,39.243,40.063,t)
       spool.position.copy(b.spool)
       spool.position.y+=.17-.401*(1-pushing)
@@ -350,5 +417,5 @@ export function makeWorkbench(root) {
     if(t>=53.061&&t<=62.173)reins(strip,t,d,santa)
     strip.commit()
   }
-  return {update}
+  return {update,bin,lift}
 }
