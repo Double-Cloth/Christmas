@@ -33,6 +33,7 @@ export function controls(canvas,rig,tree,plan,ornaments,cast,gifts,contents,hous
   player.querySelector('small').textContent='/ '+total
   seek.max=String(length)
   const back=byId('back'),objects=byId('objects'),choices=byId('choices')
+  const choiceLabel=choices.querySelector('label'),choiceName=choiceLabel.textContent
   let idle=0,nextOrbit=5,selected=null,hover=null,blink=null,feedback=null
   let hidden=false,manual=false,enterView=null,previousSeed=null,resetAfter=false
   let model='',tabOrder=[],lastSecond=-1,current='',lastPaused=null,watched=false
@@ -434,8 +435,26 @@ export function controls(canvas,rig,tree,plan,ornaments,cast,gifts,contents,hous
     focusCanvas()
   }
   byId('activate').addEventListener('click',choose)
-  objects.addEventListener('change',()=>{hover=tabOrder[objects.selectedIndex]})
+  objects.addEventListener('change',()=>{
+    hover=tabOrder[objects.selectedIndex]
+    if(choices.classList.contains('wrapped'))measure()
+  })
   objects.addEventListener('blur',()=>{hover=null})
+  choices.addEventListener('focusin',()=>{interact();measure()})
+  choices.addEventListener('focusout',event=>{
+    if(!choices.contains(event.relatedTarget))measure()
+  })
+  function choiceBottom(){
+    if(choices.hidden||!choices.contains(document.activeElement))return 0
+    // 原生选择框关闭时只能排一行。装不下完整选项才用关联标签换行，控件与键盘顺序不变。
+    choices.classList.remove('wrapped')
+    choiceLabel.textContent=choiceName
+    if(choices.scrollWidth>choices.clientWidth+1){
+      choices.classList.add('wrapped')
+      choiceLabel.textContent=objects.selectedOptions[0]?.text||choiceName
+    }
+    return choices.offsetTop+choices.offsetHeight+(innerHeight<=260?2:6)
+  }
   function buildList() {
     const g=s.gift
     // 伙伴回应、星愿与树下共用选项。按下 Esc 后，不能在选择和回车之间把焦点改回星愿。
@@ -556,12 +575,13 @@ export function controls(canvas,rig,tree,plan,ornaments,cast,gifts,contents,hous
     const bounds=main.getBoundingClientRect()
     const rail=parseFloat(getComputedStyle(player).bottom)+Math.max(tools.height,main.offsetHeight)
     room=Math.ceil(Math.max(innerHeight-tools.top,rail)+6)
-    words.layout({tools,bounds,left,top})
+    words.layout({tools,bounds,left,top:Math.max(top,choiceBottom())})
     return room
   }
   function syncPanels() {
     const playing=s.mode==='story'
-    if(current!==s.mode||watched!==s.watched) {
+    const changed=current!==s.mode||watched!==s.watched
+    if(changed) {
       current=s.mode
       watched=s.watched
       play.hidden=!['free','return','character'].includes(s.mode)
@@ -574,9 +594,10 @@ export function controls(canvas,rig,tree,plan,ornaments,cast,gifts,contents,hous
       back.querySelector('span').textContent=label
       back.setAttribute('aria-label',label)
       if(s.mode!=='free')hint.classList.remove('show')
-      measure()
     }
+    // 主片自然结束时，焦点可能仍在角色列表。先换成探索选项再读当前文字和宽度。
     buildList()
+    if(changed)measure()
   }
   function syncUI(review) {
     soundUI()
