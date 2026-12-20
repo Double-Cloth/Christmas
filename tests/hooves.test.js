@@ -282,6 +282,104 @@ test('快跑到刹停时裤座承在鞍面上，绒边压短并让开两膝和�
   assert.equal(santa.hem.position.y,0)
 })
 
+test('离鞍时左靴从后桥上方越过，右靴先压雪，两团雪粉都留在原靴印',()=>{
+  const ground=[62.289,62.058]
+  const soles=santa.legs.map(l=>vertices(santa,l.end).filter(p=>p.y<-.1039))
+  for(const aspect of aspects){
+    const run=story=>cast.update({story,time:story,seed:7177,quality:1,aspect})
+    const land=ground.map((t,i)=>run(t).santaFeet[i].point)
+    let prev,over=false
+    const left=santa.legs[0],near=santa.legs[1]
+    const tracked=[santa.hip,santa.head,left.lower,left.end,near.lower,near.end,
+      ...santa.arms.flatMap(l=>[l.lower,l.grip])]
+    for(let j=0;j<=203;j++){
+      const t=60.704+j/120,b=run(t)
+      const pose=tracked.map(n=>n.getWorldPosition(v()))
+      if(prev)pose.forEach((p,k)=>assert.ok(p.distanceTo(prev[k])<.096,'落靴前后关节骤跳 '+t))
+      prev=pose
+      const toe=deer.saddle.worldToLocal(pose[3].clone())
+      if(Math.abs(toe.x)<.019&&toe.y>.215&&toe.z<-.38)over=true
+      for(const {upper}of [...santa.legs,...santa.arms])assert.equal(upper.userData.stretch,1)
+      for(const [i,leg] of santa.legs.entries()){
+        let hit=Infinity
+        for(const point of soles[i]){
+          const p=leg.end.localToWorld(point.clone())
+          hit=Math.min(hit,p.y-terrain(p.x,p.z))
+        }
+        assert.ok(hit>-.006)
+        if(t<ground[i]-.012)assert.ok(hit>0)
+        if(t>=ground[i]&&t<(i===1?62.298:62.423)){
+          assert.ok(hit<0&&b.santaFeet[i].weight===1)
+          assert.ok(leg.end.localToWorld(leg.pad.clone()).distanceTo(land[i])<1e-7)
+        }
+      }
+      if(t>62.062)for(const [i,m] of b.santaPrints.entries()){
+        assert.equal(m.start,ground[i])
+        assert.ok(m.point.distanceTo(land[i])<1e-8)
+      }
+    }
+    assert.ok(over)
+    for(const t of [62.147,62.396]){
+      run(t)
+      const flakes=powder()
+      assert.ok(flakes.length>0)
+      run(80)
+      run(t)
+      assert.deepEqual(powder(),flakes)
+    }
+  }
+})
+
+test('左右手分别夹缰，缰头松开后扣回鞍侧，两只卷匣按各自收回的长度转动',()=>{
+  const {cloth,slices,sides}=cast.bench.cords
+  const {geometry}=cloth,{position}=geometry.attributes
+  const p=v(),q=v()
+  function patch(node){
+    const triangles=[]
+    for(const {geometry:g} of santa.blocks){
+      const {position,bone}=g.attributes,ids=g.index.array
+      for(let i=0;i<ids.length;i+=3){
+        if(bone.getX(ids[i])===node.userData.bone)
+          triangles.push(new Triangle(...[0,1,2].map(j=>v().fromBufferAttribute(position,ids[i+j]))))
+      }
+    }
+    assert.ok(triangles.length>90)
+    return triangles
+  }
+  const gloves=santa.arms.map(a=>[patch(a.end),patch(a.thumb)])
+  for(const t of [0,53.055,54.413,55.629,56.775,59.394,60.894,61.062,61.331,61.447,61.586,62.35,74.301,80,null]){
+    cast.update({story:t,time:t??81,seed:7177,quality:1,aspect:aspects[0]})
+    const strips=geometry.drawRange.count/(sides*slices*6)
+    assert.ok(strips>=4&&geometry.drawRange.count<=geometry.index.count)
+    const pin=(i,j,k=0)=>v().fromBufferAttribute(position,((strips-4+i)*(slices+1)+j)*sides+k)
+    const knot=(i,j)=>pin(i,j).lerp(pin(i,j,sides/2),.5)
+    for(const [i,arm] of santa.arms.entries()){
+      let length=0
+      const side=2*i-1,start=knot(i,0),end=knot(i,slices)
+      assert.ok(start.distanceTo(deer.collar.localToWorld(v(.258*side,.006,.006)))<2e-6)
+      for(let j=1;j<=slices;j++)length+=knot(i,j-1).distanceTo(knot(i,j))
+      const angle=(length-.527)/.027
+      const expected=deer.collar.localToWorld(v(.264*side,.006+.022*Math.sin(angle),.033+.022*Math.cos(angle)))
+      assert.ok(expected.distanceTo(knot(i+2,slices))<2e-5)
+      if(!t||t>=arm.release+.5){
+        assert.ok(end.distanceTo(deer.latch(i))<2e-6)
+      }else if(t<=arm.release){
+        for(const [index,node] of [arm.end,arm.thumb].entries()){
+          let near=Infinity
+          for(let j=0;j<sides;j++){
+            node.worldToLocal(p.copy(pin(i,slices,j)))
+            for(const tri of gloves[i][index]){
+              tri.closestPointToPoint(p,q)
+              near=Math.min(near,p.distanceTo(q))
+            }
+          }
+          assert.ok(near>0&&near<.002,'掌侧和拇指都要扣住缰头 '+near)
+        }
+      }
+    }
+  }
+})
+
 test('红盒落定后鹿鼻压住盖面，探入和收回时全程避开绒结、缎带和星签绳',()=>{
   const spec=gifts[2],box=new Group(),wrap=makeWrapping(box,spec,materials())
   const tip=vertices(deer,deer.nose)

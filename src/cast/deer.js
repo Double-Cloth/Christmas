@@ -47,6 +47,15 @@ function breastplate(s,neck) {
       rot:[Math.PI/2,0,0],sides:44,shape:p=>{p.z*=sign<0?1.026:1.018},
     })
   }
+  for(const side of sides){
+    // 胸带两侧各嵌一只小卷匣，皮缰沿卷芯外侧引出。匣面有一圈黄铜护边。
+    const pos=[.241*side,.006,.033],rot=[0,0,-side*Math.PI/2]
+    s.loft(collar,'#61291b',HIDE,[
+      [-.027,.03,.03],[-.022,.035,.035],[.014,.034,.034],[.022,.031,.031],
+    ],{pos,rot,sides:22,caps:true})
+    s.band(collar,brass,METAL,.031,.0037,[.263*side,.006,.033],{rot:[0,Math.PI/2,0],sides:22})
+    s.lens(collar,brass,METAL,[.264*side,.006,.033],[.005,.009,.009])
+  }
   return collar
 }
 
@@ -448,7 +457,21 @@ function coat(s,body,neck,saddle) {
   const cushion=s.joint(body)
   cushion.add(saddle)
   harness(s,body,drape,cushion)
-  return {sternum,cushion}
+  // 扣眼缝在毯边而非刚性的躯干轴上。转头时沿用同一肩部截面的蒙皮权重。
+  const clips=sides.map(side=>{
+    const {point,bind}=drape(5.11,side*1.53,.048)
+    const offset=x=>[point.x+side*x,point.y,point.z]
+    const pin={bind:()=>bind}
+    s.stitch(body,'#703623',HIDE,.012,[offset(-.034),offset(-.023),offset(-.013)],pin)
+    s.band(body,brass,METAL,.018,.0043,offset(-.005),{sides:20,...pin})
+    s.stitch(body,brass,METAL,.0036,[offset(-.021),offset(-.005),offset(.01)],pin)
+    return {point,weight:bind[2]}
+  })
+  const latch=i=>{
+    const {point,weight}=clips[i]
+    return body.localToWorld(point.clone()).lerp(sternum.localToWorld(point.clone()),weight)
+  }
+  return {sternum,cushion,latch}
 }
 
 
@@ -467,7 +490,7 @@ export function makeDeer(parent) {
   const saddle=s.joint(body,0,.244,-.067)
   const legs=[]
   for(const side of sides)for(const fore of [true,false])legs.push(leg(s,body,side,fore))
-  const {sternum,cushion}=coat(s,body,neck,saddle)
+  const {sternum,cushion,latch}=coat(s,body,neck,saddle)
   s.target(body,.287,0,.01,.256)
   s.target(body,.308,0,-.017,-.176)
   s.target(neck,.225,0,.144,.118)
@@ -480,6 +503,6 @@ export function makeDeer(parent) {
   for(let i=0;i<bone.count;i++){
     if(bone.getX(i)===features.nose.userData.bone&&position.getZ(i)>.019)tip.push(v().fromBufferAttribute(position,i))
   }
-  return {...actor,body,tail,neck,sternum,saddle,cushion,legs,bells,collar,trail,tip,...features}
+  return {...actor,body,tail,neck,sternum,saddle,cushion,latch,legs,bells,collar,trail,tip,...features}
 }
 
