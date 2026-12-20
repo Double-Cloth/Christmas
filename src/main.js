@@ -65,7 +65,7 @@ async function start() {
     if(innerWidth<1||innerHeight<1)return
     resizePending=false
     stillVersion=-1
-    rig.resize(innerWidth,innerHeight)
+    rig.resize(innerWidth,innerHeight,ui.measure())
     film.resize(innerWidth,innerHeight,quality)
   }
   const invalidate=film.shadows.invalidate
@@ -309,7 +309,7 @@ async function start() {
   window.addEventListener('resize',()=>{
     if(innerWidth<1||innerHeight<1||lost)return
     // 拖动窗口时立即修正投影，停手后才重新分配整套离屏缓冲。
-    rig.resize(innerWidth,innerHeight)
+    rig.resize(innerWidth,innerHeight,ui.measure())
     ui.syncUI(review&&!options.hud)
     clearTimeout(resizing)
     resizing=setTimeout(()=>{

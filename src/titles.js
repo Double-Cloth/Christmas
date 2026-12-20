@@ -54,7 +54,7 @@ export function letterOpacity(index,count,elapsed) {
 }
 
 export function titles(rig,picker,contents) {
-  const caption=byId('caption'),sheet=byId('letter'),expand=byId('read'),tools=byId('controls')
+  const caption=byId('caption'),sheet=byId('letter'),expand=byId('read')
   caption.setAttribute('aria-atomic','true')
   caption.setAttribute('aria-hidden','true')
   sheet.setAttribute('aria-atomic','true')
@@ -87,8 +87,14 @@ export function titles(rig,picker,contents) {
   }else ink[0]?.classList.add('single')
   const rect=new T.Matrix4(),cameraPlane=new T.Matrix4(),screen=new T.Matrix4()
   let expanded=false,previous=null
-  let pageWidth=0,pageHeight=0,lastFrame=-1,viewport=''
-  document.fonts.addEventListener('loadingdone',()=>{pageWidth=0})
+  let pageWidth=0,pageHeight=0,lastFrame=-1
+  let area,revision=0,width=0,height=0
+  function layout(next){
+    area=next
+    revision++
+    if(expanded)layoutReading()
+  }
+  document.fonts.addEventListener('loadingdone',()=>{pageWidth=0;revision++})
   function fit(w,h) {
     // 量一次真实字体和折行。扩大排字平面的分辨率，再投回同一圈烫金边线内。
     function size(width){
@@ -123,9 +129,8 @@ export function titles(rig,picker,contents) {
   }
   writing.addEventListener('scroll',progress,{passive:true})
   function layoutReading() {
-    viewport=innerWidth+'x'+innerHeight
     const top=expand.getBoundingClientRect().bottom+10
-    const floor=Math.min(tools.getBoundingClientRect().top,byId('back').getBoundingClientRect().top)
+    const floor=Math.min(area.tools.top,area.bounds.top)
     sheet.style.setProperty('--letter-top',top+'px')
     sheet.style.setProperty('--letter-bottom',innerHeight-floor+10+'px')
     progress()
@@ -177,10 +182,7 @@ export function titles(rig,picker,contents) {
       lastFrame=frame
     }
     // 展开后由样式表按可读字号重新排版，收回才投影到三维纸页。
-    if(expanded) {
-      if(viewport!==innerWidth+'x'+innerHeight)layoutReading()
-      return
-    }
+    if(expanded)return
     const x=innerWidth*.5,y=innerHeight*.5
     // 将纸页平面到裁剪空间的矩阵直接映射为 CSS 透视矩阵；纸页转动时文字仍然贴着纸面。
     const {camera}=rig
@@ -191,18 +193,18 @@ export function titles(rig,picker,contents) {
     screen.set(x,0,0,x,0,-y,0,y,0,0,1,0,0,0,0,1).multiply(cameraPlane)
     sheet.style.transform='matrix3d('+screen.elements.join(',')+')'
   }
-  function paragraph(kind,pad,panel) {
+  function paragraph(kind,pad) {
     // 长文不再逢逗号强制分行。宽画面借用树边的松林，窄画面留出人物和礼物所在的中段。
     const side=innerWidth>innerHeight*1.17
     const portraitEnd=!side&&kind==='finale'
     const right=kind==='actor'||portraitEnd
-    const inset=Math.min(pad,innerHeight*.038)
-    const player=byId('player')
-    const floor=Math.min(panel.top,player.hidden?innerHeight:player.getBoundingClientRect().top)-10
+    const inset=Math.max(area.top,Math.min(pad,innerHeight*.038))
+    const floor=Math.min(area.tools.top,area.bounds.top)-10
     const available=floor-inset
     const goal=side?available:Math.min(available,innerHeight*(portraitEnd?.42:.216))
     const width=side?innerWidth*(right?.28:.31):portraitEnd?innerWidth*.37:Math.min(innerWidth-pad*2,840)
-    caption.style.maxWidth=Math.floor(width)+'px'
+    const room=area.tools.right-area.left
+    caption.style.maxWidth=Math.floor(Math.min(width,room))+'px'
     const largest=parseFloat(getComputedStyle(caption).fontSize)
     if(caption.offsetHeight>goal){
       let lo=12,hi=Math.ceil(largest)
@@ -214,13 +216,13 @@ export function titles(rig,picker,contents) {
       }
       caption.style.fontSize=lo+'px'
     }
-    if(caption.offsetHeight>available)caption.style.maxWidth=Math.floor(innerWidth-pad*2)+'px'
+    if(caption.offsetHeight>available)caption.style.maxWidth=Math.floor(room)+'px'
     const w=caption.offsetWidth,h=caption.offsetHeight
     const beside=side&&w<=width+1
     const x=portraitEnd&&w<=width+1?innerWidth*.59:
       beside?(right?innerWidth-w-inset:inset):(innerWidth-w)/2
     const y=beside?inset+(available-h)*.43:inset
-    caption.style.left=Math.round(x)+'px'
+    caption.style.left=Math.round(clamp(x,area.left,area.tools.right-w))+'px'
     caption.style.top=Math.round(Math.max(inset,y))+'px'
   }
   function place(text,kind='lower',item=null,note=false) {
@@ -230,37 +232,43 @@ export function titles(rig,picker,contents) {
       previous=null
       return
     }
-    if(previous===null)caption.removeAttribute('aria-hidden')
-    if(previous===null||caption.textContent!==text){
-      // 让短句在标点处换行。组合后仍是原来的文本，屏幕阅读器可以一次读完。
-      const parts=text.includes('\n')?[text]:text.split(/(?<=[，、。！？])/u)
-      caption.replaceChildren(...parts.filter(Boolean).map(part=>{
-        const phrase=document.createElement('span')
-        phrase.textContent=part
-        return phrase
-      }))
-    }
     const final=kind==='finale'
-    const long=text.length>28||text.includes('\n')&&text.split('\n').length>3||final&&caption.childElementCount>4
-    caption.classList.toggle('final-line',final)
-    caption.classList.toggle('welcome',kind==='welcome')
-    caption.classList.toggle('note',note)
-    caption.classList.toggle('paragraph',long)
-    caption.classList.add('show')
-    const key=[text,kind,note,item,innerWidth,innerHeight].join('|')
-    if(key===previous&&(item===null||long))return
-    previous=key
-    caption.style.maxWidth=''
-    caption.style.fontSize=''
+    const key=[text,kind,note,item,revision].join('|')
     const pad=Math.min(28,innerWidth*.052)
-    const panel=tools.getBoundingClientRect()
-    if(long)return paragraph(kind,pad,panel)
-    const w=caption.offsetWidth,h=caption.offsetHeight
-    const narrow=innerWidth<740, short=innerHeight<465
-    let floor=panel.top-h-12
+    const narrow=innerWidth<740,short=innerHeight<465
+    const side=kind==='story'&&short
+    if(previous!==key){
+      if(previous===null)caption.removeAttribute('aria-hidden')
+      if(previous===null||caption.textContent!==text){
+        // 让短句在标点处换行。组合后仍是原来的文本，屏幕阅读器可以一次读完。
+        const parts=text.includes('\n')?[text]:text.split(/(?<=[，、。！？])/u)
+        caption.replaceChildren(...parts.filter(Boolean).map(part=>{
+          const phrase=document.createElement('span')
+          phrase.textContent=part
+          return phrase
+        }))
+      }
+      previous=key
+      const long=text.length>28||text.includes('\n')&&text.split('\n').length>3||final&&caption.childElementCount>4
+      caption.classList.toggle('final-line',final)
+      caption.classList.toggle('welcome',kind==='welcome')
+      caption.classList.toggle('note',note)
+      caption.classList.toggle('paragraph',long)
+      caption.classList.toggle('beside',side)
+      caption.classList.add('show')
+      caption.style.maxWidth=''
+      caption.style.fontSize=''
+      if(long)return paragraph(kind,pad)
+      const size=caption.getBoundingClientRect()
+      width=Math.ceil(size.width)
+      height=Math.ceil(size.height)
+    }else if(item===null||caption.classList.contains('paragraph'))return
+    // 跟随挂球的字幕只更新屏幕投影，不在每一帧重读字号和控件矩形。
+    const {tools,bounds,left,top}=area
+    const w=width,h=height
+    let floor=Math.min(tools.top,bounds.top)-h-12
     let x=(innerWidth-w)/2,y=innerHeight-h-Math.max(28,innerHeight*.051)
-    if(kind==='story'&&narrow&&!short)floor-=55
-    if(kind==='story'&&short)y=pad
+    if(side){x=Math.max(left,pad);y=top+6}
     if(final) {
       // 尾镜拉远时星星从左上移回中央，竖屏将整句留在右侧天光里。
       if(innerWidth/innerHeight<=.6){
@@ -271,9 +279,6 @@ export function titles(rig,picker,contents) {
         x=Math.max(pad,(innerWidth*.331-w)*.53)
         y=innerHeight*(innerWidth<innerHeight?.065:short?.111:.294)
       }
-    }else if(kind==='story'&&!short&&innerWidth>1300&&x>581){
-      floor=innerHeight-h-13
-      y=innerHeight-h-Math.max(14,innerHeight*.018)
     }
     if(kind==='gift'&&!short&&innerWidth<750)y=Math.max(pad,innerHeight*.092)
     if(kind==='gift'&&short)y=10
@@ -294,17 +299,19 @@ export function titles(rig,picker,contents) {
         }
       }
     }
-    if(!final&&(kind==='gift'||kind==='lower'||kind==='welcome')&&!short&&innerWidth>878&&x>248&&x+w<panel.left-10){
-      floor=innerHeight-h-13
-      y=innerHeight-h-Math.max(14,innerHeight*.018)
+    if(!final&&!short&&['story','gift','lower','welcome'].includes(kind)&&innerWidth>878&&
+      x>bounds.right+10&&x+w<tools.left-10){
+      floor=tools.bottom-h-2
+      y=Math.min(floor,innerHeight-h-Math.max(14,innerHeight*.018))
     }
-    caption.style.left=Math.round(clamp(x,pad,innerWidth-w-pad))+'px'
-    caption.style.top=Math.round(clamp(y,pad,floor))+'px'
+    if(note&&kind==='lower'&&bounds.top<tools.top&&innerHeight<681)y=top+2
+    caption.style.left=Math.round(clamp(x,Math.max(pad,left),Math.min(innerWidth-pad,tools.right)-w))+'px'
+    caption.style.top=Math.round(clamp(y,Math.max(top+2,short?12:pad),floor))+'px'
   }
   function update(scene,display) {
     letter(scene.gift)
     const entry=captionFor(scene,display)
     place(entry?.text,entry?.kind,entry?.item,entry?.note)
   }
-  return {read,update,get expanded(){return expanded},get visible(){return caption.classList.contains('show')}}
+  return {read,update,layout,get expanded(){return expanded},get visible(){return caption.classList.contains('show')}}
 }

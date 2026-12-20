@@ -522,6 +522,25 @@ export function controls(canvas,rig,tree,plan,ornaments,cast,gifts,contents,hous
   })
   for(const type of ['pointerdown','pointerup','click','keydown'])window.addEventListener(type,activateSound)
   if(!window.PointerEvent)window.addEventListener('touchend',activateSound,{passive:true})
+  let room=0
+  function measure() {
+    // 仅在视口或按钮组变化时读布局。以安全边距内的实际可用宽度决定是否换行。
+    const tools=icons.getBoundingClientRect()
+    const edge=getComputedStyle(byId('read'))
+    const left=parseFloat(edge.left),top=parseFloat(edge.top)
+    const available=tools.left-left-12
+    const compact=innerWidth<=740&&!(innerWidth>innerHeight&&innerHeight<=460)
+    const secondRow=compact||available<258
+    player.classList.toggle('raised',secondRow)
+    player.classList.toggle('tight',(secondRow?tools.right-left:available)<302)
+    const main=!player.hidden?player:!back.hidden?back:play
+    if(main!==player)main.classList.toggle('raised',main.offsetWidth>available)
+    const bounds=main.getBoundingClientRect()
+    const rail=parseFloat(getComputedStyle(player).bottom)+tools.height
+    room=Math.ceil(Math.max(innerHeight-tools.top,rail)+6)
+    words.layout({tools,bounds,left,top})
+    return room
+  }
   function syncPanels() {
     const playing=s.mode==='story'
     if(current!==s.mode||watched!==s.watched) {
@@ -537,6 +556,7 @@ export function controls(canvas,rig,tree,plan,ornaments,cast,gifts,contents,hous
       back.querySelector('span').textContent=label
       back.setAttribute('aria-label',label)
       if(s.mode!=='free')hint.classList.remove('show')
+      measure()
     }
     buildList()
   }
@@ -602,7 +622,8 @@ export function controls(canvas,rig,tree,plan,ornaments,cast,gifts,contents,hous
     return {entry:enterView??rig.freeView(),manual,previousSeed,hover,homeLight,
       blink:blink?{id:blink.id,t:wall-blink.at}:null,feedback}
   }
-  return {update,syncUI,picker,audio,select,reset,clear,restart,skip,suspend,words,
+  return {update,syncUI,measure,picker,audio,select,reset,clear,restart,skip,suspend,words,
+    get room(){return room},
     get selection(){return selected},
     get wishAt(){return s.mode==='wish'?s.time-playSeconds('wish',s.t):-100},
     get manual(){return manual},

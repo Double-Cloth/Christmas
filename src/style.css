@@ -49,7 +49,7 @@ p {
 .ready #hint.show { opacity: .84; }
 #caption {
   font: 400 clamp(18px, 2.22vh, 26px)/1.8 SnowSerif, "Noto Serif SC", SimSun, serif;
-  letter-spacing: .12em; width: max-content; max-width: min(84vw, 28em);
+  letter-spacing: .12em; width: max-content; max-width: min(84vw, 28em, calc(100% - var(--left) - var(--right)));
   text-wrap: balance; line-break: strict;
 }
 #caption.show { opacity: 1; }
@@ -62,6 +62,7 @@ p {
   background: radial-gradient(ellipse closest-side, #06101fb8, #06101f9c 49%, transparent);
 }
 #caption.final-line { text-align: left; line-height: 1.93; }
+#caption.beside { max-width: min(8em,26vw); text-align: left; }
 #caption.final-line span { display: block; }
 @media (max-aspect-ratio: 3/5) {
   #caption.final-line { max-width: 36vw; font-size: clamp(13px,4.4vw,24px); line-height: 1.67; letter-spacing: .06em; }
@@ -280,7 +281,7 @@ button.panel:focus-visible {
   .panel { font-size: 14px; letter-spacing: .025em; padding-block: 2px; }
   button.panel { padding-inline: 14px; gap: 8px; }
   #controls { gap: 1px; padding-inline: 3px; }
-  #player { width: calc(100% - var(--left) - var(--right)); max-width: none; bottom: calc(var(--bottom) + var(--row)); }
+  #player { width: min(510px,75vw); max-width: calc(100% - var(--left) - var(--right) - 154px); }
   #play small { padding-left: 8px; }
   #seek { margin: 0 2px 0 10px; }
   #skip { width: 48px; }
@@ -298,12 +299,18 @@ button.panel:focus-visible {
   #player, #choices { font-size: 13px; }
   #choices { padding-left: 12px; gap: 4px; }
 }
-@media (max-width: 346px) {
-  #play { bottom: calc(var(--bottom) + var(--row)); }
-  #hint { bottom: calc(var(--bottom) + 2 * var(--row)); }
+#player.raised { bottom: calc(var(--bottom) + var(--row)); max-width: none; width: calc(100% - var(--left) - var(--right)); }
+button.panel.raised { bottom: calc(var(--bottom) + var(--row)); }
+#player.tight #skip { width: 44px; font-size: 13px; }
+#player.tight #seek { margin: 0 2px 0 5px; }
+#player.tight small, #player.tight time { margin-left: 0; min-width: 32px; font-size: 12px; letter-spacing: 0; }
+@media (orientation: portrait) {
+  #play.raised ~ #hint { bottom: calc(var(--bottom) + 2 * var(--row)); }
+}
+@media (orientation: portrait) and (max-height: 680px) {
+  #play.raised ~ #hint { bottom: auto; top: var(--top); }
 }
 @media (max-width: 306px) {
-  #player small { display: none; }
   #caption.final-line { font-size: 13px; letter-spacing: .052em; }
 }
 @media (max-width: 286px) {
@@ -313,9 +320,6 @@ button.panel:focus-visible {
   :root { --edge: 8px; --pad-y: 8px; }
   #hint { bottom: auto; top: var(--top); }
   #caption { font-size: 16px; }
-}
-@media (max-height: 460px) and (orientation: landscape) and (min-width: 464px) {
-  #player { bottom: var(--bottom); max-width: calc(100% - var(--left) - var(--right) - 154px); width: min(510px, 75vw); }
 }
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {
   :root { --glass: #091a30; --rim: #a9bdd4; --warm: #fff; --gold: #ffe1a4; }
