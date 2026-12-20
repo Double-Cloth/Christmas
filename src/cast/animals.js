@@ -353,13 +353,16 @@ export function animateSquirrel(a,f,b) {
   if(star){
     // 先向后收颏，再抬肩抵住套筒。落座时只屈肘，不让足下的叉枝跟着金星升降。
     const high=hold(50.914,51.122,51.177,51.442,t)
-    a.head.position.z-=.054*star
+    const recoil=hold(51.473,51.76,52.09,52.278,t)
+    a.head.position.z-=.054*star+.021*recoil
+    a.head.rotation.y+=.118*recoil
+    a.body.rotation.x-=.092*recoil
     a.head.rotation.x+=.233*star
     a.head.rotation.y+=.531*hold(50.781,51.132,52.091,52.416,t)
     a.body.rotation.x+=.111*star
     for(const arm of a.arms){
-      arm.upper.position.z+=.042*star
-      arm.upper.position.y+=(.016+.052*high)*star
+      arm.upper.position.z+=(.042+.011*high)*star
+      arm.upper.position.y+=(.016+.064*high)*star
     }
   }
   a.body.rotation.y+=.197*bow
@@ -438,6 +441,7 @@ export function animateSquirrel(a,f,b) {
   else if(route)forkSteps(a,b)
   else if(riding)stirrupSteps(a,b,t)
   else animalFeet(a,false,gait,stride*(1-.84*lift),leap+climb*(1-.86*lift),tumble+.49*lift,true)
+  const support=b.starGrip?b.starRig.sleeve.clone().add(v(0,.0072,0)):null
   for(const [i] of a.arms.entries()){
     const side=i*2-1
     const rest=v(side*(.069-.024*cozy),.131+.051*cozy+.097*stride*Math.sin(gait+i*Math.PI),.155+.044*climb)
@@ -479,8 +483,11 @@ export function animateSquirrel(a,f,b) {
     if(star){
       rest.y+=.056*star-.069*star*(route?.air??0)
       rest.z-=.054*star
-      if(b.starGrip){
-        target=along(b.starRig.sleeve,b.squirrelYaw,side*.059,0,-.043)
+      if(support){
+        // 指腹先让开下沿的两道金箍。最后一扶向胸口收掌，绕过右下星角。
+        const spread=1-b.starGrip
+        const drop=smooth(51.51,51.671,t)*spread
+        target=along(support,b.squirrelYaw,side*(.0699+.104*spread),-.056*drop,-.0311-.072*drop)
         contact=b.starGrip
       }
     }
@@ -549,7 +556,7 @@ export function animateSquirrel(a,f,b) {
       wrist.quaternion.slerp(wrist.parent.getWorldQuaternion(new T.Quaternion()).invert().multiply(q),touch)
       wrist.rotateX(.219*touch)
     }
-    if(b.starGrip)cradle(a.arms[i],b.starRig.sleeve,b.squirrelYaw,b.starGrip)
+    if(support)cradle(a.arms[i],support,b.squirrelYaw,b.starGrip)
   }
 }
 
@@ -596,4 +603,3 @@ export function animateRobin(a,f,b,deer) {
   }
   robinFeet(a,b,flying,brake)
 }
-

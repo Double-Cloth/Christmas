@@ -1,7 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { Group, Raycaster } from 'three'
+import { Group, Matrix4, Raycaster } from 'three'
 import { v } from '../src/shared.js'
+import { starPoint } from '../src/craft.js'
 import { growFir } from '../src/branches.js'
 import { planTree } from '../src/layout.js'
 import { makeCast } from '../src/cast/index.js'
@@ -108,4 +109,66 @@ test('知更鸟先衔铜耳再提星，牵住时喙尖、铜耳和绳长一致�
       near(l.star,r.star,.0001)
     }
   }
+})
+
+// 星面以十个扇区拼成。用顶点到该边的投影换算半径，分别核对凸面和包边的厚度。
+const edges=Array.from({length:10},(_,i)=>{
+  const a=starPoint(i,1),b=starPoint(i+1,1)
+  const n=v(a.y-b.y,b.x-a.x)
+  return n.divideScalar(a.dot(n))
+})
+function insideStar(p) {
+  if(p.y<-.454||Math.abs(p.z)>.188)return false
+  const i=Math.floor(Math.atan2(p.x,p.y)*5/Math.PI)
+  const r=edges[(i+10)%10].dot(p)
+  if(r>.56)return false
+  const height=r<.533?.188-.154*r/.533:.034-.012*(r-.533)/.027
+  return Math.abs(p.z)<height
+}
+function tubeGap({x,y,z}) {
+  const r=Math.hypot(x,z)
+  const outer=.038+.014*Math.min(1,Math.max(0,(-y-.222)/.221))
+  return Math.min(Math.max(r-outer,-cradle.depth-y,y+.2175),
+    Math.hypot(r-.05,y+.41)-.006,Math.hypot(r-.05,y+.44)-.006,Math.hypot(r-.041,y+.255)-.006)
+}
+
+test('松鼠逐枝双手贴住套筒，转脸和收掌都让开星角，手臂保持原长',()=>{
+  const {squirrel}=cast.actors
+  const {arms,head,nose,eyes}=squirrel
+  const joints=[...arms.map(a=>a.end),head,nose,...eyes].map(node=>node.userData.bone)
+  const points=[]
+  for(const mesh of squirrel.blocks){
+    const {position,bone}=mesh.geometry.attributes
+    for(let i=0;i<position.count;i++){
+      const k=bone.getX(i),id=joints.indexOf(k)
+      if(id>=0)points.push({local:v().fromBufferAttribute(position,i),id,k,j:bone.getY(i),w:bone.getZ(i)})
+    }
+  }
+  for(let j=0;j<joints.length;j++)assert.ok(points.some(d=>d.id===j))
+  const local=new Matrix4(),p=v(),q=v(),bones=squirrel.mat.uniforms.bones.value
+  const holds=new Set()
+  const times=Array.from({length:219},(_,i)=>48.53+i/60)
+  for(const t of [...times,...times.toReversed()]){
+    const b=run(t)
+    if(!b.starGrip&&t<51)continue
+    local.copy(star.matrixWorld).invert()
+    const gap=[Infinity,Infinity]
+    for(const d of points){
+      p.copy(d.local).applyMatrix4(bones[d.k])
+      if(d.w)p.lerp(q.copy(d.local).applyMatrix4(bones[d.j]),d.w)
+      p.applyMatrix4(local)
+      if(insideStar(p))assert.fail(`${t} 秒第 ${d.k} 号关节擦入星面 ${p.toArray()}`)
+      if(d.id<2)gap[d.id]=Math.min(gap[d.id],tubeGap(p))
+    }
+    for(const [i,a] of arms.entries()){
+      assert.equal(a.upper.userData.stretch,1)
+      assert.equal(a.lower.userData.stretch,1)
+      assert.ok(gap[i]>=0,`${t} 秒第 ${i} 只爪与金属交叠 ${-gap[i]}`)
+      if(b.starGrip===1){
+        holds.add(b.perchStep.from)
+        assert.ok(gap[i]<.001,`${t} 秒未贴住套筒 ${gap[i]}`)
+      }
+    }
+  }
+  assert.equal(holds.size,5)
 })
