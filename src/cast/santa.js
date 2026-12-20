@@ -133,13 +133,21 @@ function tailoring(s,body,hem) {
     s.band(body,gold,METAL,.012,.0028,[.44*Math.sin(a),.193,.025+.396*Math.cos(a)],{rot:[0,a,0],detail:true})
   }
   for(const side of sides){
-    const tilt=side*.783
+    // 口袋沿同一腰围截面弯曲，坐下后袋口与前襟一起折起。
+    const pocket=(x,y,z)=>{
+      const angle=side*.861+x/.439
+      y-=.17*side*x
+      const flare=.024*(1-smooth(-.105,.096,y))
+      return v((.433+z+flare)*Math.sin(angle),y,.023+(.389+z+.54*flare)*Math.cos(angle))
+    }
     s.loft(body,wine,WOOL,[
-      [-.067,.043,.013,.023],[-.023,.11,.024],[.064,.134,.033],[.113,.128,.04,-.003],
-    ],{rot:[0,tilt,-.3*side],pos:[side*.314,-.004,.295],sides:18,bind})
-    s.string(body,cordovan,KNIT,[
-      [side*.216,.121,.377,.018],[side*.321,.105,.312,.023],[side*.402,.066,.208,.018],
-    ],{sides:9,bind})
+      [-.092,.021,.004],[-.061,.102,.012],[-.006,.121,.018],[.066,.121,.022],[.089,.117,.021],
+    ],{sides:22,bind,relief:p=>pocket(p.x,p.y,p.z+.006)})
+    const rim=Array.from({length:12},(_,i)=>{
+      const x=(i/11-.5)*.244
+      return [...pocket(x,.088,.015),.015]
+    })
+    s.string(body,cordovan,KNIT,rim,{sides:9,bind})
   }
 }
 
@@ -382,6 +390,15 @@ export function makeSanta(parent) {
   const body=s.joint(hip)
   const hem=s.joint(body)
   tailoring(s,body,hem)
+  // 裤座中间略平，前后按鞍桥的弧度收上去。下鹿后两条裤腿仍由同一片呢料连住。
+  s.loft(hip,wine,WOOL,[
+    [-.12172,.003,.003],[-.12,.096,.072],[-.117,.168,.116],
+    [-.098,.228,.158],[-.066,.273,.201],[.027,.302,.236],[.128,.296,.227],
+  ],{sides:44,caps:true,relief:p=>{
+    const lift=Math.min(1,(.128-p.y)/.246)
+    p.y+=lift*(2.77*p.z*p.z-.035*p.z+.28*p.x*p.x)
+    return p
+  }})
   const features=face(s,body)
   const hat=stockingCap(s,features.head)
   const arms=sides.map(side=>glove(s,body,side))

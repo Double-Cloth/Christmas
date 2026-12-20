@@ -345,7 +345,7 @@ function rideLegs(a,b,f,t,ride,walk,beat) {
     p.y=terrain(p.x,p.z)+.099+.161*walk*Math.max(0,Math.sin(stride))
     const step={p,yaw:0,tilt:.39*walk*Math.sin(stride)}
     const line=leg.parent.worldToLocal(step.p)
-    const reach=v(side*.396,-.332+.036*Math.sin(beat+i),.184)
+    const reach=v(side*.447,-.449+.008*Math.sin(beat+i),.078)
     if(i===1&&off) {
       const over=path(t,[60.829,.396,-.332,.184],[61.036,.43,-.166,-.067],
         [61.288,.372,.169,-.41],[61.441,.042,.103,-.517],[61.713,-.088,-.221,-.156],
@@ -355,7 +355,7 @@ function rideLegs(a,b,f,t,ride,walk,beat) {
     if(i===0)reach.y-=.163*off
     const follow=hold(60.733,60.976,61.613,62.07,t)
     line.lerp(reach,Math.max(ride,follow))
-    const ankle=leg.reach(line,v(side*(.108+.892*ride),.032,1),false,1.131)
+    const ankle=leg.reach(line,v(side*(.108+4.891*ride),.032,1),false,1.131)
     ankle.rotateY(.152*side+.2*side*ride+clamp(step.yaw,-.549,.549)*(1-ride))
     ankle.rotateX(.17*ride+step.tilt*(1-ride))
   }
@@ -411,16 +411,20 @@ export function animateSanta(a,f,b,deer) {
     +(action?.box?hold(.245,.637,2.071,2.441,note)+hold(3.842,4.171,5.696,6.058,note):0)
     +arc(.344,2.034,border)+arc(2.922,4.911,border)+(b.santaStep??b.step??0)
   const beat=b.santaStride?TAU*b.santaStride.time/b.santaStride.period:f.story!=null?(t-61.934)*TAU/strideTime:clock*16.057
-  const saddle=deer.saddle.getWorldPosition(v())
+  const astride=1-smooth(60.832,61.221,t)
   const stride=(t-53.099)*TAU/.408
   const hips=a.hip
   hips.position.y+=(b.santaStride?.017:.036)*walk*Math.sin(2*beat-.58)-.119*land-.19*crouch-.089*knock-.065*courtesy+.019*high-.165*pass
   hips.position.y+=.005*Math.sin(clock*2.194)-.093*duck-.105*lowWire
-  hips.position.y=mix(hips.position.y,saddle.y-b.santa.y+.09-.016*Math.sin(2*stride-1.791)*trot,
-    1-smooth(60.89,61.221,t))
   hips.position.z=-.139*ride-.119*crouch-.054*knock
   if(pet)hips.position.z+=.076*stroke*pet
   hips.rotation.z=.036*walk*Math.cos(beat)-.064*shift
+  if(astride){
+    // 坐稳时裤座锁在鞍垫最低处，随衬垫受压。腰和上身仍可独立起伏。
+    hips.position.lerp(a.base.worldToLocal(deer.saddle.localToWorld(v(0,.196,-.0837))),astride)
+    const q=a.base.getWorldQuaternion(new T.Quaternion()).invert().multiply(deer.saddle.getWorldQuaternion(new T.Quaternion()))
+    hips.quaternion.slerp(q,astride)
+  }
   const rest=idle*(.5+.5*Math.sin(clock*.371))
   const farewell=f.ending!=null?hold(3.645,4.862,5.894,7.407,f.ending):0
   const watch=f.gift?.id==='letter'?hold(1.337,2.013,2.897,3.681,f.gift.elapsed??0)
@@ -510,6 +514,12 @@ export function animateSanta(a,f,b,deer) {
   a.hem.scale.set(1+.071*bend,1-.13*bend,1+.127*bend)
   a.hem.position.z=.041*bend
   a.hem.rotation.z=(knees[1].y-knees[0].y)*.147*bend
+  if(ride){
+    // 骑坐时绒边堆在两膝上，腰带以上继续跟躯干前倾。
+    a.hem.scale.lerp(v(1.063,.608,.869),ride)
+    a.hem.position.lerp(v(0,.085,-.014),ride)
+    a.hem.quaternion.slerp(a.body.quaternion.clone().invert(),ride)
+  }
   for(const [i,arm] of a.arms.entries()) {
     const side=2*i-1
     const restPos=v(side*.461,.023-.036*walk*Math.cos(beat+i*Math.PI),.21+.154*walk*Math.cos(beat+i*Math.PI))
@@ -522,7 +532,7 @@ export function animateSanta(a,f,b,deer) {
     }
     let f=0,aim,rx=-.29,ry=side*-.39,rz=.211*side
     if(ride){
-      restPos.lerp(v(side*.274,.464+.024*trot*Math.sin(stride*2-1.43),.564),ride)
+      restPos.lerp(v(side*.348,.367+.024*trot*Math.sin(stride*2-1.43),.44),ride)
       rx=-1.018
     }
     if(support) {

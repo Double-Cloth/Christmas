@@ -238,6 +238,50 @@ test('鞍垫座面、里衬和包边闭合，落座压低软面，起身后复�
   assert.ok(Math.abs(height(70.947)-settled)<1e-8)
 })
 
+test('快跑到刹停时裤座承在鞍面上，绒边压短并让开两膝和腰带',()=>{
+  const {geometry}=deer.blocks[0]
+  const {position,bone}=geometry.attributes,ids=geometry.index.array
+  const seat=[]
+  for(let i=0;i<ids.length;i+=3){
+    const face=[ids[i],ids[i+1],ids[i+2]]
+    if(face.every(k=>bone.getY(k)===deer.cushion.userData.bone&&bone.getZ(k)===1))
+      seat.push(face.map(k=>v().fromBufferAttribute(position,k)))
+  }
+  assert.ok(seat.length>1000)
+  const pants=vertices(santa,santa.hip)
+  assert.ok(pants.length>500)
+  const p=v(),touch=v(),ray=new Ray(v(),v(0,-1,0))
+  let pitch,roll
+  for(const t of [53.052,53.74,54.408,54.651,56.719,58.513,59.81,60.135,60.563,60.825]){
+    cast.update({story:t,time:t,seed:7177,quality:1,aspect:aspects[0]})
+    let gap=Infinity,area=0
+    for(const ankle of santa.legs){
+      const leg=deer.saddle.worldToLocal(ankle.end.getWorldPosition(v()))
+      assert.ok(Math.abs(leg.x)>.429&&leg.y<-.201)
+      assert.equal(ankle.upper.userData.stretch,1)
+    }
+    for(const point of pants){
+      if(point.y>-.074)continue
+      deer.cushion.worldToLocal(santa.hip.localToWorld(p.copy(point)))
+      ray.origin.set(p.x,1,p.z)
+      for(const triangle of seat)if(ray.intersectTriangle(...triangle,false,touch)){
+        const clearance=p.y-touch.y
+        gap=Math.min(gap,clearance)
+        if(clearance<.006)area++
+        break
+      }
+    }
+    assert.ok(gap>0&&gap<.0002&&area>71)
+    assert.ok(santa.hem.scale.y<.71&&santa.hem.position.y>.065)
+    const trunk=santa.body.rotation
+    pitch??=trunk.x
+    if(Math.abs(trunk.x-pitch)>.036)roll=true
+  }
+  assert.ok(roll)
+  sample(3,aspects[0],null)
+  assert.equal(santa.hem.position.y,0)
+})
+
 test('红盒落定后鹿鼻压住盖面，探入和收回时全程避开绒结、缎带和星签绳',()=>{
   const spec=gifts[2],box=new Group(),wrap=makeWrapping(box,spec,materials())
   const tip=vertices(deer,deer.nose)
