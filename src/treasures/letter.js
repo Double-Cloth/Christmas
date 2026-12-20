@@ -22,10 +22,9 @@ export function makeLetter({root}) {
   const house=cottage(post.book,b)
   b.ready()
   function update(frame) {
-    const {show,t,signal,open,blend}=letterPose(frame)
-    post.set(t,signal)
-    const {reduced,hover}=frame
-    house.animate(t,signal,reduced?7.2:show,open,blend,reduced,hover)
+    const pose=letterPose(frame)
+    post.set(pose.t,pose.signal)
+    house.animate(pose,frame)
   }
   function view(frame) {
     const {show,age}=letterPose(frame)
