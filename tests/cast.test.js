@@ -14,6 +14,7 @@ import { materials } from '../src/materials.js'
 import { makeOrnaments } from '../src/ornaments.js'
 import { v } from '../src/shared.js'
 import { makeCast } from '../src/cast/index.js'
+import { clapTime } from '../src/cast/animals.js'
 import { EYE, LIGHT } from '../src/cast/sculpt.js'
 import { capLift, pressureUniforms } from '../src/cast/pressure.js'
 import { along, blocking, goldBeat, hold, liftFrame, parcelBeat } from '../src/cast/blocking.js'
@@ -529,6 +530,36 @@ test('拖篮时椭圆压雪区域跟随真实篮底，踏板承重后加深，�
     run(16)
     near(v().copy(basketPressure),world(bin))
     assert.equal(basketPressure.w,1)
+  }
+})
+
+test('雪兔拍爪两声落在掌垫上，腕肘各居一侧',()=>{
+  const p=v()
+  const palms=rabbit.arms.map(a=>vertices(rabbit,a.end))
+  const forearms=rabbit.arms.map(a=>vertices(rabbit,a.lower))
+  const sweep=t=>{
+    run(t)
+    const local=rabbit.body.matrixWorld.clone().invert()
+    let gap=0
+    for(const [i,arm] of rabbit.arms.entries()){
+      const side=i*2-1
+      assert.equal(arm.upper.userData.stretch,1)
+      const wrist=local.clone().multiply(arm.end.matrixWorld)
+      const elbow=local.clone().multiply(arm.lower.matrixWorld)
+      let nearest=Infinity
+      for(const v of palms[i])nearest=Math.min(nearest,side*p.copy(v).applyMatrix4(wrist).x)
+      assert.ok(nearest>0)
+      for(const v of forearms[i])assert.ok(side*p.copy(v).applyMatrix4(elbow).x>.009)
+      gap+=nearest
+    }
+    return gap
+  }
+  for(const dir of [1,-1]){
+    for(let i=0;i<=189;i++)sweep(28.81+(dir===1?i:189-i)/240)
+    for(const t of clapTime){
+      assert.ok(sweep(t)<.0005)
+      assert.ok(sweep(t-.072)>.105&&sweep(t+.076)>.105)
+    }
   }
 })
 
