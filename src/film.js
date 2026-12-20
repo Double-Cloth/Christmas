@@ -46,7 +46,8 @@ const finish = common + shading + /* glsl */ `
   varying vec2 tex;
   uniform sampler2D sceneMap, depthMap, bloomMap;
   uniform vec2 pixel, clip;
-  uniform float bloom, focusDistance, focusAmount;
+  uniform float bloom, focusDistance, focusAmount, optical;
+  uniform int samples;
 
   // 保留低照度的细微差异，明部连续压缩至接近胶片的肩部。
   vec3 film(vec3 c) {
@@ -66,14 +67,14 @@ const finish = common + shading + /* glsl */ `
     vec4 q=cameraToWorld*vec4(tex*2.-1.,texture2D(depthMap,tex).r*2.-1.,1.);
     vec3 p=q.xyz/q.w;
     float edge=smoothstep(6.,10.,length(p.xz))*smoothstep(.7,2.9,p.y);
-    float circle=mix(.85*edge+1.44*smoothstep(18.,51.,z),
+    float circle=optical*mix(.85*edge+1.44*smoothstep(18.,51.,z),
       min(10.,18.*max(0.,abs(1.-focusDistance/z)-.165)),focusAmount);
     circle*=uHeight/1080.;
     if(circle>.38){
       vec3 sum=col; float weight=1.;
-      for(int i=0;i<14;i++){
+      for(int i=0;i<samples;i++){
         float t=float(i)+.5;
-        vec2 uv1=tex+vec2(cos(t*2.4),sin(t*2.4))*sqrt(t/14.)*circle*pixel;
+        vec2 uv1=tex+vec2(cos(t*2.4),sin(t*2.4))*sqrt(t/float(samples))*circle*pixel;
         float cap=mix(23.,focusDistance*1.72,focusAmount);
         float w=smoothstep(.81,.997,viewZ(uv1)/min(z,cap));
         sum+=texture2D(sceneMap,uv1).rgb*w;
@@ -106,7 +107,8 @@ export function createFilm(canvas, camera) {
     depthMap: { value: sceneBuffer.depthTexture }, bloomMap: { value: glowA.texture },
     clip: { value: new T.Vector2(camera.near, camera.far) },
     bloom: { value: .28 * settings.light.bloom },
-    focusDistance: { value: 18 }, focusAmount: { value: 0 },
+    focusDistance: { value: 18 }, focusAmount: { value: 0 }, optical: {value: 1},
+    samples: {value: 14},
   }
   const pick = new FullScreenQuad(shader(screen, bright, maps))
   const resolve = new FullScreenQuad(shader(screen, finish, maps))
@@ -122,6 +124,7 @@ export function createFilm(canvas, camera) {
     renderer.setPixelRatio(ratio)
     renderer.setSize(w, h, false)
     const width = canvas.width, height = canvas.height
+    maps.samples.value = quality < .85 ? 7 : quality < .95 ? 10 : 14
     const scale = quality < .85 ? 6 : 4
     sceneBuffer.setSize(width, height)
     glowA.setSize(Math.ceil(width / scale), Math.ceil(height / scale))
@@ -134,7 +137,8 @@ export function createFilm(canvas, camera) {
 
   function render(scene, distance, macro, effects = true) {
     maps.focusDistance.value = distance
-    maps.focusAmount.value = effects ? macro : 0
+    maps.focusAmount.value = macro
+    maps.optical.value = effects ? 1 : 0
     maps.bloom.value = effects && hdr ? .275 * settings.light.bloom : 0
     shadows.uniforms.cameraToWorld.value.multiplyMatrices(camera.matrixWorld,camera.projectionMatrixInverse)
     renderer.info.reset()

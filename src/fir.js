@@ -15,12 +15,18 @@ const basis = common + /* glsl */ `
     return mat3(x,cross(z,x),z);
   }
   float localLight(vec3 pos,vec3 normal) {
-    if(lantern.y<0.) return 0.;
+    float spark=0.;
+    if(uSpark.y>0.) {
+      vec3 offset=uSpark-pos;
+      float d2=dot(offset,offset);
+      spark=max(.036/(d2+.021)-.024,0.)*(.45+.55*sat(dot(normal,normalize(offset))));
+    }
+    if(lantern.y<0.) return spark;
     vec3 to=lantern.xyz-pos;
     float d=dot(to,to);
     float lum=max(0.,.0088/(d+.0088)-.025);
     float hemi=.29+.71*sat(dot(normal,normalize(to)));
-    return lum*hemi*bulbPower(lantern.w,daylight.y);
+    return spark+lum*hemi*bulbPower(lantern.w,daylight.y);
   }
 `
 const needleVertex = basis + /* glsl */ `
@@ -240,7 +246,8 @@ function levels(scene,models,material,items,shade,plan,type) {
       const p=bounds.center
       const radial=(p.x*eye.x+p.z*eye.z)/(distance*Math.hypot(p.x,p.z)+.001)
       let level=(inner||radial<-.3)?0:1
-      if(!inner && radial>.17 && p.distanceTo(eye)<(quality<.85?3.9:5.6)) level=2
+      if(level===1&&quality<.85)level=3
+      if(!inner && radial>.17 && p.distanceTo(eye)<(quality<.85?4.36:5.6)) level=2
       obj.geometry=variants[level]
     }
   }
@@ -257,8 +264,8 @@ export function makeFir(scene,plan) {
   batch(scene,new T.CylinderGeometry(1,1,1,16,1,false),bark,wood.filter(o=>o.r>.029),shade,plan,'wood')
   batch(scene,new T.CylinderGeometry(1,1,1,5,1,true),bark,wood.filter(o=>o.r<=.029),shade,plan,'wood')
   const flakes=levels(scene,[new T.SphereGeometry(1,5,4),new T.SphereGeometry(1,9,6),
-    new T.SphereGeometry(1,16,11)],frost,snow,shade,plan,'snow')
-  const leaves=levels(scene,[needles(25,0),needles(43,1),needles(67,2)],needlesMat,twigs,shade,plan,'twig')
+    new T.SphereGeometry(1,16,11),new T.SphereGeometry(1,7,5)],frost,snow,shade,plan,'snow')
+  const leaves=levels(scene,[needles(25,0),needles(43,1),needles(67,2),needles(32,1)],needlesMat,twigs,shade,plan,'twig')
   function update(eye,quality) {
     leaves.update(eye,quality)
     flakes.update(eye,quality)

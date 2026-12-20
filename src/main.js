@@ -76,20 +76,23 @@ async function start() {
   hint.classList.toggle('show',!review)
   window.desktop?.ready()
 
-  let last=0, sampleTime=0, frames=0, pending=0, suspended=false
+  let last=0, due=0, sampleTime=0, frames=0, pending=0, suspended=false
   function frame(now) {
     if(suspended)return
     pending=requestAnimationFrame(frame)
+    // 依照显示器的时间戳调度，高刷新率下也保持每秒约 60 次完整绘制。
+    if(now<due-.65)return
+    due=(due&&now-due<12?due:now)+1000/60
     const dt=last?(now-last)*.001:0
     last=now
     time+=dt
     paint(dt)
-    if(time<1.5||dt>.38||rig.moving)return
+    if(time<1.19||dt>.38||rig.moving||quality<.71)return
     sampleTime+=dt
     frames++
-    if(sampleTime<2.36)return
+    if(sampleTime<2.21)return
     const fps=frames/sampleTime
-    if(fps<43 && quality>.71) {
+    if(fps<47 && quality>.71) {
       quality=quality>.9?.86:.7
       resize()
       film.bake(scene,quality)
@@ -99,18 +102,28 @@ async function start() {
   let resized=0
   window.addEventListener('resize',()=>{
     cancelAnimationFrame(resized)
-    resized=requestAnimationFrame(()=>{resize();paint(0)})
+    resized=requestAnimationFrame(()=>{if(!lost){resize();paint(0)}})
   })
-  function pause(hidden) {
+  let minimized=false, lost=false
+  function pause() {
+    const hidden=document.hidden||minimized||lost
     if(suspended===hidden||review)return
     suspended=hidden
+    ui.audio.pause(hidden)
     cancelAnimationFrame(pending)
-    last=0
+    last=due=0
     if(!hidden)pending=requestAnimationFrame(frame)
   }
-  document.addEventListener('visibilitychange',()=>pause(document.hidden))
-  window.desktop?.onMinimize(pause)
+  document.addEventListener('visibilitychange',pause)
+  window.desktop?.onMinimize(value=>{minimized=value;pause()})
+  canvas.addEventListener('webglcontextlost',event=>{
+    event.preventDefault()
+    lost=true
+    pause()
+  })
   canvas.addEventListener('webglcontextrestored',()=>{
+    lost=false
+    pause()
     resize()
     film.bake(scene,quality)
     paint(0)

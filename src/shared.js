@@ -140,8 +140,8 @@ export const common = /* glsl */ `
     if (uWish<0. || uWish>4.65) return uLight;
     float dim = 1.-.7*smoothstep((1.-outer)*.24,.59,uWish);
     float trail = (uWish-1.4)/3.1-s;
-    float power = mix(dim,1.,smoothstep(-.025,.006,trail));
-    return uLight*(power + 1.75*exp(-sq(trail*55.)));
+    float power = mix(dim,1.,smoothstep(-.018,.003,trail));
+    return uLight*(power + 1.71*exp(-sq(trail*78.))*smoothstep(1.384,1.434,uWish));
   }
   vec3 mist(vec3 c, vec3 p) {
     float d = length(p-cameraPosition);

@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { clamp, mix, polar, random, smooth, TAU, v } from './shared.js'
+import { clamp, polar, random, TAU, v } from './shared.js'
 
 // 雪面起伏、接触阴影与礼盒造型共享同一组位置与尺寸。
 export const gifts = [
@@ -155,8 +155,15 @@ export function stringLights(plan,twigs) {
   }
   const cord=new T.CatmullRomCurve3(steps)
   cord.arcLengthDivisions=12*(steps.length-1)
+  // 接入铜线和回到星芯这两小段也计入弧长，灯泡和星火共享同一进度。
   const lengths=cord.getLengths()
-  for (let i=0;i<count;i++) lights[i].t=lengths[i*12]/lengths.at(-1)
+  const ascent=new T.CurvePath()
+  const foot=new T.CatmullRomCurve3([v(0,.022,2.08),v(-.187,.417,2.385),steps[0]])
+  ascent.add(foot)
+  ascent.add(cord)
+  ascent.add(new T.CatmullRomCurve3([steps.at(-1),v(.128,8.923,.22),v(0,9.442,.237)]))
+  const total=ascent.getLength()
+  for(let i=0;i<count;i++)lights[i].t=(foot.getLength()+lengths[i*12])/total
 
   // 按半米网格找周围灯泡，烘焙到针簇、积雪和树枝属性中。
   const bins = new Map()
@@ -177,5 +184,5 @@ export function stringLights(plan,twigs) {
     }
     return best
   }
-  return {cord,lights,nearest}
+  return {cord,ascent,lights,nearest}
 }

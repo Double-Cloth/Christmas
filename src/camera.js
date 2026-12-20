@@ -8,7 +8,7 @@ export function makeCamera() {
   const state = { yaw: 0, pitch: -.047, radius: 18.15, macro: 0, aim }
   let distance=state.radius, closeRadius=3.07
   let from=null, flight=null, velocity=0, coast=0, pitchSpeed=0
-  let reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
+  const motion=matchMedia('(prefers-reduced-motion: reduce)')
   const save = () => ({...state, aim:aim.clone()})
   const home = () => ({yaw:0,pitch:-.047,radius:distance,macro:0,aim:center.clone()})
 
@@ -53,6 +53,8 @@ export function makeCamera() {
   }
 
   function update(dt,time,canOrbit) {
+    const reduced=motion.matches
+    if(reduced)velocity=pitchSpeed=0
     if(flight){
       const f=clamp((time-flight.start)/flight.length)
       set(flight.a,flight.b,reduced?1:smooth(0,1,f))
@@ -105,7 +107,7 @@ export function makeCamera() {
     position()
   }
   function release(x,y) {
-    if(reduced)return
+    if(motion.matches)return
     velocity=clamp(x,-2.82,2.82)
     pitchSpeed=clamp(y,-1.32,1.32)
   }
@@ -138,6 +140,6 @@ export function makeCamera() {
     get closeRadius(){return closeRadius},
     get moving(){return !!flight},
     get focused(){return !!from},
-    set reducedMotion(value){reduced=value},
+    get reducedMotion(){return motion.matches},
   }
 }

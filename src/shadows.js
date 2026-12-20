@@ -18,10 +18,11 @@ export function shadowRig(renderer) {
   const uniforms={
     moonMap:{value:moon.buffer.depthTexture},skyMap:{value:fill.buffer.depthTexture},
     moonView:{value:moon.matrix},skyView:{value:fill.matrix},
-    cameraToWorld:{value:new T.Matrix4()},softness:{value:1},
+    cameraToWorld:{value:new T.Matrix4()},softness:{value:1},shadowSamples:{value:12},
   }
   function bake(scene,quality) {
-    const size=quality<.86?1280:2560
+    const size=quality<.85?1280:quality<.95?1792:2560
+    uniforms.shadowSamples.value=quality<.85?6:quality<.95?8:12
     for (const light of [moon,fill]){
       const side=light===moon?size:size*.75
       light.buffer.setSize(side,side)
@@ -38,6 +39,7 @@ export const shading=/* glsl */`
   uniform sampler2D moonMap, skyMap;
   uniform mat4 moonView, skyView, cameraToWorld;
   uniform float softness;
+  uniform int shadowSamples;
   float visibility(sampler2D source, vec3 ndc,float scale) {
     vec3 coord=ndc*.5+.5;
     float fade=smoothstep(.86,.99,max(abs(ndc.x),abs(ndc.y)));
@@ -46,15 +48,15 @@ export const shading=/* glsl */`
     float sum=0.;
     float angle=6.283185*hash21(gl_FragCoord.xy);
     vec2 dir=vec2(cos(angle),sin(angle));
-    for(int i=0;i<12;i++) {
-      float f=float(i)/12.;
+    for(int i=0;i<shadowSamples;i++) {
+      float f=float(i)/float(shadowSamples);
       vec2 q=coord.xy+dir*(.00024*softness+f*scale);
       float shadowDepth=textureLod(source,q,0.).x;
       float diff=coord.z-shadowDepth;
       sum+=smoothstep(bias+f*scale*.18,bias*2.+f*scale*.29,diff);
       dir=mat2(-.737369,.67549,-.67549,-.737369)*dir;
     }
-    return 1.-(sum/12.)*(1.-fade);
+    return 1.-(sum/float(shadowSamples))*(1.-fade);
   }
 
   vec3 contact(vec3 c,vec3 p) {
