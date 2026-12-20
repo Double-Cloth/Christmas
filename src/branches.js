@@ -1,29 +1,64 @@
 import { random, mix, TAU, v, polar, clamp, smooth, up } from './shared.js'
 import { span } from './layout.js'
 
-// 用树干生长曲线的反函数定下每个附着点的最早萌发时刻。
+// 原片秒、高度、拔节速度。相邻区间共用切线，顶芽越过木段接缝时不会重新起步。
+const axis=[
+  [10.04,0,.15],[10.72,.303,.406],[11,.4,.295],[11.78,.64,.337],
+  [12.77,1.04,.467],[14,1.8,.724],[18,5.5,1.12],[20.76,8.4,.72],[22.42,9.165,0],
+]
+export function trunkHeight(t) {
+  if(t<=axis[0][0])return 0
+  for(let i=1;i<axis.length;i++){
+    const [b,y1,s1]=axis[i]
+    if(t>b)continue
+    const [a,y0,s0]=axis[i-1]
+    const q=(t-a)/(b-a),r=1-q
+    return y0+(y1-y0)*q*q*(3-2*q)+(b-a)*q*r*(r*s0-q*s1)
+  }
+  return axis.at(-1)[1]
+}
+
+// 仅建模时反求分叉点到达时间。根、树冠和星座套筒均使用同一条轴。
 export function trunkTime(y) {
-  if(y<=.4)return 10.12+2.2*y
-  if(y<=1.8)return 11+3*(y-.4)/1.4
-  if(y<=5.5)return 14+4*(y-1.8)/3.7
-  if(y<=8.4)return 18+2.76*(y-5.5)/2.9
-  return 20.76+2.12*(y-8.4)
+  if(y<=0)return axis[0][0]
+  if(y>=axis.at(-1)[1]-1e-9)return axis.at(-1)[0]
+  let lo=axis[0][0],hi=axis.at(-1)[0]
+  for(let i=0;i<36;i++){
+    const mid=(lo+hi)/2
+    if(trunkHeight(mid)<y)lo=mid
+    else hi=mid
+  }
+  return hi
+}
+
+function trunk(y) {
+  const seated=smooth(8.57,8.98,y)
+  return v(mix(.037*Math.sin(y*1.66),.003,seated),y,.022*Math.sin(y*1.37)*(1.-seated))
+}
+export function trunkPoint(y) {
+  const lo=Math.floor(y/.235)*.235
+  return trunk(lo).lerp(trunk(lo+.235),(y-lo)/.235)
 }
 
 // 一个骨架同时供应木质枝干、针叶、积雪、挂点及拾取遮挡。
 export function growFir(plan) {
   const rand = random(112), flurry = random(562)
-  const twigs = [], wood = [], snow = [], sources = []
-  const delays=random(7323), supports=new Map()
-  let settle=0, layer=0
-  const green = (a,b,gauge,twist,hue,begin,end,free=false) => {
+  const twigs = [], wood = [], snow = [], sources = [], branches=[]
+  const delays=random(7323)
+  let settle=0, layer=0, branch=null
+  const green = (a,b,gauge,twist,hue,begin,end,parent,at=0,free=false) => {
     if(b.y<.75||a.distanceToSquared(b)<.0015||plan.inside(b,.112))return false
     const center=a.clone().lerp(b,.49)
     if(plan.inside(center,.112)||plan.inside(a,.07))return false
-    twigs.push({a,b,scale:gauge,twist,hue,center,begin,end,settle,layer,free})
-    return true
+    const twig={a,b,scale:gauge,twist,hue,center,begin,end,settle,layer,free,parent,at,branch}
+    twigs.push(twig)
+    return twig
   }
-  const stick = (a,b,r,tip,begin,end) => wood.push({a,b,r,tip,begin,end,settle,layer})
+  function stick(a,b,r,tip,begin,end,parent,at=1) {
+    const piece={a,b,r,tip,begin,end,settle,layer,parent,at,branch}
+    wood.push(piece)
+    return piece
+  }
   function powder(a,b,size,amount,mature) {
     const d=b.clone().sub(a)
     const L=d.length()
@@ -40,7 +75,7 @@ export function growFir(plan) {
       const len=Math.min(L*.58,flurry(.143,.319)*size)
       if(plan.inside(mid,width)) continue
       const begin=Math.max(mature+.23,18.06+Math.hypot(mid.x,mid.z)*.42)+delays(.02,.29)
-      const timing={begin,end:begin+.32,settle,layer}
+      const timing={begin,end:begin+.32,settle,layer,branch}
       snow.push({ center:mid, dir:d.clone().setLength(len), width, height:width*flurry(.29,.62), seed:flurry(0,321),...timing })
       if(flurry()<.68) {
         const side=mid.clone().addScaledVector(x,width*flurry(-.96,.96)).addScaledVector(d,flurry(-.18,.19)).addScaledVector(up,-.012)
@@ -49,18 +84,20 @@ export function growFir(plan) {
     }
   }
   // 一枚侧枝先向外舒展，再发出错位的嫩梢，避免出现匀整的鱼骨排列。
-  function fan(a,dir,angle,scale,twist,hue,frost,startTime) {
+  function fan(a,dir,angle,scale,twist,hue,frost,startTime,parent,at) {
     const L=dir.length()
-    const duration=.21+.52*L
+    const top=smooth(6.1,8.4,a.y)
+    const duration=(.257+.54*L)*(1-.26*top)
     const midTime=startTime+duration*.52, endTime=startTime+duration
     const b=a.clone().add(dir)
     const bend=a.clone().lerp(b,.52).addScaledVector(up,-L*rand(.025,.134))
     const cut=plan.inside(b,.07)||plan.inside(bend,.05)||plan.inside(a,.04)
+    let first,second
     if(!cut){
-      stick(a,bend,.015*scale,.009*scale,startTime,midTime)
-      stick(bend,b,.009*scale,.003*scale,midTime,endTime)
-      green(a,bend,scale*.93,twist,hue,startTime+.036,midTime+.086)
-      green(bend,b,scale*1.04,twist,hue,midTime+.086,endTime+.139)
+      first=stick(a,bend,.015*scale,.009*scale,startTime,midTime,parent,at)
+      second=stick(bend,b,.009*scale,.003*scale,midTime,endTime,first)
+      green(a,bend,scale*.93,twist,hue,startTime+.048,midTime+.155,first)
+      green(bend,b,scale*1.04,twist,hue,midTime+.113,endTime+.202,second)
     }
     const n=Math.max(2,Math.round(L*rand(8,12)))
     const side=rand()<.5?1:-1
@@ -74,15 +111,20 @@ export function growFir(plan) {
       const h=dir.y/(L+.01)+rand(-.18,.49)+twist*offset*.72
       const end=start.clone().add(polar(radius,alpha,radius*h))
       const gauge=scale*rand(.79,1.06),rotation=twist+rand(-.3,.3)
-      const begin=startTime+duration*q+delays(.056,.15)
-      const mature=begin+.19+radius*.52
-      if(!cut&&green(start,end,gauge,rotation,hue,begin,mature,true)&&i<.6*n)powder(start,end,scale*.84,frost*.51,mature)
+      const begin=startTime+duration*q+delays(.082,.204)
+      const mature=begin+(.239+radius*.53)*(1-.24*top)
+      if(cut)continue
+      const support=q<=.52?first:second
+      const u=q<=.52?q/.52:(q-.52)/.48
+      if(green(start,end,gauge,rotation,hue,begin,mature,support,u,true)&&i<.6*n)powder(start,end,scale*.84,frost*.51,mature)
     }
-    if(!cut)powder(a,b,scale*1.03,frost,endTime+.14)
+    if(!cut)powder(a,b,scale*1.03,frost,endTime+.202)
   }
   function limb(root,angle,length,height,scale,age,offset) {
     const start=trunkTime(root.y)+offset
-    const duration=.43+length*.422
+    const duration=(.474+length*.487)*(1-.21*smooth(6.48,8.4,root.y))
+    branch={id:branches.length,layer,angle,length,start,end:start+duration}
+    branches.push(branch)
     settle=start+duration+.19
     const yaw=rand(-.14,.14)
     const dip=rand(.036,.085)*length
@@ -99,13 +141,16 @@ export function growFir(plan) {
     }
     const segments=Math.ceil(5+length*2)
     const radius=(.031+.015*length)*scale
+    const stem=wood[Math.floor(root.y/.235)]
+    const pieces=[]
     for(let i=0;i<segments;i++) {
       const a=curve(i/segments), b=curve((i+1)/segments)
       const begin=start+duration*i/segments, end=start+duration*(i+1)/segments
-      stick(a,b,radius*(1.04-i/segments),radius*(1.04-(i+1)/segments),begin,end)
-      sources.push(b)
-      supports.set(b,{end,settle,layer})
-      if(i>0) green(a,b,scale,twist,hue,begin+.045,end+.115)
+      const piece=stick(a,b,radius*(1.04-i/segments),radius*(1.04-(i+1)/segments),begin,end,
+        i?pieces[i-1]:stem,i?1:(root.y-stem.a.y)/.235)
+      pieces.push(piece)
+      sources.push(piece)
+      if(i>0) green(a,b,scale,twist,hue,begin+.066,end+.188,piece)
     }
     const n=Math.floor(8+length*5.32)
     const startSide=rand()<.5?1:-1
@@ -121,19 +166,18 @@ export function growFir(plan) {
       const dir=polar(radius,alpha,radius*(rise+t**6*.13))
       const size=scale*rand(.89,1.185)
       const frost=harvest*(shoot?.3:(.64+smooth(.38,.76,t)*.61))
-      fan(base,dir,alpha,size,twist+rand(-.28,.28),hue*rand(.87,1.12),frost,start+duration*t+delays(.041,.13))
+      const index=Math.floor(t*segments)
+      fan(base,dir,alpha,size,twist+rand(-.28,.28),hue*rand(.87,1.12),frost,
+        start+duration*t+delays(.068,.184),pieces[index],t*segments-index)
     }
     const tip=curve(1)
-    green(tip,tip.clone().add(polar(.146*scale,angle,.044*scale)),scale,twist,hue,start+duration,start+duration+.25)
-  }
-  const trunk=t=>{
-    const seated=smooth(8.57,8.98,t)
-    return v(mix(.037*Math.sin(t*1.66),.003,seated),t,.022*Math.sin(t*1.37)*(1.-seated))
+    green(tip,tip.clone().add(polar(.146*scale,angle,.044*scale)),scale,twist,hue,
+      start+duration+.035,start+duration+.324,pieces.at(-1),1)
   }
   const radius=y=>.193*(1.-y/9.82)**1.12+.019
   for(let i=0;i<39;i++){
     const y=i*.235
-    stick(trunk(y),trunk(y+.235),radius(y),radius(y+.235),trunkTime(y),trunkTime(y+.235))
+    stick(trunk(y),trunk(y+.235),radius(y),radius(y+.235),trunkTime(y),trunkTime(y+.235),wood[i-1])
   }
   const levels=[1.32,1.93,2.54,3.13,3.78,4.38,4.98,5.6,6.24,6.88,7.42,7.98,8.48]
   for(const [k,y] of levels.entries()) {
@@ -153,46 +197,55 @@ export function growFir(plan) {
       if(z<-.74 && y>2.36 && y<3.8) len*=1.044
       if(z<-.79 && x<-.08 && y>5.5 && y<6.8) len*=.8
       const top=smooth(6.5,8.5,y)
-      const offset=.075+((j*5+k)%n)*(.108-.028*top)+delays(0,.066)
+      const offset=.086+((j*7+k*3)%n)*(.082-.049*top)+delays(0,.055)
       limb(trunk(rootY-(k===12?.236:0)),angle,len-.085,tip-rootY+top*.18,rand(.88,1.11)-top*.19,age,offset)
     }
   }
   // 主梢只长几根参差的新芽，给星座套筒留出位置。
+  branch=null
   for(let i=0;i<7;i++) {
     const a=i*2.4
     const len=rand(.087,.276)
     const base=trunk(8.26+i*.037)
     settle=trunkTime(base.y)+.27
-    fan(base,polar(len,a,rand(.085,.216)),a,.68,.07,.94,.19,trunkTime(base.y)+.05)
+    const stem=wood[Math.floor(base.y/.235)]
+    fan(base,polar(len,a,rand(.085,.216)),a,.68,.07,.94,.19,trunkTime(base.y)+.062,stem,(base.y-stem.a.y)/.235)
   }
-  for (let i=0;i<4;i++) green(trunk(8.36+i*.14),trunk(8.52+i*.14),.64-.041*i,.1,1.2,trunkTime(8.36+i*.14)+.03,trunkTime(8.52+i*.14)+.15)
+  for (let i=0;i<4;i++) {
+    const y=8.36+i*.14,stem=wood[Math.floor(y/.235)]
+    green(trunk(y),trunk(8.52+i*.14),.64-.041*i,.1,1.2,trunkTime(y)+.055,
+      trunkTime(8.52+i*.14)+.15,stem,(y-stem.a.y)/.235)
+  }
 
   // 从已有承重枝上找相邻枝杈，长出专门承托挂线的叉枝。
   for(const item of plan.ornaments) {
     const {anchor,angle,type}=item
     const u=polar(1,angle)
     const goal=anchor.clone().addScaledVector(u,-.42).addScaledVector(up,.11)
-    let best=Infinity, foot
-    for(const s of sources) {
+    let best=Infinity, support
+    for(const piece of sources) {
+      const s=piece.b
       const cost=s.distanceToSquared(goal)+1.6*Math.abs(anchor.y-s.y-.085)
-      if(cost<best) {best=cost;foot=s}
+      if(cost<best) {best=cost;support=piece}
     }
+    const foot=support.b
     const middle=foot.clone().lerp(anchor,.54).addScaledVector(up,.052)
-    const support=supports.get(foot)
     const t=support.end+.044
+    branch=support.branch
     settle=support.settle
     layer=support.layer
-    stick(foot,middle,.028,.022,t,t+.19)
-    stick(middle,anchor,.022,.014,t+.19,t+.36)
-    green(foot,middle,.9,0,1,t+.045,t+.29)
-    green(middle,anchor,.95,0,1,t+.29,t+.46)
+    const lower=stick(foot,middle,.028,.022,t,t+.19,support)
+    const fork=stick(middle,anchor,.022,.014,t+.19,t+.36,lower)
+    green(foot,middle,.9,0,1,t+.045,t+.29,lower)
+    green(middle,anchor,.95,0,1,t+.29,t+.46,fork)
     const end=anchor.clone().addScaledVector(u,.195).addScaledVector(up,.095)
-    stick(anchor,end,.014,.004,t+.36,t+.52)
-    green(anchor,end,.86,0,.93,t+.46,t+.65)
+    const hook=stick(anchor,end,.014,.004,t+.36,t+.52,fork)
+    green(anchor,end,.86,0,.93,t+.46,t+.65,hook)
     for(const side of [-1,1]) {
       const a=angle+side*rand(.68,1.23)
       const dir=polar(rand(.218,.414),a,rand(-.089,.093))
-      fan(anchor.clone().lerp(middle,rand(0,.73)),dir,a,.88,rand(-.27,.27),.98,type==='glass'?.84:.28,t+.38)
+      const q=rand(0,.73)
+      fan(anchor.clone().lerp(middle,q),dir,a,.88,rand(-.27,.27),.98,type==='glass'?.84:.28,t+.38,fork,1-q)
     }
   }
   // 将礼盒正上方压低的两丛枝梢略微抬高，保留末端自然下垂的形态。
@@ -207,7 +260,44 @@ export function growFir(plan) {
     if(part.a) {lift(part.a);lift(part.b)}
     if(part.center)lift(part.center)
   }
-  return {wood,twigs,snow}
+  // 先保留成熟端点和伸向礼盒的避让量，再将枝根回接到实际折线，避免落在曲线与弦之间。
+  for(const {a,parent,at} of wood)if(parent&&at<1)a.lerpVectors(parent.a,parent.b,at)
+  for(const twig of twigs){
+    const {a,b,parent,at}=twig
+    if(a!==parent.a&&a!==parent.b)a.lerpVectors(parent.a,parent.b,at)
+    twig.center.lerpVectors(a,b,.49)
+  }
+  return {wood,twigs,snow,branches}
+}
+
+// 每圈子叶留到同一朝向的成年细枝已舒开。树根附近由最低层外冠接替，轴顶嫩针跟着芽尖走。
+export function youngShoots(twigs) {
+  const shoots=[],bud=random(7331)
+  const rows=[.36,.498,.675,.87,1.096,1.325,1.598,1.863,2.198,2.53,2.86,3.18,3.47,
+    3.75,4.03,4.37,4.69,4.96,5.27,5.59,5.91,6.21,6.54,6.86,7.13,7.41,7.67,7.93]
+  for(const [i,y] of rows.entries()){
+    const a=trunkPoint(y)
+    const count=i<2?6:i<9?8:5
+    for(let j=0;j<count;j++){
+      const angle=TAU*(j+bud(-.25,.25))/count+i*2.4
+      const first=i<2, upper=smooth(1.82,4.49,y)
+      const size=bud(.823,1.15)*Math.min(.431,y*.381)*(1-.28*upper)
+      const b=a.clone().add(polar(size,angle,bud(.26,.87)*size))
+      const begin=trunkTime(y)+(first?.092:.039)+bud(.01,.105)
+      const end=begin+(first?.83:.56)-.139*upper
+      const target=polar(Math.min(1.28,span(y)*.83),angle,Math.max(y,1.38))
+      let cover,nearest=Infinity
+      for(const twig of twigs) {
+        if(Math.abs(twig.b.y-target.y)>.85)continue
+        const d=target.distanceToSquared(twig.b)
+        if(d<nearest){nearest=d;cover=twig}
+      }
+      const settle=Math.max(cover.end+.084,16.32-.44*smooth(.43,1.49,y))+bud(.056,.476)
+      shoots.push({a,b,scale:Math.min(.78,.27+y*.33),twist:bud(-.4,.4),hue:1.1,
+        center:a.clone().lerp(b,.49),begin,end,settle,retire:Math.min(23.041,settle+bud(.92,1.36)),cover,layer:-1})
+    }
+  }
+  return shoots
 }
 
 // 在一张低分辨率体素网格上累积针叶厚度，沿月光方向估计透射率。
