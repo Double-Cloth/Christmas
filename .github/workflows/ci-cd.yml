@@ -25,14 +25,23 @@ jobs:
     timeout-minutes: 20
     permissions:
       contents: read
-    env:
-      PRODUCTION: ${{ github.event_name == 'push' && !github.event.deleted && !github.event.forced && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}
     outputs:
+      production: ${{ steps.scope.outputs.production }}
       site_hash: ${{ steps.site.outputs.site_hash }}
       version: ${{ steps.meta.outputs.version }}
       web_name: ${{ steps.meta.outputs.web_name }}
       pages_name: ${{ steps.meta.outputs.pages_name }}
     steps:
+      - name: 用完整引用作区分大小写的正式分支复核
+        id: scope
+        if: >-
+          github.event_name == 'push' && !github.event.deleted && !github.event.forced && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+        env:
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          if [[ "$GITHUB_REF" == "refs/heads/$DEFAULT_BRANCH" ]]; then
+            echo 'production=true' >> "$GITHUB_OUTPUT"
+          fi
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.sha }}
@@ -49,7 +58,7 @@ jobs:
         id: site
         run: node scripts/site.mjs assemble
       - name: 为两个相同的网页副本保留本轮产物名
-        if: env.PRODUCTION == 'true'
+        if: steps.scope.outputs.production == 'true'
         id: meta
         run: |
           version=$(node -p "require('./package.json').version")
@@ -58,13 +67,13 @@ jobs:
           echo "web_name=web-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
           echo "pages_name=pages-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
-        if: env.PRODUCTION == 'true'
+        if: steps.scope.outputs.production == 'true'
         with:
           name: ${{ steps.meta.outputs.pages_name }}
           path: dist/
           retention-days: 7
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: env.PRODUCTION == 'true'
+        if: steps.scope.outputs.production == 'true'
         with:
           name: ${{ steps.meta.outputs.web_name }}
           path: dist/
@@ -75,7 +84,7 @@ jobs:
     name: 打包并拆验 Windows x64 便携版
     needs: ci
     if: >-
-      github.event_name == 'push' && !github.event.deleted && !github.event.forced && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+      github.event_name == 'push' && !github.event.deleted && !github.event.forced && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && needs.ci.outputs.production == 'true'
     runs-on: windows-latest
     timeout-minutes: 30
     permissions:
@@ -128,3 +137,122 @@ jobs:
           if-no-files-found: error
           compression-level: 0
           retention-days: 7
+
+  deploy-pages:
+    name: 检查版本顺序并部署网页
+    needs: [ci, package-windows]
+    if: >-
+      github.event_name == 'push' && !github.event.deleted && !github.event.forced && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && needs.ci.outputs.production == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      deployments: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.pages.outputs.page_url }}
+    outputs:
+      page_url: ${{ steps.pages.outputs.page_url }}
+    steps:
+      - name: 核实仓库已配置 Pages，禁止自动开通
+        id: config
+        uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
+        with:
+          enablement: false
+      - name: 阻止旧提交回退已上线的网页或 Latest
+        id: guard
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE_URL: ${{ steps.config.outputs.base_url }}
+        run: |
+          node <<'NODE'
+          const {execFileSync}=require('node:child_process')
+          const {appendFileSync}=require('node:fs')
+          const {GITHUB_SHA:sha,GITHUB_REPOSITORY:repo,GITHUB_STEP_SUMMARY:summary,BASE_URL}=process.env
+          function api(path,all=false){
+            const args=['api','repos/'+repo+'/'+path]
+            if(all)args.push('--paginate','--slurp')
+            const data=JSON.parse(execFileSync('gh',args,{maxBuffer:32*1024*1024}))
+            return all?data.flat():data
+          }
+          function check(previous,label){
+            if(!/^[0-9a-f]{40}$/.test(previous))throw new Error(label+' 缺少有效提交')
+            console.log(label,previous)
+            if(previous===sha)return
+            const status=api('compare/'+previous+'...'+sha+'?per_page=1').status
+            if(status!=='ahead')throw new Error('拒绝回退或分叉部署，'+label+' '+previous+'，本次 '+sha+' '+status)
+          }
+          // 历史中会有本次进行中的记录，也可能有已经变为 inactive 的成功部署。
+          const records=api('deployments?environment=github-pages&per_page=100',true)
+          let previous
+          for(const item of records.sort((a,b)=>b.id-a.id)){
+            const states=api('deployments/'+item.id+'/statuses?per_page=100',true)
+            if(states.some(entry=>entry.state==='success')){
+              previous=item.sha
+              check(previous,'最近成功部署')
+              break
+            }
+          }
+          let latest='暂无正式版'
+          if(api('releases?per_page=100',true).some(r=>!r.prerelease&&!r.draft)){
+            const release=api('releases/latest')
+            let ref=api('git/ref/tags/'+encodeURIComponent(release.tag_name)).object
+            while(ref.type==='tag')ref=api('git/tags/'+ref.sha).object
+            if(ref.type!=='commit')throw new Error('Latest 标签未指向提交')
+            check(ref.sha,'当前 Latest')
+            latest=release.html_url+'（'+ref.sha+'）'
+          }
+          appendFileSync(summary,'\n部署前的 Windows 最新版为 '+latest+'。\n')
+          async function inspect(){
+            const url=new URL('starfall-build.json',BASE_URL.replace(/\/?$/,'/'))
+            if(url.protocol!=='https:')throw new Error('站点必须启用 HTTPS')
+            const response=await fetch(url,{redirect:'error',cache:'no-store',signal:AbortSignal.timeout(12000)})
+            if(response.status===404&&!previous)return
+            if(response.status!==200)throw new Error('无法核实当前站点，HTTP '+response.status)
+            check((await response.json()).commit,'站点清单')
+          }
+          inspect().catch(error=>{console.error(error.message);process.exitCode=1})
+          NODE
+      - name: 部署本次验证过的网页
+        id: pages
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+        with:
+          artifact_name: ${{ needs.ci.outputs.pages_name }}
+      - name: 记录部署地址
+        env:
+          PAGE_URL: ${{ steps.pages.outputs.page_url }}
+        run: echo "网页已部署到 $PAGE_URL ，提交 $GITHUB_SHA，待核对线上文件。" >> "$GITHUB_STEP_SUMMARY"
+      - name: 标明部署阻塞及可用的打包结果
+        if: failure()
+        run: |
+          echo "部署未完成。请核查套餐、Pages 来源、环境规则和版本顺序。检查与 Windows 打包已通过，临时产物保留 7 天，正式发布已阻止。" >> "$GITHUB_STEP_SUMMARY"
+
+  verify-pages:
+    name: 核查实际站点与原始构建的每个文件
+    needs: [ci, deploy-pages]
+    if: >-
+      github.event_name == 'push' && !github.event.deleted && !github.event.forced && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && needs.ci.outputs.production == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    permissions:
+      contents: read
+    env:
+      PAGE_URL: ${{ needs.deploy-pages.outputs.page_url }}
+      SITE_HASH: ${{ needs.ci.outputs.site_hash }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          package-manager-cache: false
+      - run: node scripts/site.mjs online "$SITE_HASH" "$PAGE_URL"
+      - name: 记录站点核对结果
+        run: echo "已逐文件核实 $PAGE_URL 对应提交 $GITHUB_SHA。" >> "$GITHUB_STEP_SUMMARY"
+      - name: 标明线上校验失败的版本
+        if: failure()
+        run: echo "$PAGE_URL 的部署已完成，尚未确认线上文件对应 $GITHUB_SHA，Windows 正式版维持原状。" >> "$GITHUB_STEP_SUMMARY"
