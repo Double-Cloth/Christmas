@@ -8,12 +8,13 @@ const vertex=/* glsl */`
   #ifdef CURVED
     uniform vec3 center;
     uniform float radius;
-    varying float inFront;
+    centroid varying float inFront;
   #endif
   attribute vec3 pigment, bone;
   attribute float finish;
-  varying vec3 p, n, dye;
-  varying vec2 cloth;
+  // 针梢和短绒可能只覆盖一个采样点。在三角形覆盖区内插值，防止边缘外推出负色值。
+  centroid varying vec3 p, n, dye;
+  centroid varying vec2 cloth;
   flat varying float kind;
   void main(){
     mat4 a=bones[int(bone.x)];
@@ -45,14 +46,14 @@ const vertex=/* glsl */`
 `
 
 const fragment=common+/* glsl */`
-  varying vec3 p, n, dye;
-  varying vec2 cloth;
+  centroid varying vec3 p, n, dye;
+  centroid varying vec2 cloth;
   flat varying float kind;
   uniform float courtesy, pearlLight;
   #ifdef CURVED
     uniform vec3 center;
     uniform float silver;
-    varying float inFront;
+    centroid varying float inFront;
   #endif
   uniform vec4 occluder[5];
   uniform float foot;
