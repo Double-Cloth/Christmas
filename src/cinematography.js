@@ -248,13 +248,15 @@ function storyShot(t,entry,front,aspect,reduced) {
   const rabbit=hold(6.134,6.986,7.731,8.397,t)
   const sprout=hold(8.766,10.137,13.591,15.736,t)
   const ears=hold(12.17,13.81,14.84,16.69,t)
+  const spread=hold(12.117,13.293,16.654,18.436,t)
   const basket=hold(19.26,22.75,24.05,24.53,t)
   const hand=hold(64.638,65.42,66.659,67.448,t)
   const step=hold(66.236,66.769,66.997,67.478,t)
   const lean=hold(67.766,68.319,70.187,70.818,t)
   const push=hold(72.792,73.437,73.793,74.637,t)
-  const offset=globeOffset(t)+vertical*(-.233*rabbit-.234*sprout-.243*ears-.51*basket+.119*hand+.326*step-.195*lean-.148*push)
-  const field=width+.474*rabbit+(.763-.533*smooth(11.78,14.71,t))*sprout+.158*basket+.312*hand+.534*step+.58*lean+.238*push
+  const offset=globeOffset(t)+vertical*(-.233*rabbit-.234*sprout-.134*ears-.51*basket+.119*hand+.326*step-.195*lean-.148*push)
+  const field=width+.474*rabbit+(.763-.533*smooth(11.78,14.71,t))*sprout+
+    (.259+.174*smooth(14.52,16.32,t))*spread+.158*basket+.312*hand+.534*step+.58*lean+.238*push
   // 透过空球找远窗时，改变眼点高度会让窗框落到枝后。用视场补宽，保住同一条视线。
   const aligned=hold(40.312,41.59,42.981,44.464,t)
   const limit=aligned?d*(1+.503*(1-aligned)):22.7

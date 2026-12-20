@@ -108,12 +108,18 @@ test('主片按实际秒检查角速度和机位连续性，剪接两端停稳�
 
 test('冷杉长高时横移二十到三十五度，远窗保持同侧，树梢和兔脚留有空间',()=>{
   const plan=planTree(),rig=makeCamera()
-  for(const [w,h]of [[1920,1080],[1366,768],[568,320],[390,844],[320,960]]){
+  for(const [w,h]of [[1920,1080],[1366,768],[568,320],[390,844],[320,960],[768,1024]]){
     rig.resize(w,h)
     rig.frame(0)
     const front=rig.front(),sample=t=>storyView(t,front,front,w/h,false,h)
     const arc=(sample(10.95).yaw-sample(24).yaw)*180/Math.PI
     assert.ok(arc>=20&&arc<=35)
+    // 树种 7177 的幼梢、侧芽和第一层成年枝，取带风形变后最右端的三枚针尖。
+    for(const [time,x,y,z] of [[13.6,.6182,1.349,-.0933],[13.975,.6336,1.661,.3353],[16.6,2.5495,1.6818,1.7419]]){
+      rig.direct(sample(time))
+      const edge=v(x,y,z).project(rig.camera)
+      assert.ok(edge.x>0&&edge.x<.95,`${w}×${h} 第 ${time} 秒右梢贴边 ${edge.x}`)
+    }
     let last=sample(10.95)
     for(let i=0;i<=260;i++){
       const t=11+i/20
