@@ -88,21 +88,36 @@ export function terrain(x, z, drifts=null) {
   return height
 }
 
+// 世界坐标取木篮底部中心。压力由实际拖行和踏板着力决定，暂停和跳转时无需保留上一帧。
+export const basketPressure = new T.Vector4(0,0,0,0)
 const snowVertex = /* glsl */ `
   attribute vec3 drifts;
   uniform vec3 pressure;
+  uniform vec4 basket;
   uniform float parcels;
   varying vec3 p, norm;
   void main(){
     p=position; norm=normal;
     vec3 h=drifts*pressure*parcels;
     p.y+=max(h.x,max(h.y,h.z))-max(drifts.x,max(drifts.y,drifts.z));
+    if(basket.w>0.){
+      vec2 d=(p.xz-basket.xz)/vec2(.324,.251);
+      float r2=dot(d,d);
+      if(r2<1.96){
+        // 顺着椭圆形篮底压实粉雪，在外沿推起低矮的雪唇。外围仍接原来的坡面。
+        float w=(1.-smoothstep(.68,1.51,r2))*min(1.,basket.w);
+        float lip=smoothstep(.63,1.04,r2)*(1.-smoothstep(1.04,1.89,r2));
+        p.y=mix(p.y,basket.y+.001+.013*r2,w)+.014*lip*basket.w;
+        norm=normalize(mix(norm,vec3(-.081*d.x,1.,-.104*d.y),w));
+      }
+    }
     gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
   }
 `
 
 const snowFragment = common + /* glsl */ `
   varying vec3 p, norm;
+  uniform vec4 basket;
   uniform float parcels;
   uniform vec4 footprints[3];
   uniform vec3 pressure;
@@ -156,6 +171,14 @@ const snowFragment = common + /* glsl */ `
     c+=ice*(spec*.38+step(.982,crystal)*(.073+.54*spec))*moonShadow*l;
     float ao=1.-.62*canopy*exp(-sq(d/1.18));
     ao*=1.-.75*smoothstep(10.8,16.,uGrowth)*exp(-sq(d/.37));
+    if(basket.w>0.){
+      vec2 delta=p.xz-basket.xz;
+      vec2 base=delta/vec2(.324,.251);
+      vec2 penumbra=(delta-vec2(.078,.091))/vec2(.605,.483);
+      float contact=.92*(1.-smoothstep(.84,1.97,dot(base,base)));
+      float shade=.68*(1.-smoothstep(.187,1.87,dot(penumbra,penumbra)));
+      ao*=(1.-contact*min(basket.w,1.))*(1.-shade*basket.w);
+    }
     float contact=${gifts.map(({w,d,yaw},i)=>
       `footprints[${i}].z*boxFade(footprints[${i}].xy,vec2(${w/2},${d/2}),${yaw},.386)`
     ).join(' + ')};
@@ -227,7 +250,7 @@ export function makeClearing(scene) {
   const parcels={value:1}
   const pressure={value:v(1,1,1)}
   const footprints={value:gifts.map(g=>new T.Vector4(g.x,g.z,1,0))}
-  mesh(scene,plane,shader(snowVertex,snowFragment,{parcels,footprints,pressure}))
+  mesh(scene,plane,shader(snowVertex,snowFragment,{parcels,footprints,pressure,basket:{value:basketPressure}}))
   function contact(i,x,z,amount,track=0) {
     pressure.value.setComponent(i,amount*(1-smooth(0,.46,track)))
     footprints.value[i].set(x,z,amount,track)
