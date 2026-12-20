@@ -100,5 +100,6 @@ export function reviewer(app,paint,invalidate) {
     }
     paint(0,opts)
   }
-  return {...app,shot,get giftSeed(){return s.round.seed},get treeSeed(){return s.round.treeSeed},get map(){return {...s.round.map}}}
+  return {...app,shot,get quality(){return app.quality},get giftSeed(){return s.round.seed},
+    get treeSeed(){return s.round.treeSeed},get map(){return {...s.round.map}}}
 }

@@ -51,7 +51,7 @@ async function start() {
   const cast=makeCast(scene,mats,plan)
   const snow = makeSnow(scene,plan)
   const ctx={
-    scene,mats,plan,clearing,renderer:film.renderer,warm:film.warm,
+    scene,mats,plan,clearing,cast,renderer:film.renderer,warm:film.warm,
     beforeCapture(eye){forest.update(eye,quality);fir.update(eye.position,quality)},
     afterCapture(){forest.update(camera,quality);fir.update(camera.position,quality)},
   }
@@ -311,7 +311,17 @@ async function start() {
   const app={rig,scene,film,uniforms,fir,forest,plan,ornaments,lights,keepsake,house,gifts,contents,
     mats,cast,story,ui,clearing,get quality(){return quality}}
   if(review) {
-    window.review=reviewer(app,paint,invalidate)
+    // 仅定帧允许指定正式渲染器的三档画质。下次省略时恢复原尺寸，不改机位和轮次。
+    window.review=reviewer(app,(dt,opts)=>{
+      const next=opts.quality===.7||opts.quality===.86?opts.quality:1
+      if(lost){options=opts;return}
+      if(quality!==next) {
+        quality=next
+        film.resize(innerWidth,innerHeight,quality)
+        invalidate()
+      }
+      paint(dt,opts)
+    },invalidate)
   }else{
     if(import.meta.env.DEV)window.inspection=app
     pending=requestAnimationFrame(frame)
