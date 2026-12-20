@@ -122,6 +122,7 @@ export function animateRabbit(a,f,b) {
     const twist=Math.atan2(center.x-.0495,center.z)-b.rabbitYaw
     a.body.rotation.y+=clamp(twist*.68,-.157,.246)*pull
     a.body.rotation.x-=.108*(1-smooth(.052,.188,b.rabbit.y-b.basket.y))*pull
+    a.body.rotation.x-=.065*hold(25.17,25.216,25.248,25.348,t)
   }
   a.head.position.y+=.026*loose
   const recoil=hold(25.424,25.527,25.653,25.798,t)
@@ -167,11 +168,14 @@ export function animateRabbit(a,f,b) {
   else {
     // 坡上的待机脚踩在前掌处。离地后逐渐收脚，让自由站姿、合影和听琴共用起跳点。
     const rise=f.story==null?Math.abs(b.rabbit.y-terrain(b.rabbit.x,b.rabbit.z)):1
-    const support=b.tow?smooth(23.327,23.581,t):1-smooth(0,.069,rise+.112*(jump+stride+compress+settle))
+    let support=1-smooth(0,.069,rise+.112*(jump+stride+compress+settle))
+    if(b.tow)support=smooth(23.327,23.581,t)
+    if(t>=29.421&&t<29.712)support=1-smooth(29.421,29.712,t)
     if(support<1)animalFeet(a,true,gait,stride,jump+.711*settle,compress+prod,jump>0||photo>.29)
     if(support)b.rabbitFeet=a.legs.map((leg,i)=>{
       const side=i*2-1
-      return plant(leg,side,footTarget(leg,b.rabbit,b.rabbitYaw,side,'snow',.094),support)
+      const yaw=t>=29.421&&t<29.712?mix(b.rabbitYaw,.965,support):b.rabbitYaw
+      return plant(leg,side,footTarget(leg,b.rabbit,yaw,side,'snow',.094),support)
     })
   }
   const train=f.gift?.id==='train'?f.gift:null
