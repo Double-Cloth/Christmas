@@ -129,6 +129,41 @@ test('八音盒按齿数配比啮合，音筒拨片和外盘共用可重复的�
   assert.equal(state.lamp,false)
 })
 
+test('提灯在演奏前和四格全亮后都能平缓切换明暗，减少动态也有清楚反馈',()=>{
+  for(const reduced of [false,true]){
+    const {item,state,sample}=sceneFor(makeMusicBox)
+    const grip=item.targets.find(t=>t.action==='wind').node
+    const level=(action,elapsed)=>{
+      sample({action,elapsed,reduced})
+      return grip.children[0].material.uniforms.lamps.value.toArray()
+    }
+    const change=(action,before,up)=>{
+      item.onAction(action,state)
+      assert.deepEqual(level(action,0),before)
+      const mid=level(action,.14),end=level(action,.3)
+      for(let i=0;i<4;i++){
+        const sign=up?1:-1
+        if(before[i]===end[i])near(mid[i],end[i])
+        else assert.ok(sign*(mid[i]-before[i])>0&&sign*(end[i]-mid[i])>0)
+      }
+      return end
+    }
+    const initial=level(null,0)
+    assert.equal(initial.filter(v=>v>.5).length,1)
+    const bright=change('lamp',initial,true)
+    const dim=change('lamp',bright,false)
+    assert.ok(dim.every((v,i)=>v>0&&v<bright[i]*.2))
+    assert.deepEqual(change('lamp',dim,true),bright)
+    const rest=change('wind',bright,false)
+    assert.ok(rest.every(v=>v<.13))
+    for(let i=1;i<=4;i++)assert.equal(level('wind',i*2).filter(v=>v>2).length,i)
+    const played=level('wind',8)
+    const low=change('lamp',played,false)
+    assert.ok(low.every((v,i)=>v<played[i]*.2))
+    assert.deepEqual(change('lamp',low,true),played)
+  }
+})
+
 // 钥匙和柄杆已压成一张网格，包含装在最外侧的两颗铜珠。
 // 用每个已变换顶点求精确包围盒，各轴或柱面上的正分离量是实体间隙下界。
 test('八音盒三种内衬内翻架、上弦、回松和提前收盒的整个钥匙包络有正间隙',t=>{

@@ -721,6 +721,17 @@ function projection(ctx) {
   }
 }
 
+// 拨钮切换当前明暗。演奏前只有一格余火，曲终则从四格全亮起步。
+function lanternMode({played,lamp}) {
+  if(lamp==null)return played?'full':'wick'
+  return played===lamp?'dim':'full'
+}
+function lanternLevel(mode,i,shimmer) {
+  if(mode==='full')return 2.285
+  if(mode==='dim')return .21+.19*shimmer
+  return i===0?.81:.125
+}
+
 export function makeMusicBox(ctx) {
   const {root}=ctx,b=bench(root)
   const {base,deck,set}=platform(root,b)
@@ -760,14 +771,15 @@ export function makeMusicBox(ctx) {
     play(t,age,settle)
     key.turn(t,age,winding,hover,close)
     globe.set(t,hover,wave)
-    const shimmer=reduced?1:.65+.28*Math.sin(show*1.89)
+    const shimmer=reduced?.65:.65+.28*Math.sin(show*1.89)
+    const mode=lanternMode(state)
+    const change=action==='lamp'||winding?smooth(.038,.241,elapsed):1
     let power=0
     for(let i=0;i<4;i++) {
       const strike=(i+1)*2
       const lit=smooth(strike-.25,strike,age)
-      let intensity=.125+lit*2.16
-      if(!age&&i===0)intensity=.81
-      if(!winding&&state.lamp!=null)intensity=state.lamp?2.12:.39+1.52*shimmer
+      const next=winding?.125+lit*2.16:lanternLevel(mode,i,shimmer)
+      const intensity=mix(lanternLevel(state.previousLight,i,shimmer),next,change)
       const warmth=ready*intensity*settle
       b.lamps.setComponent(i,warmth)
       power+=warmth/9.14
@@ -828,8 +840,9 @@ export function makeMusicBox(ctx) {
       {node:group(root,v(.138,.466,.118)),radius:.093,action:'dome',label:'轻碰右侧水晶'},
       {node:group(root,v(0,.53,.107)),radius:.073,action:'dome',label:'轻碰顶部水晶'},
     ],
-    onOpen(state) { state.lamp=null; state.played=false },
+    onOpen(state) { state.lamp=null; state.played=false; state.previousLight='wick' },
     onAction(action,state) {
+      if(action==='wind'||action==='lamp')state.previousLight=lanternMode(state)
       if(action==='wind'){state.played=true;state.lamp=null}
       if(action==='lamp')state.lamp=!state.lamp
     },
