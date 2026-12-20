@@ -23,11 +23,17 @@ export function footTarget(leg,origin,yaw,side,kind,offset,angle=0) {
   return {point,normal,heading,angle,kind,weight:1}
 }
 
-export function plant(leg,side,mark) {
+export function plant(leg,side,mark,brace=1) {
   const {point,normal,heading,angle}=mark
   const q=new Quaternion().setFromUnitVectors(up,normal)
   q.multiply(new Quaternion().setFromAxisAngle(up,heading))
   if(angle)q.multiply(new Quaternion().setFromAxisAngle(v(1,0,0),angle))
+  if(brace<1){
+    // 从这一帧的待机姿势把重心移到前掌，退回时仍能落到同一处。
+    point.lerp(leg.end.localToWorld(leg.pad.clone()),1-brace)
+    q.slerp(leg.end.getWorldQuaternion(new Quaternion()),1-brace)
+    mark.weight=brace
+  }
   const end=point.clone().sub(leg.pad.clone().applyQuaternion(q))
   const ankle=leg.reach(end,v(side*.23,.04,1),true,1)
   ankle.quaternion.copy(ankle.parent.getWorldQuaternion(new Quaternion()).invert()).multiply(q)
