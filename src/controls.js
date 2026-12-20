@@ -453,7 +453,7 @@ export function controls(canvas,rig,tree,plan,ornaments,cast,gifts,contents,hous
       choices.classList.add('wrapped')
       choiceLabel.textContent=objects.selectedOptions[0]?.text||choiceName
     }
-    return choices.offsetTop+choices.offsetHeight+(innerHeight<=260?2:6)
+    return choices.offsetTop+choices.offsetHeight+(innerHeight<=260&&s.mode==='story'?2:6)
   }
   function buildList() {
     const g=s.gift
@@ -557,7 +557,8 @@ export function controls(canvas,rig,tree,plan,ornaments,cast,gifts,contents,hous
     const tools=icons.getBoundingClientRect()
     const edge=getComputedStyle(byId('read'))
     const left=parseFloat(edge.left),top=parseFloat(edge.top)
-    const available=tools.left-left-12
+    const frame=getComputedStyle(player.parentNode)
+    const available=tools.left-left-parseFloat(frame.columnGap)
     const rule=getComputedStyle(player)
     const compact=!!rule.getPropertyValue('--separate')
     const wide=compact||!!rule.getPropertyValue('--wide')
@@ -576,10 +577,10 @@ export function controls(canvas,rig,tree,plan,ornaments,cast,gifts,contents,hous
     if(main!==player)main.classList.toggle('raised',main.offsetWidth>available)
     const bounds=main.getBoundingClientRect()
     const lift=secondRow||!player.hidden&&(wide||player.classList.contains('raised'))
-    const step=tools.height+parseFloat(getComputedStyle(player.parentNode).rowGap)
+    const step=tools.height+parseFloat(frame.rowGap)
     const rail=innerHeight-tools.bottom+(lift?step:0)+Math.max(tools.height,main.offsetHeight)
     room=Math.ceil(Math.max(innerHeight-tools.top,rail)+6)
-    words.layout({tools,bounds,left,top:Math.max(top,choiceBottom())})
+    words.layout({tools,bounds,left,top:Math.max(top,choiceBottom()),fontSize:parseFloat(frame.fontSize)})
     return room
   }
   function syncPanels() {
@@ -592,7 +593,8 @@ export function controls(canvas,rig,tree,plan,ornaments,cast,gifts,contents,hous
       player.hidden=!playing
       back.hidden=play.hidden===false||playing
       const name=watched?'再看一次':'播放圣诞动画'
-      play.querySelector('span').textContent=name
+      // 短横屏放大字体时，仅允许在「播放 / 圣诞动画」「再看 / 一次」之间换行。
+      play.querySelector('span').replaceChildren(name.slice(0,2),document.createElement('wbr'),name.slice(2))
       play.setAttribute('aria-label',name+'，时长'+spoken)
       const label=s.mode==='ending'?'跳过尾声':s.mode==='wish'?'结束许愿':'返回树下'
       back.querySelector('span').textContent=label

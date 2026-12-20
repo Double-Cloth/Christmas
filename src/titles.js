@@ -3,9 +3,22 @@ import { clamp, smooth } from './shared.js'
 import { settings } from './settings.js'
 import { actors } from './story.js'
 import { performances } from './selection.js'
-import { homeBeat } from './beats.js'
+import { homeBeat, playSeconds } from './beats.js'
 
 const byId=id=>document.getElementById(id)
+const tipHold=1.936
+const greetingStart=id=>actors[id]*.56
+
+// 极小横屏遇到放大的字，只在完整的两段短句之间切换。即使自定了语速，仍按实际播放时长分配。
+export function greetingPart(text,time,tipAge=null) {
+  const pair=text.match(/^([^，。！？；：\n]{2,10}[，。！？；：])([^，。！？；：\n]{2,11}[。！？]?)$/u)
+  if(!pair)return text
+  const start=greetingStart('santa')
+  const duration=playSeconds('character',actors.santa-start)
+  const age=tipAge===null?playSeconds('character',time-start):duration+tipAge
+  const share=clamp([...pair[1]].length/[...text].length,.32,.65)
+  return age<(duration+tipHold)*share?pair[1]:pair[2]
+}
 
 // 只由场合和动作编号决定版式。同一句话可以同时出现在片尾、角色和礼物里。
 export function captionFor(scene,{selected,homeAge,review=false}={},copy=settings.captions) {
@@ -30,7 +43,7 @@ export function captionFor(scene,{selected,homeAge,review=false}={},copy=setting
     if(!g.action&&g.show>=spec.show-.161&&spec.hint)return {text:spec.hint,kind:'gift',note:true}
     if(g.id!=='letter'&&spec.core.includes(g.action)&&g.elapsed>=spec.finish)return line(g.id,'gift')
   }
-  if(mode==='character'&&action&&action.t>=actors[action.id]*.56)return actor(action)
+  if(mode==='character'&&action&&action.t>=greetingStart(action.id))return actor(action)
   if(mode==='home'&&(homeAge>.855||reduced))return line('home','lower',0)
   if(mode==='wish'&&t>=12.789)return line('wish')
   if(mode==='free'){
@@ -39,7 +52,7 @@ export function captionFor(scene,{selected,homeAge,review=false}={},copy=setting
     if(tip==='welcome'&&tipAge<.51)return line('welcome','welcome')
     if(tip==='finale'&&tipAge<1.983)return line('finale','finale')
     if(tip==='explore'&&tipAge<5.15||tip==='finale'&&tipAge>=2.59&&tipAge<7.63)return line('explore')
-    if(tip?.id&&tipAge<1.936)return actor(tip)
+    if(tip?.id&&tipAge<tipHold)return actor(tip)
   }
   return null
 }
@@ -267,7 +280,7 @@ export function titles(rig,picker,contents) {
     caption.style.left=Math.round(clamp(x,area.left,area.tools.right-w))+'px'
     caption.style.top=Math.round(Math.max(inset,y))+'px'
   }
-  function place(text,kind='lower',item=null,note=false,act=null) {
+  function place(text,kind='lower',item=null,note=false,act=null,tipAge=null) {
     if(!text){
       caption.classList.remove('show')
       if(previous!==null){
@@ -281,24 +294,35 @@ export function titles(rig,picker,contents) {
     }
     const final=kind==='finale'
     const actor=act?.id
-    const key=[text,kind,note,item,actor,act?.variant,act?.box,revision].join('|')
     const pad=Math.min(28,innerWidth*.052)
     const narrow=innerWidth<740,short=innerHeight<465
     const aspect=innerWidth/innerHeight
     const aside=actor&&aspect>=.52
     const compact=short&&innerWidth<480
     const knock=actor==='santa'&&act.variant===2
+    const reply=short&&aspect>=1&&knock
+    const split=reply&&area.fontSize>=20&&innerWidth<area.fontSize*19
+    const whole=text
+    if(split)text=greetingPart(whole,act.t,tipAge)
+    const spoken=whole===text?null:whole
+    const key=[text,spoken,kind,note,item,actor,act?.variant,act?.box,revision].join('|')
     let side=kind==='story'&&(short||innerWidth>innerHeight*.522)
     if(previous!==key){
       const offset=caption.tabIndex===0&&caption.textContent===text?
         clamp(caption.scrollTop/Math.max(1,caption.scrollHeight-caption.clientHeight)):0
       if(previous===null)caption.removeAttribute('aria-hidden')
-      if(previous===null||caption.textContent!==text){
-        // 让短句在标点处换行。组合后仍是原来的文本，屏幕阅读器可以一次读完。
+      // 分句轮换时无障碍名称保留全文，换屏重排也不重复修改同一条名称。
+      const relabel=caption.getAttribute('aria-label')!==spoken
+      if(relabel){
+        if(spoken)caption.setAttribute('aria-label',spoken)
+        else caption.removeAttribute('aria-label')
+      }
+      if(previous===null||caption.textContent!==text||relabel){
         const parts=text.includes('\n')?[text]:text.split(/(?<=[，、。！？])/u)
         caption.replaceChildren(...parts.filter(Boolean).map(part=>{
           const phrase=document.createElement('span')
           phrase.textContent=part
+          if(spoken)phrase.setAttribute('aria-hidden','true')
           return phrase
         }))
       }
@@ -310,6 +334,7 @@ export function titles(rig,picker,contents) {
       caption.classList.toggle('paragraph',long)
       caption.classList.toggle('beside',side)
       caption.classList.toggle('greeting',!!aside)
+      caption.classList.toggle('reply',!!reply)
       caption.classList.remove('scrollable')
       caption.classList.add('show')
       caption.style.maxWidth=''
@@ -322,7 +347,7 @@ export function titles(rig,picker,contents) {
         caption.style.maxWidth=Math.floor(innerWidth*.531)+'px'
         caption.style.lineHeight='1.3'
       }
-      if(compact&&knock)caption.style.maxWidth='min(40vw, 8.25em)'
+      if(compact&&knock&&!reply)caption.style.maxWidth='min(40vw, 8.25em)'
       let size=caption.getBoundingClientRect()
       if(kind==='story'&&!side){
         // 细长屏上，拉绳时兔脚最远落在中心下方约 0.53 幅宽处。给多行题字和底部手势区另留余量。
@@ -370,20 +395,25 @@ export function titles(rig,picker,contents) {
     if(kind==='gift'&&short)y=10
     if(kind==='upper'||kind==='welcome'&&short)y=short?12:Math.max(pad,innerHeight*.092)
     // 从近景直到回到树下都用同一处留白，避开叠化时的树星、左侧蓬尾与中间的兔耳。
-    if(aside){
+    if(reply){
+      // 白、绿两次转身时兔子留在左下，红盒的松鼠留在左上。提前给较长的后半句留三行。
+      x=split?left:Math.max(pad,innerWidth*.053)
+      const reserve=split?Math.min(tools.top,bounds.top)-area.fontSize*3.3-12:floor
+      y=act.box==='red'?Math.min(innerHeight*.357,reserve):top
+    }else if(aside){
       const edge=Math.max(pad,innerWidth*.053)
       const low=knock&&act.box!=='ivory'&&aspect>=1.5&&!compact
       const leftSide=actor==='robin'||actor==='rabbit'&&aspect>=1&&!compact||
         knock&&act.box==='ivory'&&!compact||low||actor==='deer'&&act.variant&&(compact||aspect<.67)
       x=leftSide?edge:innerWidth-edge-w
-      // 叩盒两侧都有走动，窄横屏借用树顶星右侧、鹿角上方的天光。
+      // 小方屏借用树顶星右侧、鹿角上方的天光。
       if(compact&&knock)x=innerWidth*.532
       if(actor==='robin')y=innerHeight*.22
       else if(low)y=innerHeight*.412
       else y=compact?top:innerHeight*(short||innerWidth<550||knock?.036:.073)
     }else if(actor){
       if(actor==='rabbit')x+=innerWidth*.162
-      y=innerHeight*(actor==='robin'?.36:actor==='deer'?.701:actor==='rabbit'?.026:.048)
+      y=innerHeight*(actor==='robin'?.36:actor==='deer'?.701:actor==='rabbit'?.026:knock?.116:.048)
     }
     if(item!==null){
       const p=picker.target(item)
@@ -406,16 +436,16 @@ export function titles(rig,picker,contents) {
       y=Math.min(floor,innerHeight-h-Math.max(14,innerHeight*.018))
     }
     if(note&&kind==='lower'&&bounds.top<tools.top&&innerHeight<681)y=top+2
-    caption.style.left=Math.round(clamp(x,Math.max(pad,left),Math.min(innerWidth-pad,tools.right)-w))+'px'
+    caption.style.left=Math.round(clamp(x,reply?left:Math.max(pad,left),Math.min(innerWidth-pad,tools.right)-w))+'px'
     const ceiling=aside&&compact?top:Math.max(top+2,short?12:pad)
     caption.style.top=Math.round(clamp(y,ceiling,floor))+'px'
-    if(compact&&knock&&top<=6)caption.style.top='max(2px, env(safe-area-inset-top))'
+    if(compact&&knock&&!reply&&top<=6)caption.style.top='max(2px, env(safe-area-inset-top))'
   }
   function update(scene,display) {
     letter(scene.gift)
     const entry=captionFor(scene,display)
     const act=entry?.kind==='actor'?scene.action??scene.tip:null
-    place(entry?.text,entry?.kind,entry?.item,entry?.note,act)
+    place(entry?.text,entry?.kind,entry?.item,entry?.note,act,scene.action?null:scene.tipAge)
   }
   return {read,update,layout,get expanded(){return expanded},get visible(){return caption.classList.contains('show')}}
 }

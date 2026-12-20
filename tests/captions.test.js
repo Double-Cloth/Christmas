@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { prepareCaptions, settings } from '../src/settings.js'
-import { captionFor, letterOpacity } from '../src/titles.js'
+import { captionFor, greetingPart, letterOpacity } from '../src/titles.js'
 import { actors, makeStory } from '../src/story.js'
 import { giftIds, performances } from '../src/selection.js'
 import { homeBeat, playSeconds, untying } from '../src/beats.js'
@@ -78,6 +78,34 @@ test('四颗祝福球和五位伙伴使用稳定编号，缺台词不改变老�
         assert.equal(entry?.text??null,i%3===0?'仅第一句':null)
       }
     }
+  }
+})
+
+test('窄横屏按标点分句显示，叩盒退场后延续原句的阅读时间',()=>{
+  const text=original.santa[2],start=actors.santa*.56
+  const first='记得抬头看，',last='今晚的星星属于你。'
+  assert.equal(text,first+last)
+  assert.equal(greetingPart(text,start),first)
+  assert.equal(greetingPart(text,5.18271),first)
+  assert.equal(greetingPart(text,5.18273),last)
+  assert.equal(greetingPart(text,actors.santa),last)
+  assert.equal(greetingPart(text,undefined,0),last)
+  assert.equal(greetingPart(text,undefined,1.935),last)
+  const custom='再看一看！点亮了。'
+  assert.equal(greetingPart(custom,start),'再看一看！')
+  assert.equal(greetingPart(custom,undefined,1.935),'点亮了。')
+  const late='窗外有好多闪烁的星星，一起看。'
+  assert.equal(greetingPart(late,actors.santa),'窗外有好多闪烁的星星，')
+  assert.equal(greetingPart(late,undefined,0),'窗外有好多闪烁的星星，')
+  assert.equal(greetingPart(late,undefined,.1),'一起看。')
+  for(const line of ['星'.repeat(28),'回家了，抬头看，星星亮了。','第一行，\n第二行。','雪'.repeat(60)+'，还在下。']){
+    for(const time of [start,5,6])assert.equal(greetingPart(line,time),line)
+  }
+  for(const reduced of [false,true]){
+    const action={id:'santa',variant:2,box:'green',t:5.82}
+    assert.equal(captionFor({mode:'character',action,reduced}).text,text)
+    assert.equal(captionFor({mode:'free',tip:action,tipAge:1.935,reduced}).text,text)
+    assert.equal(captionFor({mode:'free',tip:action,tipAge:1.936,reduced}),null)
   }
 })
 
