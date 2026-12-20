@@ -108,15 +108,15 @@ export function makeCamera() {
     camera.updateMatrixWorld()
   }
 
-  function resize(w,h) {
+  function resize(w,h,room) {
     camera.aspect=alternate.aspect=w/h
     // 极窄的竖屏适当打开垂直视场，避免镜头为了容纳左右枝梢退到林后。
     const lens=Math.max(1,.46/camera.aspect)
     tangent=Math.tan(19*Math.PI/180)*lens
     camera.updateProjectionMatrix()
     const old=distance, close=closeRadius, oldCenter=center.y
-    // 矮横屏只有一排按钮，窄竖屏的播放条在按钮上方。先用原景别的雪地，再为不足的部分退镜。
-    const room=w>h&&h<=460?64:w<=740?122:w<1570?77:0
+    // 先用原景别中的雪地容纳工具栏。空白不足时按测得的控制栏上边界退镜。
+    room??=w>h&&h<=460?64:w<=740?125:78
     const natural=Math.max(18.15,3.64/(.884*camera.aspect*tangent))
     const spare=.065+(natural-18.15)*.019
     const margin=clamp(room/h-spare,0,.215)
