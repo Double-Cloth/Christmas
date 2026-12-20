@@ -11,8 +11,12 @@ import { v, wishLanding } from '../src/shared.js'
 import { makePaths, starTips } from '../src/magic.js'
 import { terrain } from '../src/clearing.js'
 import { windPhase } from '../src/snow.js'
-import { wishBeat, ascentProgress } from '../src/beats.js'
-import { actors } from '../src/story.js'
+import { wishBeat, ascentProgress, playSeconds } from '../src/beats.js'
+import { actors, makeStory, untying } from '../src/story.js'
+import { giftIds, slots } from '../src/selection.js'
+import { makeGifts } from '../src/gifts.js'
+import { materials } from '../src/materials.js'
+import { makeContents } from '../src/contents.js'
 
 globalThis.matchMedia=()=>({matches:false})
 after(()=>{delete globalThis.matchMedia})
@@ -262,6 +266,95 @@ test('空球对准远窗期间横竖共用眼点和视线，窗口宽度只改�
       ref??={eye,aim:shot.aim}
       near(eye.distanceTo(ref.eye),0)
       near(shot.aim.distanceTo(ref.aim),0)
+    }
+  }
+})
+
+test('六款三盒从侧后方开盖时容纳完整盖板与止口，减少动态时固定看整条雪道',()=>{
+  const scene=new Group(),mats=materials(),clearing={contact(){},value:1}
+  const gifts=makeGifts(scene,mats,clearing)
+  const contents=makeContents(gifts,{scene,mats,clearing})
+  const rig=makeCamera()
+  for(const id of giftIds){
+    const story=makeStory({pool:[id],seed:777},7177),{s}=story
+    contents.prepare(s.round)
+    for(const slot of slots){
+      const pack=gifts.boxes[slot],item=contents.models[slot],{w,d}=pack.spec
+      story.free()
+      story.open(slot)
+      const gift=s.gift
+      for(let i=0;i<=144;i++){
+        const frame={gift,story:null,round:s.round,time:gift.age,aspect:16/9,reduced:false}
+        gifts.update(frame)
+        if(!i||i>=129)contents.update(frame)
+        if(i>=32)for(const [width,height]of sizes){
+          rig.resize(width,height)
+          rig.frame(2.98)
+          const base=rig.freeView()
+          for(const reduced of [false,true]){
+            const view=giftView(gift,pack,item,base,width/height,reduced)
+            verify(view)
+            // 叠化后第二个机位已经看盒内舞台，封套仍在前一个机位检查。
+            const shot=reduced&&gift.age>2.157?view.dissolve?.view:view
+            if(!shot){
+              assert.equal(i,144)
+              continue
+            }
+            rig.direct(shot)
+            for(const a of [-1,1])for(const b of [-1,1])for(const y of [0,.136]){
+              const x=a*(w*.5+.011),z=b*(d*.5+.01)
+              const points=[pack.body.localToWorld(v(x,y,z)),pack.hinge.localToWorld(v(x,y,z+d*.5+.014))]
+              for(const point of points){
+                point.project(rig.camera)
+                if(Math.max(Math.abs(point.x),Math.abs(point.y))>=.98||Math.abs(point.z)>1)
+                  assert.fail(`${id} ${slot} ${width}×${height} ${gift.age} 秒 减少动态 ${reduced} 盒角出画 ${point.toArray()}`)
+              }
+            }
+          }
+        }
+        story.tick(playSeconds('gift',1/60))
+      }
+      near(gift.age,untying+1/60)
+    }
+  }
+})
+
+test('从特写立刻取消、半开返回及绕到盒侧后收起，叠化不跳回树前',()=>{
+  const rig=makeCamera(),story=makeStory({pool:['whale'],seed:777},7177)
+  const pack={body:new Group(),scale:1,root:new Group(),rim:new Group(),spec:{w:1.4}}
+  pack.rim.position.set(0,.8,0)
+  pack.root.position.set(-1.6,.8,3.8)
+  pack.platform={point:v(-1.6,0,3.8),yaw:-.19}
+  pack.body.rotation.y=-.19
+  const item={view:()=>({aim:v(0,.2,0),radius:2.09,yaw:-.15,pitch:.28,fov:30})}
+  for(const [w,h]of sizes)for(const reduced of [false,true]){
+    rig.resize(w,h)
+    rig.frame(-3.09)
+    const exit=rig.freeView()
+    const entry={...exit,radius:3.475,aim:v(-1.49,2.072,.56),yaw:.412}
+    for(const before of [.041,.295,.521,.587,1.761,2.392,2.4,2.407,3.224,9.47]){
+      story.open('green')
+      const g=story.s.gift
+      story.tick(playSeconds('gift',before))
+      if(before>3)g.orbit={x:-1.69,y:.762,zoom:.654}
+      const draw=()=>{
+        const view=giftView(g,pack,item,entry,w/h,reduced,exit)
+        verify(view)
+        if(view.dissolve)verify(view.dissolve.view)
+        // 对两幅画面按实际曝光权重取样。切换主副机位时权重互补，视线不能跳转。
+        const a=eyeOf(view)
+        return view.dissolve?a.lerp(eyeOf(view.dissolve.view),view.dissolve.weight):a
+      }
+      let last=draw()
+      story.close()
+      while(story.s.gift){
+        story.tick(1/120)
+        const eye=story.s.gift?draw():eyeOf(exit)
+        assert.ok(eye.distanceTo(last)<exit.radius*.048,`开盒 ${before} 秒后返回在 ${story.s.t} 秒跳位`)
+        last=eye
+      }
+      assert.equal(story.s.mode,'free')
+      assert.deepEqual(rig.freeView(),exit)
     }
   }
 })
