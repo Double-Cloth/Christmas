@@ -4,7 +4,8 @@ import { trainHead } from '../treasures/train.js'
 import { terrain } from '../clearing.js'
 import { gifts } from '../layout.js'
 import { along, arc, goldBeat, hold, pose } from './blocking.js'
-import { basketSteps, forkSteps } from './footing.js'
+import { basketSteps, braceFeet, forkSteps, stirrupSteps } from './footing.js'
+import { rigging } from './hoist.js'
 import { forks, handhold, perchWidth } from './climb.js'
 
 function paws(a,index,target,rest,contact=0,palm=0,limit=1.175) {
@@ -61,9 +62,10 @@ export function animateRabbit(a,f,b) {
   const raise=hold(27.482,27.756,27.811,28.107,t)
   const cheer=hold(28.971,29.063,29.324,29.547,t)
   const spindle=hold(33.38,33.913,38.633,39.147,t)
-  const globe=hold(39.867,40.03,45.783,46.222,t)
-  const lift=hold(45.668,45.98,47.652,47.955,t)
-  const heave=lift*(.5-.5*Math.cos((t-45.787)*10.21))
+  const globe=hold(39.771,40.03,45.684,45.921,t)
+  const lift=hold(45.644,45.781,47.708,47.965,t)
+  const heave=lift*(b.rig?.crank??0)
+  const brace=t>=39.84&&t<=47.811
   const support=hold(64.84,65.122,66.036,66.331,t)
   const pat=hold(66.087,66.312,66.76,67.251,t)
   const watch=hold(45.429,46.621,53.664,54.489,t)
@@ -93,8 +95,10 @@ export function animateRabbit(a,f,b) {
     -.283*(jump+first)-.211*(tap+pat)+.114*pull-.226*catchGold+.041*Math.sin(clock*1.873)-.11*turn,
     -.187*idle-.411*turn-.229*catchGold-.16*globe+look*.4+.211*growth-.31*turnRight-.37*cheer,
     -.296*hold(8.268,8.627,9.044,9.513,t)+.161*idle-.168*turn+.167*acorn+.083*Math.sin(clock*1.11),'YXZ')
-  a.head.position.z-=.023*catchGold+.018*globe+.038*(jump+first)*catchGold+.024*raise
+  a.head.position.z-=.023*catchGold+.052*globe+.038*(jump+first)*catchGold+.024*raise
   a.head.rotation.x-=.119*raise+.136*facing
+  a.head.position.x+=.031*lift
+  a.head.rotation.y+=.263*lift
   a.nose.position.z+=.0044*Math.sin(clock*28.233)*(.19+.75*idle+.76*prod)
   a.nose.position.y+=.0053*Math.cos(clock*27.377)*(.15+.8*idle+.61*turn)
   const delayed=arc(26.267,26.71,t)+arc(28.599,29.021,t)
@@ -121,6 +125,7 @@ export function animateRabbit(a,f,b) {
     a.head.position.y-=.021*compress
     basketSteps(a,b,t)
   }
+  else if(brace)braceFeet(a,b,t)
   else animalFeet(a,true,gait,stride,jump+.711*settle,compress+prod,jump>0||photo>.29)
   const train=f.gift?.id==='train'?f.gift:null
   if(train?.root) {
@@ -153,11 +158,11 @@ export function animateRabbit(a,f,b) {
       contact=spindle
     }
     if(globe){
-      target=along(b.globe,b.rabbitYaw,.103*side,-.163,-.298)
+      target=along(b.globe,b.rabbitYaw,.101*side,-.147,-.34)
       contact=globe
     }
     if(lift) {
-      const grip=along(b.rabbit,b.rabbitYaw,-.101+.051*i,.527-.217*heave-.093*i,.211+.024*i-.074*heave)
+      const grip=along(b.rabbit,b.rabbitYaw,-.159+.143*i,.481-.152*heave-.077*i,.233+.011*i-.048*heave)
       if(target)target.lerp(grip,lift)
       else target=grip
       contact=Math.max(contact,lift)
@@ -183,8 +188,9 @@ export function animateRabbit(a,f,b) {
       target.y=terrain(target.x,target.z)+.041
       contact=settle
     }
-    paws(a,i,target,rest,contact,cheer*side*.736,onLift?1:1.175)
+    paws(a,i,target,rest,contact,cheer*side*.736,onLift||brace?1:1.175)
     if(catchGold)cradle(a.arms[i],b.gold,b.rabbitYaw,catchGold)
+    if(globe)cradle(a.arms[i],b.globe,b.rabbitYaw,globe*(1-lift))
   }
 }
 
@@ -206,7 +212,8 @@ export function animateSquirrel(a,f,b) {
   const tug=arc(32.288,33.332,t)
   const red=hold(35.473,35.711,36.944,37.168,t)
   const ice=hold(37.552,37.749,39.335,39.628,t)
-  const globe=hold(41.219,41.507,47.602,47.928,t)
+  const globe=hold(41.219,41.507,rigging.release,47.928,t)
+  const riding=t>=41.284&&t<=47.763
   const lift=hold(45.482,45.929,47.436,47.768,t)
   const star=hold(48.368,48.651,51.671,52.086,t)
   const assist=hold(67.832,68.16,70.24,70.83,t)
@@ -222,7 +229,7 @@ export function animateSquirrel(a,f,b) {
   a.cone.scale.setScalar(Math.max(.0001,cozy))
   a.cone.rotation.y=clock*.92
   const bearing=Math.max(ice,red,globe)
-  a.head.position.z-=.024*ice+.027*globe+.037*grab+.021*peek
+  a.head.position.z-=.024*ice+.067*globe+.037*grab+.021*peek
   a.head.position.y+=.024*peek
   a.body.rotation.set(.061+.38*stride*(1-.966*bearing)+.504*tumble+.011*ice-.047*globe-.253*star+.12*tug+.156*grab-.117*peek-.119*recover,
     .062*Math.sin(gait)*stride+.071*bow-.127*idle,
@@ -248,6 +255,11 @@ export function animateSquirrel(a,f,b) {
   a.head.position.z-=.067*bow
   a.body.rotation.x-=.159*tug
   a.body.rotation.y+=.197*bow
+  a.body.position.y+=.077*hold(47.258,47.336,47.385,47.506,t)
+  if(globe){
+    const bearing=Math.atan2(b.globe.x-b.squirrel.x,b.globe.z-b.squirrel.z)-b.squirrelYaw
+    a.body.rotation.y+=globe*Math.atan2(Math.sin(bearing),Math.cos(bearing))
+  }
   const close=f.gift?.id==='musicBox'?f.gift:null
   const touch=close?hold(4.971,5.547,5.924,6.449,close.show)*(1-(close.close??0)):0
   if(close) {
@@ -282,6 +294,11 @@ export function animateSquirrel(a,f,b) {
   a.tail[0].rotation.x+=.628*cozy
   a.tail[1].rotation.x+=.194*cozy
   a.tail[0].rotation.z+=-.84*cozy-.194*grab+.329*star+.433*ice
+  const board=hold(44.327,44.724,45.37,45.956,t)
+  const tuck=hold(44.979,45.183,45.862,46.263,t)
+  a.tail[0].rotation.x+=.241*board-.471*tuck
+  a.tail[0].rotation.y+=.47*tuck
+  a.tail[0].rotation.z+=.611*board
   const clear=hold(29.698,30.49,33.778,34.482,t)
   if(clear||hide||duck) {
     const local=v(.324,.54,-.134).normalize()
@@ -291,6 +308,7 @@ export function animateSquirrel(a,f,b) {
     a.tail[0].quaternion.slerp(offset,Math.max(clear,hide,duck))
   }
   if(route)forkSteps(a,b)
+  else if(riding)stirrupSteps(a,b,t)
   else animalFeet(a,false,gait,stride*(1-.84*lift),leap+climb*(1-.86*lift),tumble+.49*lift,true)
   for(const [i] of a.arms.entries()){
     const side=i*2-1
@@ -318,9 +336,11 @@ export function animateSquirrel(a,f,b) {
       a.arms[i].upper.position.y-=.036*amount*smooth(.341,.539,step)
     }
     if(globe){
-      target=along(b.globe,b.squirrelYaw,.103*side,-.164,-.298)
-      // 托底的远爪稳住球壳，近爪握住脚蹬绳。上升时肩部先于脚尖用力。
-      if(i===1)target.lerp(along(b.globe,b.squirrelYaw,.162,-.069+.042*Math.sin(t*10.21),-.301),lift)
+      const yaw=Math.atan2(b.globe.x-b.squirrel.x,b.globe.z-b.squirrel.z)
+      const height=clamp(.309+b.squirrel.y-b.globe.y,-.171,-.047)
+      const reach=Math.sqrt(.375**2-.093**2-height**2)
+      target=along(b.globe,yaw,.093*side,height,-reach)
+      a.arms[i].upper.position.z+=.029*globe
       contact=globe
     }
     if(star){target=along(b.star,0,side*.041,-.371,.038);contact=star}
@@ -332,7 +352,7 @@ export function animateSquirrel(a,f,b) {
       target=close.root.localToWorld(v(.241,.389,.071))
       contact=touch
     }
-    paws(a,i,target,rest,contact,0,route?1:1.175)
+    paws(a,i,target,rest,contact,0,route||riding?1:1.175)
     if(route?.grip){
       const wrist=a.arms[i].end
       const down=new T.Quaternion().setFromEuler(new T.Euler(Math.PI/2,forks[route.limb].yaw,0,'YXZ'))
@@ -340,6 +360,7 @@ export function animateSquirrel(a,f,b) {
     }
     if(red)cradle(a.arms[i],b.red,b.squirrelYaw,red)
     if(ice)cradle(a.arms[i],b.ice,b.squirrelYaw,ice)
+    if(globe)cradle(a.arms[i],b.globe,b.squirrelYaw,globe)
   }
 }
 

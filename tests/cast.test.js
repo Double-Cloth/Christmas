@@ -12,6 +12,7 @@ import { pressureUniforms } from '../src/cast/pressure.js'
 import { along, blocking, goldBeat, hold, liftFrame } from '../src/cast/blocking.js'
 import { hoofContact, hoofOffset, trot } from '../src/cast/riders.js'
 import { forks, handhold, loaded, perchRadius, perchWidth } from '../src/cast/climb.js'
+import { rigging } from '../src/cast/hoist.js'
 
 const plan=planTree()
 growFir(plan)
@@ -132,6 +133,101 @@ function branchContact() {
   }
   return props
 }
+
+test('纪念球正反 60 Hz 托举、上蹬、两侧绳长、横杆承重与先踏枝后脱钩',()=>{
+  const {bar,yoke,eyes}=cast.bench.pulley
+  const {enter,board,taut,rise,stop,step,land,hook,release,width,depth}=rigging
+  const props=branchContact()
+  const site=plan.ornaments[0]
+  const first=run(rise).rig.length,last=run(stop).rig.length
+  const members=[rabbit,squirrel].map(actor=>({
+    actor,feet:actor.legs.map(leg=>vertices(actor,leg.end,p=>p.y<-.01)),
+    paws:actor.arms.map(arm=>vertices(actor,arm.end)),
+    face:vertices(actor,actor.nose),
+  }))
+  const p=v()
+  for(const dir of [1,-1]){
+    const prev=new Map()
+    let aboard=0,installed=0,hop=0
+    for(let i=0;i<=466;i++){
+      const t=39.96+(dir===1?i:466-i)/60
+      const b=run(t)
+      const {rig,globe}=b
+      const plate=bar.matrixWorld.clone().invert()
+      if(t>=41.33&&t<rise)assert.ok(Math.abs(globe.y-.591)<1e-6,'绳子绷紧前球不能提前起升')
+      if(t>taut&&t<release)assert.equal(rig.tension,1)
+      if(t>enter&&t<board){
+        assert.ok(b.squirrelFeet.every(q=>q.kind==='air'&&!q.weight))
+        hop++
+      }
+      if(t>board&&t<step){
+        assert.ok(b.squirrelFeet.every(q=>q.kind==='stirrup'&&q.weight))
+        aboard++
+      }
+      if(t>=rise&&t<=stop){
+        assert.ok(Math.abs(first+(last-first)*rig.turn-rig.length)<1e-6)
+        for(const [j,eye] of eyes.entries()){
+          const exit=yoke.localToWorld(v((2*j-1)*(width*.5-.018),-.03,0))
+          assert.ok(Math.abs(world(eye).distanceTo(exit)-rig.length)<1e-6)
+        }
+      }
+      if(t>=land&&t<=release){
+        assert.ok(b.squirrelFeet.every(q=>q.weight&&q.id==='landing'))
+        installed++
+      }
+      if(t>=hook&&t<=release){
+        const load=pressureUniforms.uGlobeHook.value.w
+        near(rig.loop,site.anchor.clone().add(v(0,-load,0)))
+      }
+      for(const {actor,feet,paws,face} of members){
+        if(actor===squirrel&&t<41.284)continue
+        const grip=actor===rabbit?t>=40.03&&t<=45.643:t>=41.51&&t<=release
+        if(grip)for(const vertex of face){
+          assert.ok(p.copy(vertex).applyMatrix4(actor.nose.matrixWorld).distanceTo(globe)>site.radius)
+        }
+        const marks=b[actor.name+'Feet']
+        if(actor===rabbit||t>=board||t<=enter)assert.ok(marks.some(q=>q.weight))
+        for(const [j,leg] of actor.legs.entries()){
+          const arm=actor.arms[j],mark=marks[j]
+          assert.equal(leg.upper.userData.stretch,1)
+          assert.equal(arm.upper.userData.stretch,1)
+          if(grip){
+            let touch=Infinity
+            for(const vertex of paws[j]){
+              touch=Math.min(touch,p.copy(vertex).applyMatrix4(arm.end.matrixWorld).distanceTo(globe)-site.radius)
+            }
+            assert.ok(Math.abs(touch)<.01,actor.name+' 爪与纪念球间隙 '+touch+'，原片 '+t)
+          }
+          if(!mark.weight){prev.delete(leg);continue}
+          const spot=leg.end.localToWorld(leg.pad.clone())
+          near(spot,mark.point,.001)
+          if(mark.kind==='branch'){
+            const {tip,feet}=props.get(mark.id)
+            near(spot,tip.localToWorld(feet[j].clone()),.003)
+            tip.worldToLocal(spot)
+          }else{
+            const on=mark.kind==='stirrup'
+            if(on)spot.applyMatrix4(plate)
+            else assert.equal(mark.kind,'snow')
+            let gap=Infinity
+            for(const vertex of feet[j]){
+              p.copy(vertex).applyMatrix4(leg.end.matrixWorld)
+              if(on){
+                p.applyMatrix4(plate)
+                if(p.y<.004)assert.ok(Math.abs(p.x)<width/2-.035&&Math.abs(p.z)<depth/2-.005)
+                gap=Math.min(gap,p.y)
+              }else gap=Math.min(gap,p.y-terrain(p.x,p.z))
+            }
+            assert.ok(Math.abs(gap)<.01,actor.name+' 足底与 '+mark.kind+' 间隙 '+gap+'，原片 '+t)
+          }
+          if(prev.get(leg)?.kind===mark.kind)near(spot,prev.get(leg).spot,.002)
+          prev.set(leg,{kind:mark.kind,spot})
+        }
+      }
+    }
+    assert.ok(aboard>110&&installed>=8&&hop>17)
+  }
+})
 
 test('松鼠正反 60 Hz 先扣住真木横杈再换脚，系结和入挂点时双脚随承重细枝下沉',()=>{
   const wood=branchContact()

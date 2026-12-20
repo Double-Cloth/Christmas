@@ -3,6 +3,7 @@ import { mix, smooth, up, v } from '../shared.js'
 import { terrain } from '../clearing.js'
 import { along, arc, goldBeat, ground } from './blocking.js'
 import { forks, loaded, perchWidth } from './climb.js'
+import { braceStep, rigging } from './hoist.js'
 
 // 先锁定前掌的世界坐标，再绕前掌抬跟。每次从当前秒重算，暂停逆拖都不依赖上一帧。
 export function snowNormal(x,z,h=.016) {
@@ -91,7 +92,16 @@ export function forkSteps(a,b) {
     if(move>=1)return plant(leg,side,next)
     const lift=4*move*(1-move)
     at.point.lerp(next.point,move)
-    if(air)at.point.y=b.squirrel.y+.039*lift
+    if(air){
+      const p=footTarget(leg,b.squirrel,b.squirrelYaw,side,'air',perchWidth)
+      p.point.y+=.039*lift
+      if(to==='ground'){
+        p.point.y+=(next.point.y-forks.ground.at.y)*move
+        p.normal=p.normal.clone().lerp(next.normal,move).normalize()
+      }
+      at.point.copy(p.point)
+      at.normal=p.normal
+    }
     else at.point.y+=.027*lift
     const delta=next.heading-at.heading
     at.heading+=Math.atan2(Math.sin(delta),Math.cos(delta))*move
@@ -99,5 +109,51 @@ export function forkSteps(a,b) {
     at.kind=air?'air':'step'
     at.weight=0
     return plant(leg,side,at)
+  })
+}
+
+export function braceFeet(a,b,t) {
+  b.rabbitFeet=a.legs.map((leg,i)=>{
+    const side=2*i-1
+    const {at,lift}=braceStep(t,side)
+    const mark=footTarget(leg,at,b.rabbitYaw,side,'snow',.094)
+    if(lift>0) {
+      mark.point.y+=lift
+      mark.weight=0
+      mark.kind='step'
+      mark.angle=lift*6.8
+    }
+    return plant(leg,side,mark)
+  })
+}
+
+export function stirrupSteps(a,b,t) {
+  const {enter,board,step,land}=rigging
+  const {bar,yaw,landAt,on,leap}=b.rig
+  b.squirrelFeet=a.legs.map((leg,i)=>{
+    const side=2*i-1
+    const stirrup=footTarget(leg,bar,yaw,side,'stirrup',perchWidth)
+    const snow=footTarget(leg,forks.ground.at,forks.ground.yaw,side,'snow',perchWidth)
+    const branch=footTarget(leg,landAt,forks.landing.yaw,side,'branch',perchWidth)
+    branch.id='landing'
+    if(t<=enter)return plant(leg,side,snow)
+    if(t<board){
+      snow.point.lerp(stirrup.point,on)
+      snow.point.y+=leap
+      snow.normal.lerp(up,on).normalize()
+      snow.angle=leap*3.17
+      snow.kind='air'
+      snow.weight=0
+      return plant(leg,side,snow)
+    }
+    const half=(land-step)*.5,start=step+half*i
+    if(t<=start)return plant(leg,side,stirrup)
+    if(t>=start+half)return plant(leg,side,branch)
+    const swing=smooth(start+.016,start+half,t)
+    stirrup.point.lerp(branch.point,swing)
+    stirrup.point.y+=.141*arc(start,start+half,t)
+    stirrup.weight=0
+    stirrup.kind='step'
+    return plant(leg,side,stirrup)
   })
 }

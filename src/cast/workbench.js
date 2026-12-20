@@ -4,6 +4,7 @@ import { color, common, mesh, mix, sequence, shader, smooth, TAU, up, v } from '
 import { trunkTime } from '../branches.js'
 import { along, hold, liftFrame } from './blocking.js'
 import { forks, handhold, loaded, perchRadius, perchWidth } from './climb.js'
+import { rigging } from './hoist.js'
 import { HIDE, METAL, POWDER, WOOD, WOOL, workshop } from './sculpt.js'
 
 const sides=[-1,1],gilt='#d3a968',mahogany='#69381e',wheat='#ae7341'
@@ -169,8 +170,9 @@ function roosts(root,plan) {
     const mid=origin.clone().lerp(end,.56)
     mid.y-=rise
     const curve=new T.CatmullRomCurve3([origin,mid,end])
+    const bearingWeight=id||b===rigging.guide||b===rigging.anchor||b===rigging.pin
     const wood=Array.from({length:11},(_,i)=>[...curve.getPoint(i/10),
-      id?mix(.044,.026,i/10):mix(.031,.006,i/10)])
+      bearingWeight?mix(.044,.026,i/10):mix(.031,.006,i/10)])
     s.string(twig,'#3e3026',WOOD,wood,{sides:10,rings:15,plume:.073,folds:5,bind,tint:grain})
     const k=Math.max(14,Math.floor(origin.distanceTo(end)*53))
     for(let i=0;i<k;i++) {
@@ -238,13 +240,13 @@ function roosts(root,plan) {
   }
   branch([1.342,5.327,.904],[1.792,5.471,1.561],.062,true)
   branch([.015,8.354,-.005],[.253,8.676,.123],.024)
-  branch([-1.478,3.926,1.957],[-2.066,3.977,2.407],.026,true)
-  branch([-.782,3.989,2.11],[-1.195,3.948,2.412],.039)
-  branch([-.31,2.632,2.251],[-.936,2.571,2.427],.047,true)
+  branch([-1.478,3.926,1.957],rigging.guide,.026,true)
+  branch([-1.375,4.211,1.861],rigging.anchor,.027)
+  branch([-.782,3.989,2.11],rigging.pin,.039)
   beds.push(s.finish())
   function update(f,b) {
     const t=f.story==null||f.story<5?24:f.story
-    const loads=b.perchStep?.loads
+    const loads=b.perchStep?.loads??(b.rig?{landing:b.rig.across*(1-smooth(47.763,48.023,t))}:null)
     for(const rig of beds)rig.root.visible=t>=16
     if(t<16)return
     for(const {twig,tip,binding,start,id} of sprigs) {
@@ -363,6 +365,98 @@ function reins(strip,t,d,s) {
   }
 }
 
+function winch(root,strip,actor) {
+  const {pin,anchor,guide,width,thick,depth,taut,hook}=rigging
+  const s=workshop(root,'winch')
+  for(const leg of actor.legs)s.volume(leg.end,.049,0,0,.045)
+  const bar=s.joint(s.base)
+  const yoke=s.joint(s.base,...pin)
+  const brass='#cd9455'
+  const spacing=width*.5-.018
+  const rolls=[]
+  const eyes=[]
+  const block=(node,code,w,h,d,pos,kind=WOOD)=>{
+    s.part(node,new RoundedBoxGeometry(w,h,d,2,.006),code,kind,{pos})
+  }
+  function wheel(parent,offset) {
+    const axle=s.joint(parent,...offset)
+    s.part(axle,new T.CylinderGeometry(.046,.046,.071,20),mahogany,WOOD,{rot:[0,0,Math.PI/2]})
+    for(const side of sides){
+      s.part(axle,new T.CylinderGeometry(.059,.059,.012,24),brass,METAL,
+        {pos:[side*.032,0,0],rot:[0,0,Math.PI/2]})
+      s.lens(axle,'#51281c',METAL,[side*.041,0,0],[.008,.022,.022])
+      s.lens(axle,gilt,METAL,[side*.049,0,0],[.008,.013,.013])
+    }
+    for(let j=-2;j<=2;j++)s.band(axle,'#bc864f',WOOD,.047,.005,[j*.01,0,0],{rot:[0,Math.PI/2,0]})
+    rolls.push(axle)
+  }
+  // 木横杆上表面为脚掌的局部零高。铜套靠外，两个眼环由独立绳股牵住。
+  for(const side of sides){
+    block(bar,side<0?'#ad6734':'#be824a',width,thick,depth*.5-.001,[0,-thick*.5,side*depth*.25])
+    const x=spacing*side
+    block(bar,brass,.029,thick+.005,depth+.003,[x,-thick*.5,0],METAL)
+    const eye=s.joint(bar,x,.018,0)
+    s.band(eye,gilt,METAL,.019,.005,[0,0,0])
+    eyes.push(eye)
+    for(const z of [-.055,.055])s.lens(bar,gilt,METAL,[x,.003,z],[.008,.004,.008])
+    wheel(yoke,[x,0,0])
+  }
+  block(yoke,brass,width+.057,.031,.021,[0,0,0],METAL)
+  for(const at of [guide,anchor])wheel(s.base,at)
+  const rig=s.finish()
+  const rope=(a,b,size,slack=0)=>{
+    const half=a.clone().lerp(b,.5)
+    half.x+=slack
+    half.y-=.23*slack
+    strip.add([a,half,b],size,.94*size,'#d6a25c')
+  }
+  function update(f,b,r) {
+    const t=f.story??80
+    const hoist=b.rig
+    const open=t>=5?smooth(23.2,23.92,t):1
+    rig.root.visible=open>0
+    if(!open)return
+    const offset=pin.clone().add(v(0,-.147,.093))
+    bar.position.copy(hoist?.top??offset)
+    bar.rotation.y=yoke.rotation.y=hoist?.yaw??4.712
+    for(const body of [bar,yoke,...rolls]){
+      body.scale.setScalar(open)
+    }
+    const length=hoist?.length??offset.distanceTo(pin)
+    for(const [i,axle] of rolls.entries())axle.rotation.x=length/.047*(i===2?-1:1)
+    rig.update(f.eye,f.quality)
+    for(const [i,eye] of eyes.entries()){
+      const from=yoke.localToWorld(v((2*i-1)*spacing,-.03,0))
+      const to=eye.getWorldPosition(v())
+      rope(from,to,.0076*open)
+    }
+    if(!hoist)return
+    const {loop,tension}=hoist
+    const tassel=hold(43.95,44.43,47.997,48.446,t)
+    if(tassel){
+      const knot=bar.localToWorld(v(spacing,-.027,.037))
+      const tip=knot.clone().add(v(.038*Math.cos(t*10.21),-.119,.042))
+      strip.add([knot,tip.clone().lerp(knot,.313),tip],.018*tassel,.0061,'#9d2633',v(1,0,0),.17,true)
+    }
+    const pay=hold(44.136,45.372,hook+.078,48.278,t)
+    if(!pay)return
+    const cord=.0074*pay
+    const slack=1-tension
+    const near=anchor.clone().lerp(loop,pay)
+    rope(anchor,near,cord,.174*slack)
+    rope(guide,anchor,cord,-.019*slack)
+    const grasp=hold(45.549,taut,47.659,47.901,t)
+    const hand=r.arms.map(a=>a.end.localToWorld(v(0,-.019,.022)))
+    const a=r.root.localToWorld(v(-.121,.438,.336)).lerp(hand[0],grasp).lerp(guide,1-pay)
+    const z=r.root.localToWorld(v(-.077,.302,.351)).lerp(hand[1],grasp).lerp(guide,1-pay)
+    const q=guide.clone().lerp(a,.561)
+    q.x-=.117*slack
+    const tail=z.clone().add(v(.016,-.133+.023*Math.sin(17.5*t),.017))
+    strip.add([guide,q,guide.clone().lerp(a,.957),a,z,tail],cord,.94*cord,'#c9924c')
+  }
+  return {bar,yoke,eyes,rig,update}
+}
+
 export function makeWorkbench(root,plan,actors) {
   const s=workshop(root,'workbench')
   const bin=basket(s,s.base),spool=coil(s,s.base,1,'wire'),roll=coil(s,s.base,.624,'ribbon')
@@ -370,6 +464,7 @@ export function makeWorkbench(root,plan,actors) {
   for(const leg of actors.rabbit.legs)s.volume(leg.end,.055,0,.001,.066)
   s.volume(actors.rabbit.body,.128,0,.069,0)
   const props=s.finish(),roost=roosts(root,plan),strip=bands(root)
+  const pulley=winch(root,strip,actors.squirrel)
   function update(f,b,actors) {
     const t=f.story??80
     const {rabbit:r,squirrel:m,robin:o,deer:d,santa}=actors
@@ -429,42 +524,7 @@ export function makeWorkbench(root,plan,actors) {
         strip.add([center,bend,pinch,center],.018*tug,.0029,'#9b3042',up,-.317,true)
       }
     }
-    if(t>=45.477&&t<47.983){
-      const anchor=v(-1.5,3.858,2.39)
-      const loop=b.globe.clone().add(v(0,.848,0))
-      const palm=r.arms[0].end.getWorldPosition(v())
-      const q=hold(45.482,45.936,47.691,47.981,t)
-      // 绳子沿左枝导向，避开玻璃正面的四格窗。另一股绳在右侧结成脚蹬。
-      const guide=v(-2.066,3.977,2.407)
-      palm.lerp(guide,1-q)
-      const approach=palm.clone().lerp(guide,.921)
-      const curve=guide.clone().add(v(-.036,.025,.021))
-      const half=guide.clone().lerp(anchor,.51).add(v(0,-.039,.005))
-      strip.add([palm,approach,curve,guide.clone().add(v(.06,.04,0)),half,
-        anchor.clone().add(v(-.061,.027,.002)),anchor,loop],.0061,.0059,'#b79054')
-      const support=hold(45.491,45.866,47.556,47.961,t)
-      const hand=m.arms[1].end.getWorldPosition(v())
-      const foot=m.legs[1].end.localToWorld(v(0,-.032,.043))
-      const other=m.legs[0].end.localToWorld(v(0,-.032,.043))
-      const pin=v(-1.195,3.948,2.412)
-      const edge=foot.clone().add(v(-.089,.037,.053))
-      const back=other.clone().add(v(.032,.115,-.016))
-      const turn=hand.clone().lerp(pin,.109)
-      const strap=[pin,pin.clone().lerp(hand,.869),turn,hand,edge,foot,
-        foot.clone().lerp(other,.5).add(v(.01,-.013,0)),other,back]
-      for(const point of strap.slice(1))point.lerp(pin,1-support)
-      const girth=.0114*support+.0001
-      if(support>.001){
-        strip.add(strap,girth*.92,girth*.56,'#be8844',v(0,0,1),.24,true)
-        for(const pivot of [pin,guide]){
-          const knot=Array.from({length:13},(_,i)=>pivot.clone().add(v(.043*Math.cos(i*TAU/12),.056*Math.sin(i*TAU/12),.024)))
-          strip.add(knot,.009*support,.008*support,'#c69b61',v(0,0,1))
-        }
-        const knot=foot.clone().lerp(edge,.377)
-        const tip=knot.clone().add(v(.034*Math.cos(t*10.21),-.122,.042))
-        strip.add([knot,tip.clone().lerp(knot,.313),tip],.018*support,.0061,'#9d2633',v(1,0,0),.17,true)
-      }
-    }
+    pulley.update(f,b,r)
     if(t>=48.501&&t<52.142){
       const s=t-51.48
       const yaw=-.087+(s<0?(1-smooth(48.5,51.51,t))*3.69:0)
@@ -481,5 +541,5 @@ export function makeWorkbench(root,plan,actors) {
     if(t>=53.061&&t<=62.173)reins(strip,t,d,santa)
     strip.commit()
   }
-  return {update,bin,lift,roost}
+  return {update,bin,lift,roost,pulley}
 }
