@@ -30,3 +30,10 @@ export const arc=(a,b,t)=>{
 export const hold=(a,b,c,d,t)=>smooth(a,b,t)*(1-smooth(c,d,t))
 export const along=(p,angle,x,y,z)=>v(p.x+x*Math.cos(angle)+z*Math.sin(angle),p.y+y,p.z+z*Math.cos(angle)-x*Math.sin(angle))
 export const ground=(x,z,offset=0)=>v(x,terrain(x,z)+offset,z)
+
+// 手掌与纸盖共同使用这一刻的受力曲线，避免指节到达时纸面仍在上一次回弹的位置。
+export function lidTap(action,index) {
+  if(action?.id==='rabbit'&&index===0)return Math.exp(-(((action.t-2.73)*17)**2))
+  if(action?.id!=='santa'||action.variant!==2||action.box!==['green','ivory','red'][index])return 0
+  return Math.exp(-(((action.t-2.74)*21)**2))+Math.exp(-(((action.t-3.17)*21)**2))
+}

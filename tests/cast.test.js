@@ -9,7 +9,7 @@ import { materials } from '../src/materials.js'
 import { makeOrnaments } from '../src/ornaments.js'
 import { v } from '../src/shared.js'
 import { makeCast } from '../src/cast/index.js'
-import { pressureUniforms } from '../src/cast/pressure.js'
+import { capLift, pressureUniforms } from '../src/cast/pressure.js'
 import { along, blocking, goldBeat, hold, liftFrame } from '../src/cast/blocking.js'
 import { hoofContact, hoofOffset, trot } from '../src/cast/riders.js'
 import { forks, handhold, loaded, perchRadius, perchWidth } from '../src/cast/climb.js'
@@ -648,6 +648,66 @@ test('搬运保持掌指接触，三盒可轮流敲击，无礼时改为仰望',
     const p=world(santa.arms[0].grip)
     if(last)assert.ok(last.distanceTo(p)<.066)
     last=p
+  }
+})
+
+test('老人敲三盒正反 60 Hz 依次迈步，帽下木杈随枝抬起，两个音头手套都触到实盖',()=>{
+  const packs=makeGifts(new Group(),materials(),{contact(){}})
+  const round={boxes:Object.fromEntries(Object.keys(packs.boxes).map(slot=>[slot,{id:'camera'}]))}
+  const twig=cast.bench.roost.sprigs.find(s=>s.id==='down3')
+  const soles=santa.legs.map(l=>vertices(santa,l.end,p=>p.y<-.103))
+  const point=v()
+  for(const [slot,pack] of Object.entries(packs.boxes)){
+    const {spec,lid}=pack
+    const arm=santa.arms[slot==='ivory'?1:0]
+    const fingers=[arm.end,arm.finger].map(node=>[node,vertices(santa,node)])
+    function measure(t,aspect) {
+      const action={id:'santa',variant:2,box:slot,t}
+      const b=run(null,aspect,{time:t,action})
+      packs.update({time:t,action,round,work:b})
+      const slab=lid.parent
+      const top=slab.localToWorld(v(0,.136,0))
+      assert.ok(Math.abs(top.y-b.lid.y)<.00001)
+      let gap=Infinity
+      for(const [node,points] of fingers)for(const p of points){
+        slab.worldToLocal(point.copy(p).applyMatrix4(node.matrixWorld))
+        if(Math.abs(point.x)<spec.w*.5-.008&&Math.abs(point.z)<spec.d*.5-.008)gap=Math.min(gap,point.y-.136)
+      }
+      assert.ok(gap>-.003,slot+' 指节穿过了纸面 '+t)
+      return {b,gap}
+    }
+    for(const dir of [1,-1]){
+      const aspect=dir===1?16/9:390/844,last=[null,null]
+      for(let i=0;i<=372;i++){
+        const t=(dir===1?i:372-i)/60
+        const {b}=measure(t,aspect)
+        assert.ok(b.santaFeet.some(q=>q.weight))
+        for(const [j,leg] of santa.legs.entries()){
+          const mark=b.santaFeet[j]
+          assert.equal(leg.upper.userData.stretch,1)
+          assert.equal(santa.arms[j].upper.userData.stretch,1)
+          const at=leg.end.localToWorld(leg.pad.clone())
+          near(at,mark.point,.002)
+          if(!mark.weight){last[j]=null;continue}
+          if(last[j])near(last[j],at,.002)
+          last[j]=at
+          let floor=Infinity
+          for(const p of soles[j]){
+            point.copy(p).applyMatrix4(leg.end.matrixWorld)
+            floor=Math.min(floor,point.y-terrain(point.x,point.z))
+          }
+          assert.ok(Math.abs(floor)<.01,slot+' 靴底离雪 '+floor+' 秒 '+t)
+        }
+        near(world(twig.twig),twig.origin.clone().add(v(0,capLift(twig.origin),0)))
+        near(world(twig.tip),twig.origin)
+      }
+      for(const t of [2.74,3.17]){
+        const {b,gap}=measure(t,aspect)
+        assert.ok(Math.abs(gap)<.003)
+        assert.ok(b.santaFeet.every(q=>q.weight))
+        if(slot==='green')assert.ok(capLift(twig.origin)>.18)
+      }
+    }
   }
 })
 

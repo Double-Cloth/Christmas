@@ -5,6 +5,7 @@ import { homeBeat } from '../beats.js'
 import { along, arc, blocking, ground, hold, path, pose } from './blocking.js'
 import { hornRest } from './perch.js'
 import { forks, transfer } from './climb.js'
+import { lidTap } from './track.js'
 
 const cup=angle=>Math.atan2(Math.sin(angle),Math.cos(angle))
 function place(b,id,to,yaw,a=1,lift=0) {
@@ -12,6 +13,43 @@ function place(b,id,to,yaw,a=1,lift=0) {
   const name=id+'Yaw'
   b[name]+=cup(yaw-b[name])*a
   b[id].y+=lift
+}
+
+// 先绕开红盒和垂枝。每只靴子都能由同一路径独立求得上一次和下一次落点。
+function knockRoute(b,act) {
+  const start=b.santa,t=act.t
+  const index=['green','ivory','red'].indexOf(act.box)
+  const {x,z,yaw,h,w,d}=gifts[index]
+  const side=index===1?-1:1
+  const height=h-.066-.011*lidTap(act,index)
+  b.lid=along(v(x,height,z),yaw,side*(w*.5-.097),0,d*.5-.088)
+  b.knockHand=index===1?1:0
+  const destination=[
+    [-.657,0,2.029],[.141,0,1.947],[3.213,0,2.461],
+  ][index]
+  const face=[-1.447,.958-TAU,-1.589][index]
+  const reset=index===1?-TAU:0
+  const turn=index===2
+  const wide=index===0
+  const corners=turn?[[.562,3.622,0,2.112]]:[
+    [.252,3.726,0,2.844],
+    [.473,2.267,0,3.866],
+    [.766,-.275,0,3.614],
+    [.887,wide?-.49:-.379,0,2.583],
+  ]
+  const route=time=>{
+    const u=clamp((time-.184)/2.197)*(1-clamp((time-3.93)/2.112))
+    const p=path(u,[0,...start],...corners,[1,...destination])
+    const heading=pose(time,[.118,-.29],[.525,turn?-.497:.034],[1.279,turn?-.681:-1.547],
+      [1.761,turn?-.846:wide?-1.924:-2.326],[2.067,turn?-1.47:wide?-2.543:-3.844],[2.34,face],[3.899,face],
+      [4.374,turn?-.638:.068+reset],[4.931,(turn?-.371:1.566)+reset],
+      [5.471,(turn?-.226:1.097)+reset],[6.082,-.29+reset])
+    return {p:ground(p.x,p.z),yaw:heading}
+  }
+  const {p,yaw:faceNow}=route(t)
+  b.santa=p
+  b.santaYaw=faceNow
+  b.santaStride={time:t,period:turn?.462:.246,route}
 }
 
 function freeScene(b,frame,plan) {
@@ -68,19 +106,7 @@ function freeScene(b,frame,plan) {
       b.santa.y=terrain(b.santa.x,b.santa.z)
     }
   }else if(id==='santa'&&variant===2&&act.box){
-    const index=['green','ivory','red'].indexOf(act.box)
-    const {x,z,yaw,h}=gifts[index]
-    const touch=hold(.676,2.383,3.981,6.099,t)
-    const side=index===1?-1:1
-    const distance=[1.097,-1.162,.773][index]
-    const goal=along(ground(x,z),yaw,distance,0,[.918,1.066,.79][index])
-    const x1=mix(b.santa.x,goal.x,touch), z1=mix(b.santa.z,goal.z,touch)+Math.sin(touch*Math.PI)*[1.94,1.69,.54][index]
-    b.santa=ground(x1,z1)
-    const face=index===1?1.339:yaw-side*1.897
-    b.santaYaw=pose(t,[0,b.santaYaw],[.76,-.287],[1.693,index===2?-.51:-1.323],[2.41,face],
-      [3.678,face],[4.341,-.279],[5.257,index===2?-.436:1.062],[6.193,b.santaYaw])
-    b.lid=along(v(x,h-.058,z),yaw,side*(gifts[index].w*.5-(index===1?.096:.154)),0,gifts[index].d*.5-(index===1?.043:.064))
-    b.knockHand=index===1?1:0
+    knockRoute(b,act)
   }
 }
 
