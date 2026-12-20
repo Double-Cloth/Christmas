@@ -1,7 +1,8 @@
 import * as T from 'three'
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { gifts } from './layout.js'
 import { trunkPoint } from './branches.js'
-import { attribute, common, mesh, random, shader, smooth, surface, v } from './shared.js'
+import { attribute, common, mesh, random, shader, smooth, surface, TAU, v } from './shared.js'
 
 const skyVertex = /* glsl */ `
   varying vec3 direction;
@@ -122,6 +123,10 @@ export function snowAt(x,z,bed) {
 export const basketPressure = new T.Vector4(0,0,0,0)
 const snowVertex = /* glsl */ `
   attribute vec3 drifts;
+  #ifdef FALLEN_NEEDLE
+    attribute float offsetY;
+    attribute vec3 driftsB,driftsC;
+  #endif
   uniform vec3 pressure;
   uniform vec4 basket;
   uniform float parcels;
@@ -129,6 +134,10 @@ const snowVertex = /* glsl */ `
   uniform vec4 bed;
   uniform float uStory;
   varying vec3 p, norm;
+  float press(vec3 drift){
+    vec3 h=drift*pressure*parcels;
+    return max(h.x,max(h.y,h.z))-max(drift.x,max(drift.y,drift.z));
+  }
   float profile(vec2 p){
     float r=length(p)*(1.+.083*sin(45.*p.x+63.*p.y)+.057*sin(82.*p.x-37.*p.y));
     vec4 shape=vec4(1.-smoothstep(0.,.063,r),1.-smoothstep(.005,.093,r),
@@ -137,8 +146,11 @@ const snowVertex = /* glsl */ `
   }
   void main(){
     p=position; norm=normal;
-    vec3 h=drifts*pressure*parcels;
-    p.y+=max(h.x,max(h.y,h.z))-max(drifts.x,max(drifts.y,drifts.z));
+    p.y+=press(drifts);
+    #ifdef FALLEN_NEEDLE
+      // 礼盒边缘的雪堆可能相交，先分别求三个顶点的受压高度，再插值。
+      p.y+=press(driftsB)+press(driftsC)-offsetY;
+    #endif
     if(uStory>9.99&&uStory<13.15){
       vec2 offset=p.xz-root.xz;
       if(length(offset)<.122){
@@ -160,6 +172,9 @@ const snowVertex = /* glsl */ `
         norm=normalize(mix(norm,vec3(-.081*d.x,1.,-.104*d.y),w));
       }
     }
+    #ifdef FALLEN_NEEDLE
+      p.y+=offsetY;
+    #endif
     gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
   }
 `
@@ -306,22 +321,90 @@ const snowFragment = common + /* glsl */ `
   }
 `
 
+// 保留原来所有坡面采样点，只在中心六格加密，足以表现种子下方约两厘米的浅窝。
+const ticks=[]
+for(let i=0;i<=410;i++){
+  const divisions=i>=202&&i<208?8:1
+  for(let k=0;k<divisions;k++){
+    const a=2*((i+k/divisions)/410)-1
+    ticks.push(9*a+100*a**5)
+  }
+}
+
+// 按所在三角形插值，保留三处礼物压雪的独立高度。只在创建落针时缓存相邻网格。
+export function needleSampler() {
+  const grid=new Map()
+  function lower(x){
+    let left=0,right=ticks.length-1
+    while(left+1<right){
+      const mid=(left+right)>>1
+      if(ticks[mid]>x)right=mid
+      else left=mid
+    }
+    return left
+  }
+  function point(i,j){
+    const key=j*ticks.length+i
+    if(!grid.has(key)){
+      const drift=[0,0,0]
+      const y=terrain(ticks[i],ticks[j],drift)
+      grid.set(key,{y,drift})
+    }
+    return grid.get(key)
+  }
+  return (x,z,a,length,width)=>{
+    const depths=[],depthsB=[],depthsC=[],lift=[]
+    const geo=surface(8,6,(s,q)=>{
+      const radius=width*(.27+.82*Math.sin(.22+2.84*s)),u=(s-.5)*length
+      const side=.006*Math.sin(s*Math.PI)+radius*Math.cos(q*TAU)
+      const px=x+u*Math.sin(a)+side*Math.cos(a),pz=z+u*Math.cos(a)-side*Math.sin(a)
+      const i=lower(px),j=lower(pz)
+      const f=(px-ticks[i])/(ticks[i+1]-ticks[i]),g=(pz-ticks[j])/(ticks[j+1]-ticks[j])
+      const far=f+g>1
+      const A=far?point(i+1,j+1):point(i,j),B=point(i+1,j),C=point(i,j+1)
+      const b=far?1-g:f,c=far?1-f:g,h=1-b-c
+      for(let k=0;k<3;k++){
+        depths.push(h*A.drift[k])
+        depthsB.push(b*B.drift[k])
+        depthsC.push(c*C.drift[k])
+      }
+      const y=radius*(.57+Math.sin(q*TAU))
+      lift.push(y)
+      return v(px,h*A.y+b*B.y+c*C.y+y,pz)
+    })
+    attribute(geo,'drifts',depths,3)
+    attribute(geo,'driftsB',depthsB,3)
+    attribute(geo,'driftsC',depthsC,3)
+    attribute(geo,'offsetY',lift,1)
+    return geo
+  }
+}
+
+export function fallenNeedles(parent,clearing) {
+  const rand=random(414),shape=needleSampler(),parts=[]
+  for(let i=0;i<126;i++){
+    const a=rand(0,TAU),r=rand(.61,3.63)
+    const x=Math.sin(a)*r,z=Math.cos(a)*r
+    parts.push(shape(x,z,-rand(0,TAU),.112,.0021))
+  }
+  const ground=shader(snowVertex,common+/* glsl */`
+    varying vec3 p,norm;
+    void main(){
+      float facing=sat(dot(moon,normalize(norm)));
+      vec3 color=vec3(.021,.046,.036)*(.62+.37*uSky+.61*facing*uMoon);
+      gl_FragColor=vec4(color,1.);
+    }
+  `,{parcels:clearing,pressure:clearing.pressure??{value:v()},basket:{value:basketPressure},
+    root:{value:seedRoot},bed:{value:seedBed}},{defines:{FALLEN_NEEDLE:1},side:T.DoubleSide})
+  return mesh(parent,mergeGeometries(parts),ground)
+}
+
 export function makeClearing(scene) {
   const sky = mesh(scene, new T.SphereGeometry(1, 40, 24), shader(skyVertex, skyFragment, {}, {
     side: T.BackSide, depthWrite: false,
   }))
   sky.frustumCulled = false
   sky.renderOrder = 50
-  const axis = t => {
-    const a = t * 2 - 1
-    return 9 * a + 100 * a ** 5
-  }
-  // 保留原来所有坡面采样点，只在中心六格加密，足以表现种子下方约两厘米的浅窝。
-  const ticks=[]
-  for(let i=0;i<=410;i++){
-    const divisions=i>=202&&i<208?8:1
-    for(let k=0;k<divisions;k++)ticks.push(axis((i+k/divisions)/410))
-  }
   const n=ticks.length-1
   const drifts=new Float32Array((n+1)*(n+1)*3)
   let index=0
