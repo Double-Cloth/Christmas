@@ -137,7 +137,7 @@ async function start() {
     const {entry,manual}=user
     if(wish>=0)uniforms.uLanding.value.copy(wishLanding(entry.yaw))
     else uniforms.uLanding.value.set(0,0,2.08)
-    if(t!=null&&!manual)rig.direct(storyView(t,entry,rig.front(),aspect,reduced))
+    if(t!=null&&!manual)rig.direct(storyView(t,entry,rig.front(),aspect,reduced,innerHeight))
     else if(wish>=0&&!manual)rig.direct(wishView(wish,entry,rig.front(),aspect,reduced))
     if(s.gift) {
       gifts.update(f)

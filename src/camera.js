@@ -12,7 +12,8 @@ export function makeCamera() {
   const alternate=camera.clone()
   const motion=matchMedia('(prefers-reduced-motion: reduce)')
   const save = () => ({...state, aim:aim.clone()})
-  const home = () => ({yaw:0,pitch:-.047,radius:distance,macro:0,aim:center.clone()})
+  const home = () => ({yaw:0,pitch:Math.max(-.047,minimumPitch(eyeDistance(distance),center)),
+    radius:distance,macro:0,aim:center.clone()})
 
   function set(a,b,t) {
     const delta=Math.atan2(Math.sin(b.yaw-a.yaw),Math.cos(b.yaw-a.yaw))
@@ -24,20 +25,23 @@ export function makeCamera() {
   }
 
   // 竖屏拉至最远时继续放宽视场，镜头本身停在木屋和林线之前。
-  function eyeDistance() {
-    return state.radius<=25?state.radius:25+Math.tanh(state.radius-25)
+  function eyeDistance(radius=state.radius) {
+    return radius<=25?radius:25+Math.tanh(radius-25)
   }
 
+  function minimumPitch(range,target) {
+    const reach=range+Math.hypot(target.x,target.z)
+    const floor=Math.max(.488,.131*reach+.14)
+    return Math.asin(clamp((floor-target.y)/range,-1,.5))
+  }
   function limitElevation() {
     const k=state.macro
-    const range=eyeDistance()
-    const reach=range+Math.hypot(aim.x,aim.z)
-    const floor=Math.max(.488,.131*reach+.14)
-    const bottom=Math.asin(clamp((floor-aim.y)/range,-1,.5))
+    const bottom=minimumPitch(eyeDistance(),aim)
     state.pitch=clamp(state.pitch,Math.max(bottom,mix(-.18,-.47,k)),mix(.737,.51,k))
   }
   function position() {
     directed=null
+    if(camera.view?.enabled)camera.clearViewOffset()
     limitElevation()
     // 推镜中途接管时，观察中心尚未到球心。按当前方位求视线与树冠安全边界的交点。
     if(state.macro>0||inspection) {
@@ -191,14 +195,20 @@ export function makeCamera() {
   }
   // 分镜保留独立的焦距、视线、滚转和未取模的轨道角，不改写用户的自由机位。
   function ordinary(s=state) {
-    const r=s.radius<=25?s.radius:25+Math.tanh(s.radius-25)
+    const r=eyeDistance(s.radius)
     return {...s,aim:s.aim.clone(),radius:r,focus:r,roll:0,
       fov:Math.atan(tangent*s.radius/r)*360/Math.PI+lensBias}
   }
   function orient(eye,view) {
     const {yaw,pitch,radius,aim,fov,roll}=view
     eye.position.copy(polar(radius*Math.cos(pitch),yaw,radius*Math.sin(pitch))).add(aim)
-    if(eye.fov!==fov||eye===alternate) {
+    if(view.shift){
+      eye.fov=fov
+      eye.setViewOffset(eye.aspect,1,0,view.shift,eye.aspect,1)
+    }else if(eye.view?.enabled) {
+      eye.fov=fov
+      eye.clearViewOffset()
+    }else if(eye.fov!==fov||eye===alternate) {
       eye.fov=fov
       eye.updateProjectionMatrix()
     }
