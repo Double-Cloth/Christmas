@@ -1,7 +1,8 @@
 import * as T from 'three'
 import { clamp, group, mesh, mix, polar, random, shader, smooth, TAU, v } from '../shared.js'
 import { reflection, worldVertex } from '../materials.js'
-import { align, bench, cutout, half, halo, hollow, motes, outline, press, rad, star, zAxis } from './heritage.js'
+import { align, bench, cutout, half, halo, hollow, motes, outline, press, rad, star, xAxis, zAxis } from './heritage.js'
+import { performances } from '../selection.js'
 import { figure, lantern, tinyFir } from './heritageFigures.js'
 
 // 「留灯」的四个两秒小节。凸点、簧片和 Web Audio 共用绝对击弦时刻。
@@ -19,6 +20,7 @@ const teeth=[10,24,14]
 const pitch=count=>count*moduleSize*.5
 const trim=(p,r,a)=>[p+r*Math.cos(a),r*Math.sin(a)]
 const angle=t=>TAU*(.14*smooth(0,1.14,t)+.86*smooth(.22,8,t))
+const platterHeight=lift=>mix(.221,.29,lift)
 
 // 前后各 0.4 秒线性起落速，匀速段 12 秒一圈，停在第五等分的第三枚嵌花。
 export function dialAngle(age) {
@@ -97,6 +99,11 @@ function gears(parent,b) {
   const link=b.rod(panel,'gold',v(),v(.01,.07,0),.0046)
   const lever=b.rod(panel,'brass',v(),v(.01,.07,0),.0056)
   const catchPin=b.oval(panel,'copper',0,0,0,.008)
+  const follower=group(parent,v(.162,0,.121))
+  b.disc(follower,'brass',0,.023,0,.015,.016)
+  b.disc(follower,'fir',0,.011,0,.012,.018)
+  b.oval(follower,'gold',0,0,0,.008)
+  press(follower)
   const crank=v(),pin=v()
   return function turn(drive,lift) {
     for(const [i,wheel] of wheels.entries())wheel.rotation.z=gearAngle(i,drive)
@@ -105,12 +112,15 @@ function gears(parent,b) {
     pin.set(.063,.062+.049*lift,.02)
     align(link,crank,pin)
     catchPin.position.copy(pin)
-    align(lever,pin,crank.set(.007,.089+.089*lift,-.059))
+    // 连杆末端的球头抵住盘下的随动座，升降途中保持两端销轴相接。
+    follower.position.y=platterHeight(lift)-.1
+    align(lever,pin,crank.subVectors(follower.position,panel.position).applyAxisAngle(xAxis,-panel.rotation.x))
   }
 }
 
 function barrel(parent,b) {
   const base=group(parent,v(-.021,.087,.243))
+  base.name='音筒与音梳'
   const drum=group(base)
   const cradle=group(base)
   b.disc(drum,'brass',0,0,0,.044,.295,horizontal,48)
@@ -120,9 +130,11 @@ function barrel(parent,b) {
     b.band(drum,'polish',.139*side,0,0,.044,.0019,[0,half,0])
     b.disc(drum,'copper',.157*side,0,0,.026,.012,horizontal)
     b.block(cradle,'fir',side*.169,-.028,0,.014,.083,.046,.006)
+    b.block(cradle,'brass',side*.169,-.07,0,.023,.008,.052,.003)
     b.disc(cradle,'gold',side*.169,.004,0,.023,.016,horizontal)
   }
   b.block(cradle,'brass',0,-.054,.092,.312,.017,.039,.004)
+  b.block(cradle,'bronze',0,-.068,.092,.299,.012,.034,.003)
   b.block(cradle,'fir',0,-.051,.096,.279,.018,.032,.003)
   b.block(cradle,'gold',0,-.044,.108,.318,.005,.005,.001)
   const tineX=key=>(tones.indexOf(key)-(tones.length-1)*.5)*.027
@@ -176,49 +188,130 @@ function barrel(parent,b) {
   }
 }
 
+// 轮齿与棘爪共用同一个多边形截面。按 +Y 方向与齿面相交的位置求棘爪行程，
+// 上弦时轮齿带动棘爪，两次卡位后由套筒内的离合器放开前轴。
+function escapement(socket,b) {
+  const teeth=8,divisions=24,step=TAU/(teeth*divisions)
+  const edge=Array.from({length:divisions},(_,i)=>{
+    const t=i/divisions
+    return .0195+.004*smooth(.085,.7,t)*(1-smooth(.7,.944,t))
+  })
+  const shape=outline(Array.from({length:teeth*divisions},(_,i)=>{
+    const r=edge[i%divisions]
+    return [-Math.sin(i*step)*r,Math.cos(i*step)*r]
+  }))
+  const bore=new T.Path()
+  bore.absarc(0,0,.008,0,TAU,true)
+  shape.holes.push(bore)
+  const wheel=group(socket.parent,v(0,.079,.043))
+  wheel.name='发条棘轮'
+  b.part(wheel,cutout(shape,.008),'copper')
+  b.band(wheel,'polish',0,0,.004,.016,.0011)
+  b.disc(wheel,'brass',0,0,.001,.012,.012,face)
+  for(let i=0;i<teeth;i++){
+    const a=i*TAU/teeth
+    b.disc(wheel,'bronze',.014*Math.cos(a),.014*Math.sin(a),.004,.0011,.001,face,9)
+  }
+  press(wheel)
+  const pawl=group(socket.parent,v(0,.099,.043))
+  pawl.name='发条棘爪'
+  b.part(pawl,cutout([[0,0],[.0025,.006],[.0025,.018],[-.0025,.018],[-.0025,.006]],.006),'gold')
+  b.block(pawl,'copper',0,.007,0,.008,.002,.007,.0007)
+  press(pawl)
+  // 两根夹板形成贯通的滑槽，铜舌沿轮径起落，后方的桥板固定在轴套上。
+  b.block(socket,'enamel',0,.108,.023,.019,.02,.017,.005)
+  b.block(socket,'brass',0,.113,.033,.02,.006,.012,.001)
+  for(const s of [-1,1])b.block(socket,'brass',.006*s,.113,.043,.005,.006,.011,.001)
+  b.block(socket,'gold',0,.113,.049,.017,.006,.003,.001)
+  return drive=>{
+    wheel.rotation.z=-drive
+    const phase=drive/step
+    const i=Math.floor(phase)%divisions
+    const a=(phase-Math.floor(phase))*step
+    const r=edge[i],s=edge[(i+1)%divisions]
+    pawl.position.y=.079+r*s*Math.sin(step)/(r*Math.sin(a)+s*Math.sin(step-a))
+  }
+}
+
 function windingKey(parent,b) {
-  const bearing=group(parent,v(-.304,.065,.247))
-  b.disc(bearing,'fir',0,-.021,0,.055,.037,null,32,.067)
-  b.disc(bearing,'brass',0,-.002,0,.048,.009)
+  // 先在丝绒和星花之间落座，再让外壳通过两只耳轴翻起。底台顶面在 .013。
+  const bearing=group(parent,v(-.365,.074,.248))
+  bearing.name='发条底座'
+  const foot=group(bearing)
+  foot.name='发条支座'
+  b.disc(foot,'bronze',0,-.058,0,.048,.006,null,40,.05)
+  b.disc(foot,'fir',0,-.043,0,.039,.025,null,40,.047)
+  b.band(foot,'gold',0,-.054,0,.046,.0015,face,40)
+  b.disc(foot,'brass',0,-.029,0,.039,.005,null,40)
+  b.disc(foot,'enamel',0,-.025,0,.035,.004,null,40)
+  for(const s of [-1,1]){
+    b.block(foot,'enamel',s*.026,-.011,0,.009,.032,.029,.004)
+    b.disc(foot,'brass',s*.026,0,0,.015,.009,horizontal)
+    b.disc(foot,'gold',s*.033,0,0,.009,.005,horizontal)
+    b.block(foot,'bronze',s*.0355,0,0,.001,.002,.011,0,[.63,0,0])
+  }
+  b.disc(foot,'pewter',0,0,0,.006,.068,horizontal)
+  press(foot)
   const pivot=group(bearing)
+  pivot.name='发条翻架'
   const socket=group(pivot)
-  b.block(socket,'enamel',0,.049,-.007,.069,.117,.055,.016)
-  b.block(socket,'brass',0,.069,.012,.055,.067,.025,.01)
-  b.disc(socket,'brass',0,.079,.023,.032,.033,face,36)
-  b.band(socket,'gold',0,.079,.042,.026,.002)
-  b.disc(socket,'bronze',0,.079,.037,.021,.014,face)
+  socket.name='发条轴套'
+  b.disc(socket,'fir',0,0,0,.014,.04,horizontal)
+  b.block(socket,'enamel',0,.04,0,.04,.072,.025,.01)
+  b.block(socket,'brass',0,.038,.012,.029,.042,.005,.002)
+  b.block(socket,'fir',0,.038,.014,.023,.037,.004,.002)
+  b.disc(socket,'enamel',0,.079,0,.032,.03,face,40)
+  b.disc(socket,'brass',0,.079,.019,.029,.012,face,40)
+  b.band(socket,'gold',0,.079,.025,.026,.002)
+  b.disc(socket,'bronze',0,.079,.03,.017,.01,face)
+  b.disc(socket,'steel',0,.079,.035,.012,.004,face)
+  const ratchet=escapement(socket,b)
   press(socket)
-  const spindle=group(pivot,v(0,.079,.048))
+
+  // 至握柄前的轴、隔圈和轮毂是一根连续的刚体，装饰星与端面相接。
+  const spindle=group(pivot,v(0,.079,.091))
+  spindle.name='发条输出轴'
+  const extension=group(spindle)
+  b.disc(extension,'pewter',0,0,-.029,.008,.058,face)
+  b.disc(extension,'gold',0,0,-.034,.012,.005,face)
+  b.disc(extension,'bronze',0,0,-.016,.013,.011,face)
+  b.band(extension,'polish',0,0,-.018,.013,.0011)
+  b.disc(extension,'brass',0,0,-.001,.018,.02,face,36)
+  b.band(extension,'gold',0,0,.009,.016,.0015)
+  b.part(extension,star(.013,.003),'polish',v(0,0,.0104))
+  press(extension)
   const grip=group(spindle,v(0,.078,0))
-  b.block(grip,'gold',0,-.043,0,.012,.095,.012,.003)
+  grip.name='双环钥匙'
+  b.block(grip,'gold',0,-.038,0,.013,.076,.012,.003)
   b.block(grip,'brass',0,-.032,0,.021,.009,.017,.002)
   b.block(grip,'gold',0,-.051,0,.019,.007,.021,.002)
-  b.band(grip,'polish',0,-.06,0,.01,.002,face,18)
+  b.block(grip,'bronze',0,-.042,.006,.003,.011,.001)
   for(const sign of [-1,1]){
-    b.part(grip,hollow(.031,.009,.011,22),'gold',v(sign*.029,.005,0))
+    b.part(grip,hollow(.031,.009,.011,28),'gold',v(sign*.029,.005,0))
     b.band(grip,'polish',sign*.029,.005,.006,.028,.0018)
+    b.band(grip,'brass',sign*.029,.005,-.006,.026,.0014)
     b.oval(grip,'copper',sign*.029,.035,0,.004)
+    b.oval(grip,'polish',sign*.029,.034,.005,.0022)
   }
   b.oval(grip,'gold',0,0,.001,.014,.014,.009)
   b.oval(grip,'ruby',0,0,.007,.01,.01,.006)
-  b.part(spindle,star(.014,.003),'polish',v(0,0,.012))
-  b.disc(spindle,'brass',0,0,0,.018,.014,face)
+  b.band(grip,'polish',0,0,.008,.01,.0013)
   press(grip)
   const glint=halo(spindle,0,.078,.017,.18,.103,true)
   glint.obj.rotation.x=0
-  const pawl=group(socket.parent,v(.037,.081,.049))
-  b.block(pawl,'copper',-.008,-.005,0,.027,.009,.01,.002,[0,0,.41])
-  b.disc(pawl,'gold',0,0,.005,.006,.009,face,12)
-  press(pawl)
-  return {grip,turn(t,age,winding,ready,hover,close) {
-    pivot.rotation.x=-1.53*(1-smooth(5.13,5.98,t))
-    const ratchet=smooth(0,.227,age)+smooth(.265,.463,age)
+  return {grip,turn(t,age,winding,hover,close) {
+    const locked=smooth(5.13,5.98,t)
+    pivot.rotation.x=half*(locked-1)
+    const clicks=half*(smooth(0,.227,age)+smooth(.265,.463,age))
     const settle=age<.5?0:Math.sin((age-.5)*24)*Math.exp(-9*(age-.5))
-    spindle.rotation.z=winding?-half*ratchet+.121*smooth(.48,.59,age)+.04*settle+3.021*smooth(.55,7.74,age):0
-    spindle.rotation.z*=1-smooth(.0,.18,close)
-    pawl.rotation.z=.17*Math.sin(ratchet*TAU)-.07*settle
-    const shine=smooth(5.91,6.24,t)*(1-smooth(6.24,6.62,t))
-    glint.alpha.value=ready*(hover==='wind'?.54:.33*shine)
+    const home=1-smooth(0,.225,close)
+    const tension=clicks-.121*smooth(.48,.59,age)-.04*settle-(Math.PI-.121)*smooth(.55,7.74,age)
+    spindle.rotation.z=winding&&locked===1?-tension*home:0
+    // 松手的齿轮只回落到上一齿。握柄先卸力，整座回到限位才允许折叠。
+    const notch=TAU/8
+    ratchet(winding?mix(Math.floor(clicks/notch)*notch,clicks,home):0)
+    const shine=smooth(5.98,6.24,t)*(1-smooth(6.24,6.62,t))
+    glint.alpha.value=locked*home*(hover==='wind'?.54:.33*shine)
   }}
 }
 
@@ -274,6 +367,7 @@ function platform(parent,b) {
   const base=group(parent)
   const plate=group(base)
   const under=group(base)
+  under.name='丝绒底台'
   b.block(under,'velvet',0,-.016,0,.92,.058,.714,.018)
   for(const sign of [-1,1]){
     b.block(under,'brass',.448*sign,.012,0,.008,.004,.689,.002)
@@ -308,6 +402,7 @@ function platform(parent,b) {
   shade.alpha.value=.75
   const deck=group(base)
   const rim=group(base)
+  rim.name='转盘外缘'
   const chassis=group(rim)
   b.disc(chassis,'gold',0,-.063,0,.29,.015,null,72,.256)
   b.disc(chassis,'fir',0,-.036,0,.289,.041,null,72)
@@ -341,11 +436,11 @@ function platform(parent,b) {
   const liftTrays=plinth(deck,b)
   const dial=marks(rim)
   return {base,deck,set(t,lift,spin,sweep) {
-    base.position.y=-.196*(1-smooth(.01,.986,t))
-    deck.position.y=rim.position.y=mix(.14,.29,lift)
+    base.position.y=-.31*(1-smooth(.01,.986,t))
+    deck.position.y=rim.position.y=platterHeight(lift)
     rim.rotation.y=sweep
     deck.rotation.y=spin
-    stem.position.y=-.101*(1-lift)
+    stem.position.y=deck.position.y-.29
     plate.position.y=-.043*(1-lift)
     dial.value=60*smooth(3.36,6.25,t)
     liftTrays(t)
@@ -381,7 +476,7 @@ function marks(deck) {
   return count
 }
 
-function crystal(parent,b) {
+function crystal(parent,b,base,deck) {
   const radius=.263
   const glint={value:0}
   const glass=shader(worldVertex,reflection+/* glsl */`
@@ -392,7 +487,7 @@ function crystal(parent,b) {
       float edge=pow(1.-f,4.);
       float rim=exp(-sq((f-.11)/max(fwidth(f)*.79,.021)));
       float inside=exp(-sq((f-.23)/max(fwidth(f)*.71,.019)));
-      float seam=exp(-sq(local.x/.00076));
+      float seam=exp(-sq(min(st.x,1.-st.x)/.012));
       float top=exp(-sq((R.y-.756+.12*R.z)/.052))*lobe(R,vec3(.54,.85,.21),.374);
       float paneLight=.83*pane(R,.021);
       float cold=lobe(R,vec3(-.95,.32,-.32),.104);
@@ -401,34 +496,60 @@ function crystal(parent,b) {
       c+=vec3(.79,.89,1.)*(.45*cold+rim+.37*inside);
       c+=vec3(1.,.67,.28)*(top+line+paneLight+.09*movement);
       float opacity=.006+.38*edge+.62*rim+.45*inside+.63*top+.86*line+.31*cold+.19*paneLight;
-      opacity+=seam*(.087+.18*movement);
+      opacity+=seam*(.031+.036*movement);
       gl_FragColor=vec4(min(c,vec3(1.57)),sat(opacity));
     }
   `,{movement:glint},{transparent:true,depthWrite:false})
+  // 两边各八片套叠弧窗，前后两根共同的铰轴始终坐在盘沿上。
+  // 原来从底板下穿出的半球会扫过折好的钥匙，每片现在只在自己的球壳半径上滑动。
+  const shell=group(base)
+  shell.name='穹顶铰座'
+  const rail=group(shell)
+  b.band(rail,'brass',0,-.005,0,.258,.005,face,80)
+  for(const sign of [-1,1]){
+    b.disc(rail,'brass',0,0,.258*sign,.009,.016,face)
+    b.disc(rail,'gold',0,0,.269*sign,.0055,.006,face)
+    b.disc(rail,'pewter',0,0,.273*sign,.003,.003,face,14)
+  }
+  press(rail)
+  const layers=8,steps=58
   const halves=[]
   for(const side of [-1,1]){
-    const halfShell=group(parent)
-    const start=side*half
-    const body=mesh(halfShell,new T.SphereGeometry(radius,60,36,start,Math.PI,0,half),glass)
+    const frame=group(shell)
+    const edge=radius+(side<0?.002:.005)
+    const points=Array.from({length:steps+1},(_,j)=>{
+      const a=(j/steps-.5)*Math.PI
+      return v(side*edge*Math.cos(a),0,edge*Math.sin(a))
+    })
+    b.pipe(frame,'gold',points,.0013,steps,7)
+    const part=half/layers
+    const geo=new T.SphereGeometry(radius,5,steps,side>0?Math.PI:-part,part,.018,Math.PI-.036)
+    geo.rotateX(half)
+    const body=new T.InstancedMesh(geo,glass,layers)
+    body.name='穹顶弧窗'
     body.renderOrder=5
-    const points=Array.from({length:42},(_,j)=>v(-radius*Math.cos(start+j*Math.PI/41),0,radius*Math.sin(start+j*Math.PI/41)))
-    b.pipe(halfShell,'gold',points,.0034,51,7)
-    for(const sign of [-1,1]){
-      b.oval(halfShell,'brass',0,0,sign*radius,.006,.004,.004,12)
-    }
-    halves.push({halfShell,side})
+    body.boundingSphere=new T.Sphere(v(),radius)
+    shell.add(body)
+    const matrix=new T.Matrix4(),scale=v()
+    let previous=-1
+    halves.push(rise=>{
+      if(previous===rise)return
+      previous=rise
+      frame.rotation.z=side*(part+(half-part-.006)*rise)
+      for(let i=0;i<layers;i++){
+        const r=radius-(layers-1-i)*.0007
+        matrix.makeRotationZ(side*part*i*rise).scale(scale.setScalar(r/radius))
+        body.setMatrixAt(i,matrix)
+      }
+      body.instanceMatrix.needsUpdate=true
+    })
   }
   const target=group(parent,v(-.114,.473,.148))
   return {target,set(t,hover,swirl) {
-    const rise=smooth(3.22,4.17,t)
-    const shut=smooth(4.01,5.08,t)
-    const angle=half*(1-shut)
-    for(const {side,halfShell} of halves){
-      halfShell.position.set(side*((.214+.096*smooth(.23,.92,rise))*(1-shut)+.054*Math.sin(Math.PI*shut)),
-        mix(-.042,.29,rise)+.198*Math.sin(Math.PI*shut),0)
-      halfShell.rotation.z=-side*angle
-    }
-    glint.value=(1-shut)*rise+.49*swirl+(hover==='dome'?.31:0)
+    const rise=smooth(3.22,5.08,t)
+    shell.position.y=deck.position.y+.021
+    for(const unfold of halves)unfold(rise)
+    glint.value=4*(1-rise)*rise+.49*swirl+(hover==='dome'?.31:0)
   }}
 }
 
@@ -568,7 +689,7 @@ export function makeMusicBox(ctx) {
   const {base,deck,set}=platform(root,b)
   const rotate=gears(base,b),play=barrel(base,b)
   const key=windingKey(base,b)
-  const globe=crystal(root,b)
+  const globe=crystal(root,b,base,deck)
   const scene=winter(deck,b)
   const lidLight=projection(ctx)
   const flower=group(scene.dolls[0].doll,v(0,.079,0))
@@ -580,10 +701,10 @@ export function makeMusicBox(ctx) {
   function update(frame) {
     const {state={},action,elapsed=0,close=0,hover,reduced=false}=frame
     const show=Math.max(0,frame.show)
-    const t=Math.min(show,6.8)*(1-smooth(.18,1,close))
+    const t=Math.min(show,performances.musicBox.show)*(1-smooth(.233,1,close))
     const lift=smooth(.69,2.04,t)
     const ready=smooth(2.92,3.34,t)
-    const winding=action==='wind'
+    const winding=action==='wind'&&show>=performances.musicBox.show
     const age=winding?Math.min(elapsed,8):state.played?8:0
     const wave=action==='dome'?smooth(0,.29,elapsed)*(1-smooth(.39,2.31,elapsed)):0
     const hug=action==='figures'?smooth(.087,.88,elapsed)*(1-smooth(2.29,3.21,elapsed)):0
@@ -597,7 +718,7 @@ export function makeMusicBox(ctx) {
     set(t,lift,spin,settle===0?trial:sweep)
     rotate(drive,lift)
     play(t,age,settle)
-    key.turn(t,age,winding,ready,hover,close)
+    key.turn(t,age,winding,hover,close)
     globe.set(t,hover,wave)
     const shimmer=reduced?1:.65+.28*Math.sin(show*1.89)
     let power=0
@@ -624,18 +745,23 @@ export function makeMusicBox(ctx) {
     const gear=smooth(.0,.86,show)*(1-smooth(1.28,2.56,show))
     const rise=smooth(1.06,2.7,show)*(1-smooth(4.14,6.78,show))
     const orbit=smooth(2.75,4.98,show)
-    const start=action==='wind'?smooth(.0,.57,elapsed)*(1-smooth(1.13,2.5,elapsed)):0
+    const lead=smooth(4.72,6.41,show)
+    const start=action==='wind'?smooth(.0,.74,elapsed)*(1-smooth(1.13,2.83,elapsed)):0
     const lift=action==='wind'?smooth(1.45,3.31,elapsed)*(1-smooth(6.27,8.,elapsed)):0
     const f=reduced?0:1
     return {
-      aim:v(f*(.196*gear-.103*start),.231+f*(-.137*gear+.06*rise-.087*start),.022+f*(.182*gear+.112*start)),
-      radius:2.48-f*(1.16*gear+.43*rise+.51*start+.38*lift),
+      aim:v(f*(.196*gear-.062*lead-.172*start),.231+f*(-.137*gear+.06*rise-.071*start),.022+f*(.182*gear+.059*lead+.153*start)),
+      radius:2.48-f*(1.16*gear+.43*rise+.72*start+.38*lift),
+      wide:1.47-f*(.104*lead+.241*start),
       yaw:f*(.209+.118*gear-.369*orbit+.206*lift)-.047,
       pitch:.396-f*(.104*gear+.163*rise+.058*lift),fov:30,
     }
   }
   return {
     update,view,primary:'wind',
+    enabled(action,frame) {
+      return action!=='wind'||(frame.show>=performances.musicBox.show&&!frame.close)
+    },
     targets:[
       {node:key.grip,radius:.071,action:'wind',label:'转动黄铜发条'},
       {node:candle,radius:.053,action:'lamp',label:'切换提灯的明暗'},

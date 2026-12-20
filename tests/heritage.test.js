@@ -129,6 +129,167 @@ test('八音盒按齿数配比啮合，音筒拨片和外盘共用可重复的�
   assert.equal(state.lamp,false)
 })
 
+// 钥匙和柄杆已压成一张网格，包含装在最外侧的两颗铜珠。
+// 用每个已变换顶点求精确包围盒，各轴或柱面上的正分离量是实体间隙下界。
+test('八音盒三种内衬内翻架、上弦、回松和提前收盒的整个钥匙包络有正间隙',t=>{
+  const {root,sample,item}=sceneFor(makeMusicBox)
+  const grip=item.targets.find(target=>target.action==='wind').node
+  const spindle=grip.parent,pivot=spindle.parent,bearing=pivot.parent,base=bearing.parent
+  const part=name=>root.getObjectByName(name)
+  const foot=part('发条支座'),socket=part('发条轴套'),pawl=part('发条棘爪')
+  const rim=part('转盘外缘'),drum=part('音筒与音梳'),velvet=part('丝绒底台')
+  const shell=part('穹顶铰座'),wheel=part('发条棘轮')
+  const narrow=gifts.map(clearances)
+  assert.equal(narrow.length,3)
+  const temp=new T.Vector3()
+  function vertices(obj,visit) {
+    const inverse=base.matrixWorld.clone().invert()
+    obj.traverseVisible(node=>{
+      if(!node.isMesh)return
+      const matrix=inverse.clone().multiply(node.matrixWorld)
+      const pos=node.geometry.attributes.position
+      const m=new T.Matrix4(),instance=new T.Matrix4()
+      for(let i=0;i<(node.isInstancedMesh?node.count:1);i++){
+        m.copy(matrix)
+        if(node.isInstancedMesh){node.getMatrixAt(i,instance);m.multiply(instance)}
+        for(let j=0;j<pos.count;j++)visit(temp.fromBufferAttribute(pos,j).applyMatrix4(m))
+      }
+    })
+  }
+  const bound=obj=>{
+    const b=new T.Box3()
+    vertices(obj,p=>b.expandByPoint(p))
+    return b
+  }
+  const radius=obj=>{
+    let r=0
+    vertices(obj,p=>{r=Math.max(r,Math.hypot(p.x,p.z))})
+    return r
+  }
+  const gap={}
+  let count=0,previous=null
+  let show=6.8,elapsed=0,close=0
+  const measure=(key,value)=>{
+    if(!(value>0))assert.fail(`${key} 余量 ${value}，展示 ${show}，上弦 ${elapsed}，收盒 ${close}`)
+    if(!gap[key]||value<gap[key].value)gap[key]={value,show,elapsed,close}
+  }
+  sample({show})
+  const support=bound(foot),axle=bound(socket),latch=bound(pawl)
+  const cylinder=bound(drum),rimRadius=radius(rim),coverRadius=radius(shell)
+  const body=bound(grip)
+  // 正对观众的静止帧，可直接测输出轴方向上的间隙。其余角度随翻架刚性转动。
+  measure('轴套',body.min.z-axle.max.z)
+  measure('棘爪',body.min.z-latch.max.z)
+  assert.ok(body.max.x-body.min.x>.12&&body.max.y-body.min.y>.11)
+  assert.ok(item.targets.find(t=>t.action==='wind').radius>=.07)
+  let surface=-Infinity,plinth=-Infinity,plinthRadius=0,cornerRadius=0
+  vertices(velvet,p=>{
+    const r=Math.hypot(p.x,p.z+.049)
+    if(r>.333){
+      surface=Math.max(surface,p.y)
+      if(p.x<-.38&&p.z>.28&&p.y>.015)cornerRadius=Math.max(cornerRadius,Math.hypot(p.x+.412,p.z-.31))
+    }else{
+      plinth=Math.max(plinth,p.y)
+      plinthRadius=Math.max(plinthRadius,r)
+    }
+  })
+  let sole=0
+  vertices(foot,p=>{sole=Math.max(sole,Math.hypot(p.x-bearing.position.x,p.z-bearing.position.z))})
+  near(support.min.y,.013)
+  assert.ok(cornerRadius>.02)
+  measure('底座与角星',Math.hypot(bearing.position.x+.412,bearing.position.z-.31)-cornerRadius-sole)
+  measure('底座与金边',Math.min(.438+bearing.position.x,.334-bearing.position.z)-sole)
+  const pose=new T.Matrix4()
+  const points=grip.children[0].geometry.attributes.position
+  const envelope=new T.Box3()
+  function check(frame){
+    sample(frame)
+    count++
+    show=frame.show
+    elapsed=frame.elapsed??0
+    close=frame.close??0
+    if(previous){
+      // 高速区额外加密，保留绝对时间采样，不允许在归位和折叠交界跳角。
+      assert.ok(Math.abs(spindle.rotation.z-previous.z)<=Math.PI/90)
+      assert.ok(Math.abs(pivot.rotation.x-previous.x)<=Math.PI/90)
+    }
+    previous={x:pivot.rotation.x,z:spindle.rotation.z}
+    if(Math.abs(pivot.rotation.x)>1e-8)near(spindle.rotation.z,0)
+    if(close>=.225)near(spindle.rotation.z,0)
+    near(spindle.position.x,wheel.position.x)
+    near(spindle.position.y,wheel.position.y)
+    assert.ok(grip.visible&&spindle.visible&&pivot.visible&&foot.visible&&rim.visible)
+    pose.copy(base.matrixWorld).invert().multiply(grip.children[0].matrixWorld)
+    envelope.makeEmpty()
+    for(let i=0;i<points.count;i++)envelope.expandByPoint(temp.fromBufferAttribute(points,i).applyMatrix4(pose))
+    const {min,max}=envelope
+    assert.ok(max.x<0&&min.z>0)
+    measure('支座',Math.max(min.y-support.max.y,min.z-support.max.z))
+    measure('音筒',cylinder.min.x-max.x)
+    measure('台面与角饰',min.y-surface)
+    measure('升降盘座',Math.max(min.y-plinth,Math.hypot(max.x,min.z+.049)-plinthRadius))
+    measure('转盘',Math.hypot(max.x,min.z)-rimRadius)
+    measure('弧窗',Math.hypot(max.x,min.z)-coverRadius)
+    // 所有盒位沿用同一套机构，差异只有缩放和内壁尺寸。逐帧与各自内口和内底对照。
+    for(const [i,{width,height,depth}] of narrow.entries()){
+      measure(['绿盒','白盒','红盒'][i],Math.min(width/2+min.x,depth/2-max.z,min.y+base.position.y+height))
+    }
+    if(close>=.45/.48||show<0)measure('合盖',-max.y-base.position.y)
+  }
+  const wind=(elapsed,close=0)=>({action:'wind',show:6.8+elapsed,elapsed,close})
+  for(let i=-1;i<=816;i++)check({show:i/120})
+  for(let i=0;i<=3840;i+=i<360?1:4)check(wind(i/480))
+  for(const age of [.096,.227,.362,.463,.59,2,3,4,6,8]){
+    previous=null
+    for(let i=0;i<=1200;i+=i<600?1:5)check(wind(age,i/1200))
+    near(pivot.rotation.x,-Math.PI/2)
+  }
+  for(const stage of [1.8,3.8,5.53]){
+    previous=null
+    for(let i=0;i<=1200;i+=i<600?1:5)check({show:stage,close:i/1200})
+  }
+  t.diagnostic(`共 ${count} 个姿态，局部空间分离下界 `+Object.entries(gap).map(([k,s])=>
+    `${k} ${s.value.toFixed(6)}（展示 ${s.show.toFixed(3)}、上弦 ${s.elapsed.toFixed(3)}、收盒 ${s.close.toFixed(3)}）`).join('，'))
+})
+
+test('上弦前锁紧翻架，后侧棘爪沿八齿齿面升落，21 次音梳与四灯顺序保留',()=>{
+  const {root,sample,item}=sceneFor(makeMusicBox)
+  const wheel=root.getObjectByName('发条棘轮'),pawl=root.getObjectByName('发条棘爪')
+  const grip=root.getObjectByName('双环钥匙'),spindle=grip.parent
+  const sleeve=root.getObjectByName('发条轴套')
+  assert.equal(melody.length,21)
+  assert.ok(!item.enabled('wind',sample({show:5.53})))
+  assert.ok(!item.enabled('wind',sample({show:6.799})))
+  assert.ok(item.enabled('wind',sample({show:6.8})))
+  assert.ok(!item.enabled('wind',sample({show:6.8,close:.001})))
+  const axis=new T.Vector3(),tip=new T.Vector3()
+  const ray=new T.Raycaster()
+  let low=Infinity,high=-Infinity
+  for(let i=0;i<=300;i++){
+    const elapsed=i/480
+    sample({action:'wind',show:6.8+elapsed,elapsed})
+    near(sleeve.rotation.z,0)
+    pawl.getWorldPosition(tip)
+    wheel.getWorldPosition(axis)
+    ray.set(tip.clone().add(new T.Vector3(0,.012,0)),axis.sub(tip).normalize())
+    const touch=ray.intersectObject(wheel,true)[0]
+    assert.ok(touch)
+    near(touch.distance,.012,2e-7)
+    low=Math.min(low,tip.y)
+    high=Math.max(high,tip.y)
+  }
+  assert.ok(high-low>.0039&&high-low<.0041)
+  for(const [elapsed,angle] of [[.227,-Math.PI/2],[.463,-Math.PI],[7.74,0],[8,0]]){
+    sample({action:'wind',elapsed})
+    near(spindle.rotation.z,angle)
+  }
+  const lights=grip.children[0].material.uniforms.lamps.value
+  for(let k=1;k<=4;k++){
+    sample({action:'wind',elapsed:2*k})
+    assert.equal(lights.toArray().filter(n=>n>2).length,k)
+  }
+})
+
 test('回信按门缝、开门、读信、杯口相遇顺序展开，收纳先关门再折墙',()=>{
   const {item,sample,point,state}=sceneFor(makeLetter)
   const start=sample()
