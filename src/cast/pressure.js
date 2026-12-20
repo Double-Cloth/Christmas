@@ -101,7 +101,10 @@ export function makePressure(plan) {
     if(t<0&&action?.id==='santa'&&action.variant===2&&action.box&&action.box!=='red'){
       const w=hold(1.524,1.896,4.364,4.781,action.t)
       cap.set(.079,.089,-.009).applyMatrix4(actors.santa.crown.matrixWorld)
-      hat.set(cap.x,cap.y,cap.z,.532*w)
+      // 绿盒前低梢比盒角低。弯过来时毛边先托住针束，第二次是抬头收手后的帽尖。
+      const lift=action.box==='green'?
+        .105*hold(1.926,2.091,2.22,2.396,action.t)+.281*hold(3.636,3.852,4.212,4.392,action.t):0
+      hat.set(cap.x,cap.y-.302*lift,cap.z,(.532+lift)*w)
       return
     }
     if(t<64.6||t>74.8)return

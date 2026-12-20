@@ -361,6 +361,8 @@ function roosts(root,plan) {
           ['step1','return1','down3'].includes(id)?smooth(.397,.557,u):0
         tip.lerp(stem,.417*droop)
         if(id==='down3')tip.lerp(stem,.46*smooth(.39,.71,u))
+        // 镜面球下侧枝稍向轴心回弯，给外侧的金球、灯座与灯间的铜线留下回弹余量。
+        if(id==='mirror')tip.lerp(stem,.46)
         if(id==='ice2')tip.x=Math.min(tip.x,stem.x+.018)
         if(id==='star3'||id==='star5')tip.addScaledVector(f,-.143*droop)
         tip.y-=.064*droop
@@ -386,7 +388,7 @@ function roosts(root,plan) {
         }
         const fixed=()=>bind(u)
         s.string(twig,'#3b342a',WOOD,[[...stem,.012],[...tip,.002]],{bind:fixed,sides:5,rings:2})
-        spray(twig,fixed,stem,tip,size*(dock?.418:tie?.462:lamp?.59:1-.385*droop),roof-.103*droop)
+        spray(twig,fixed,stem,tip,size*(dock?.418:tie?.462:lamp?.59:id==='mirror'?.497:1-.385*droop),roof-.103*droop)
         if(snow){
           // 侧梢的雪从木芯内部起落，随侧梢整体压弯，留出落爪一侧的净空。
           const r=frost(.016,.035)*size
@@ -480,7 +482,7 @@ function roosts(root,plan) {
         const q=tie?along(axle,bearing,.043,y*1.26,z*.71):
           along(axle,bearing,inward?-.018-x*.57:x,y,z)
         s.string(tip,'#392d23',WOOD,[[...p,.011],[...q,.001]],{sides:5,rings:3})
-        spray(tip,null,p,q,stem(.463,.972)*(dock?.45:tie?.395:inward?.616:1),bed.y-(folded?.098:dock?.044:.017))
+        spray(tip,null,p,q,stem(.463,.972)*(dock?.45:tie?.395:inward?.616:id==='mirror'?.623:1),bed.y-(folded?.098:dock?.044:.017))
       }
     }
   }
@@ -555,6 +557,26 @@ function roosts(root,plan) {
       twig.scale.setScalar(Math.max(.0001,growth))
       const occupied=bird&&b.robinRest?.id===bird
       tip.position.y=(id?-forks[id].sag*(loads?.[id]??0):occupied?-talon.sag*b.robinRest.load:0)-lift
+      if(id==='mirror'){
+        // 出入白盒时，帽尖先推起镜球下的悬臂，卸力后短促回摆。旋转沿枝根为圆心的弧，末段不拉长。
+        tip.quaternion.identity()
+        const act=f.action
+        if(f.story==null&&act?.id==='santa'&&act.variant===2&&act.box==='ivory'){
+          const time=act.t
+          const edge=forks.mirror.at
+          const raised=hold(1.807,1.969,4.302,4.665,time)
+          const after=time-4.665
+          const rebound=f.reduced?0:-.015*Math.sin(24*after)*Math.exp(-7*Math.max(0,after))*hold(0,.046,.197,.446,after)
+          const level=.291*raised+.284*lift+.121*capLift(edge)+rebound
+          const radius=edge.distanceTo(origin)
+          const delta=edge.clone().sub(origin)
+          const angle=Math.asin((delta.y+level-lift)/radius)-Math.asin(delta.y/radius)
+          tip.position.y+=lift
+          tip.quaternion.setFromAxisAngle(v(-delta.z,0,delta.x).normalize(),angle)
+          const away=-.582*hold(1.631,1.864,4.569,4.838,time)
+          tip.quaternion.premultiply(new T.Quaternion().setFromAxisAngle(up,away))
+        }
+      }
       if(nest){
         // 承重枝伸出母枝后，木钩再向两侧分开。红球和冰晶随各自的托圈展开。
         const {cradle,seat,ball}=nest
