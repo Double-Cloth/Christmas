@@ -147,6 +147,9 @@ export function animateDeer(a,f,b) {
   const phase=b.visit?(e<2.67?(e-1.141)/.547:(e-2.859)/.322)*TAU:stride
   const photo=b.photo??0,snap=b.snap??0
   const shakeYaw=Math.sin(e*19.751)*shake*.224
+  const seated=hold(53.05,53.051,60.844,61.223,t)
+  a.cushion.position.y=seated*(-.017+.0034*drive*Math.sin(2*phase-1.742))
+    +.0026*arc(61.222,61.466,t)
   const trail=t>=53.051&&t<78.467
   if(trail){
     const pose=trailPose(a,t,f.aspect,{p:b.deer,yaw:b.deerYaw})

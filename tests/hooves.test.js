@@ -196,6 +196,48 @@ test('跑坡、刹步和绕树时四条腿保持定长，支撑相不滑移，�
   }
 })
 
+test('鞍垫座面、里衬和包边闭合，落座压低软面，起身后复位',()=>{
+  const g=deer.blocks[0].geometry,{bone,position}=g.attributes,faces=g.index.array
+  const cushion=deer.cushion.userData.bone
+  const points=[],edges=new Map()
+  let upper=0,lower=0
+  for(let i=0;i<bone.count;i++)if(bone.getY(i)===cushion){
+    const p=v().fromBufferAttribute(position,i)
+    points[i]=[p.x,p.y,p.z,bone.getZ(i)].map(x=>Math.round(x*1e5)).join('_')
+    if(bone.getZ(i)===1)upper++
+    if(bone.getZ(i)===0)lower++
+  }
+  assert.ok(upper>0&&lower>0)
+  // 合并接缝上同位置同权重的点后，每条边应恰好由两侧三角形反向使用。
+  for(let i=0;i<faces.length;i+=3){
+    if(!points[faces[i]])continue
+    for(let j=0;j<3;j++){
+      const a=points[faces[i+j]],b=points[faces[i+(j+1)%3]]
+      const key=[a,b].sort().join('|')
+      const state=edges.get(key)??{count:0,winding:0}
+      state.count++
+      state.winding+=a<b?1:-1
+      edges.set(key,state)
+    }
+  }
+  assert.ok(edges.size>0)
+  for(const {count,winding} of edges.values()){
+    assert.equal(count,2)
+    assert.equal(winding,0)
+  }
+  const height=t=>{
+    cast.update({story:t,time:t,seed:7177,quality:1,aspect:aspects[0]})
+    return deer.body.worldToLocal(deer.saddle.getWorldPosition(v())).y
+  }
+  const settled=height(62.45)
+  for(const t of [53.65,55.141,58.315,60.207,60.729]){
+    const pressure=settled-height(t)
+    assert.ok(pressure>.012&&pressure<.022)
+  }
+  assert.ok(height(61.341)>settled&&height(61.341)-settled<.003)
+  assert.ok(Math.abs(height(70.947)-settled)<1e-8)
+})
+
 test('红盒落定后鹿鼻压住盖面，探入和收回时全程避开绒结、缎带和星签绳',()=>{
   const spec=gifts[2],box=new Group(),wrap=makeWrapping(box,spec,materials())
   const tip=vertices(deer,deer.nose)

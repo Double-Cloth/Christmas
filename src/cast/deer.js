@@ -1,4 +1,4 @@
-import { color, smooth, TAU, v } from '../shared.js'
+import { color, mix, smooth, TAU, v } from '../shared.js'
 import { EAR, EYE, FUR, HIDE, hinge, LIGHT, METAL, POWDER, WOOL, workshop } from './sculpt.js'
 import { hornRest, talon } from './perch.js'
 import { interpolate } from './track.js'
@@ -235,30 +235,93 @@ function headModel(s,neck) {
   return {head,ears,eyes,nose,hornSnow}
 }
 
-function harness(s,body) {
-  const saddle=s.joint(body,0,.244,-.067)
-  s.loft(saddle,scarlet,WOOL,[
-    [-.089,.261,.319],[-.062,.263,.322],[-.047,.239,.3],[.016,.146,.241],
-  ],{sides:31})
-  for(const side of sides) {
-    s.plane(saddle,scarlet,WOOL,18,10,(u,t)=>{
-      const a=.12+t*1.277, z=(u-.5)*.684
-      const m=1.043+.052*Math.cos(z*6.17)
-      return v(side*m*.286*Math.sin(a),-.276+m*.317*Math.cos(a)-t*t*.153,z)
-    },{tint:(c,p,u,t)=>c.multiplyScalar(.8+.23*u)})
+// 上层和里衬沿同一条滚边合拢。先铺两面，再缝四边，滚边的金线沿着布面走。
+function panel(s,body,nx,ny,mat,kind,patch,edging) {
+  function piece(w,h,uv,code=mat,type=kind,detail=false) {
+    const at=(u,t)=>patch(...uv(u,t))
+    s.plane(body,code,type,w,h,(u,t)=>at(u,t).point,{
+      detail,bind:(t,u)=>at(u,t).bind,
+      tint(c,p,u,t){
+        if(type===METAL)return
+        const [x,z,y]=uv(u,t)
+        const edge=1-smooth(0,.098,Math.min(x,1-x,z,1-z))
+        c.multiplyScalar(.734+.276*y-.128*edge+.015*Math.cos(18*TAU*x))
+      },
+    })
   }
-  for(const side of sides) {
-    s.stitch(saddle,brass,METAL,.006,[
-      [side*.157,-.022,-.327],[side*.235,-.124,-.327],[side*.277,-.258,-.327],
-      [side*.297,-.338,-.306],[side*.308,-.347,-.156],[side*.313,-.35,0],[side*.303,-.341,.252],
-      [side*.29,-.289,.327],[side*.239,-.121,.327],[side*.184,-.043,.327],
-    ],{sides:7,rings:27,detail:true})
+  piece(nx,ny,(u,t)=>[u,t,1])
+  piece(nx,ny,(u,t)=>[1-u,t,0])
+  const seam=[
+    (u,v)=>[u,v],(u,v)=>[1-v,u],
+    (u,v)=>[1-u,1-v],(u,v)=>[v,1-u],
+  ]
+  for(const [i,side] of seam.entries()){
+    const count=i%2?ny:nx
+    piece(count,4,(u,t)=>[...side(u,-.007*Math.sin(t*Math.PI)*smooth(0,.11,Math.min(u,1-u))),t])
+    if(edging)piece(count,3,(u,t)=>{
+      const v=(i%2?.038:.016)+(i%2?.017:.009)*t
+      const a=i%2?.016:.038
+      return [...side(a+u*(1-2*a),v),1.009+.038*Math.sin(t*Math.PI)]
+    },brass,METAL,true)
   }
-  s.loft(saddle,'#67341f',HIDE,[
-    [-.021,.225,.299],[-.002,.253,.273],[.039,.211,.243],[.049,.18,.215],
-  ],{sides:23})
-  for(const side of sides)s.lens(saddle,umber,HIDE,[0,.032,side*.211],[.216,.074,.072],{sides:19})
-  return saddle
+}
+
+function harness(s,body,drape,cushion) {
+  // 鞍毯内面跟着脊背弯曲，后角收进臀肌和大腿之间的凹口。两侧都保留绒面厚度。
+  function blanket(u,t,layer){
+    const edge=(2*u-1)**2,cross=2*t-1
+    const angle=1.673*cross*(1-.108*edge**5)
+    const shoulder=smooth(.12,.954,Math.abs(cross))
+    const row=mix(2.266+.83*shoulder,5.372+.107*shoulder,u)
+    const depth=.0011+.021*layer+.0036*shoulder+.003*edge
+    return drape(row,angle,depth)
+  }
+  panel(s,body,26,42,scarlet,WOOL,blanket,true)
+  // 鞍座中间略低，前后桥上卷。压力从座面向里衬衰减，到鞍毯处为零。
+  const seat=(u,t,height)=>{
+    const lip=(2*u-1)**2,side=(2*t-1)**2
+    const row=3.728+(u-.5)*(2.386-.397*side**2)
+    const angle=(t-.5)*(1.389-.211*lip**2)
+    const bridge=.039*smooth(.141,.871,lip)-.013*smooth(.827,1,lip)
+    const depth=.021+(.056+bridge-.018*side-.008*side**4)*height
+    const piece=drape(row,angle,depth)
+    piece.bind=[body,cushion,smooth(0,1,height)]
+    return piece
+  }
+  panel(s,body,32,24,'#783c22',HIDE,seat,false)
+  // 肚带从鞍座两端穿过，沿毯边收向腹部。铜框两侧落在带外，横舌穿过中央扣眼。
+  function girth(u,t,layer){
+    const a=.471+t*(TAU-.942),angle=a>Math.PI?a-TAU:a
+    const over=1-smooth(1.676,1.967,Math.abs(angle))
+    const depth=.0028+.0244*over+.009*layer
+    return drape(3.859+(u-.5)*.398,angle,depth)
+  }
+  panel(s,body,6,52,'#613220',HIDE,girth,false)
+  for(const side of sides){
+    const buckle=(z,y,d)=>drape(3.859+z*5.85,side*(1.171-y*3.56),d)
+    const edge=Array.from({length:33},(_,i)=>{
+      const a=TAU*i/32
+      const shoulder=x=>Math.tanh(1.217*x)/Math.tanh(1.217)
+      const z=.044*shoulder(Math.cos(a)),y=.043*shoulder(Math.sin(a))
+      return [z,y]
+    })
+    const brassLine=(points,r)=>{
+      const at=t=>{
+        const i=t*(points.length-1),j=Math.min(Math.floor(i),points.length-2)
+        const [z,y]=points[j]
+        return buckle(mix(z,points[j+1][0],i-j),mix(y,points[j+1][1],i-j),.041)
+      }
+      const line=points.map((p,i)=>at(i/(points.length-1)).point.toArray())
+      s.stitch(body,brass,METAL,r,line,{sides:8,rings:points.length-1,bind:t=>at(t).bind})
+    }
+    brassLine(edge,.0067)
+    brassLine([[0,-.041],[0,-.023],[0,-.006],[0,.006]],.0052)
+    for(const y of [.008,.082,.118]){
+      const {point,bind}=buckle(0,y,.036)
+      s.lens(body,y===.008?brass:umber,y===.008?METAL:HIDE,point.toArray(),[.0079,.0077,.0083],
+        {sides:9,detail:y!==.008,bind:()=>bind})
+    }
+  }
 }
 
 function leg(s,body,side,fore) {
@@ -320,7 +383,7 @@ function leg(s,body,side,fore) {
 }
 
 // 沿脊背、胸骨两条轮廓取截面。腰背较平，肩胛处转成斜截面，胸骨连续抬升到锁带下沿。
-function coat(s,body,neck) {
+function coat(s,body,neck,saddle) {
   const throat=s.joint(neck,0,-neck.position.y,-neck.position.z)
   const sternum=s.joint(body)
   const scarf=(y,w,d)=>{
@@ -343,6 +406,12 @@ function coat(s,body,neck) {
   const contour=section.map(([a,,c],i)=>[i,(a-c)*.5])
   const tilt=Array.from({length:rings+1},(_,j)=>interpolate(contour,Math.min(section.length-2,j>>2),1,j*.25))
   const honey=color('#ddb376'),ivory=color('#f2d29d'),mocha=color('#743f28')
+  const back=[]
+  function seam(row,u){
+    const underside=.5+.5*Math.cos(u*TAU)
+    const start=4.91-2.523*underside,mid=7.171-1.451*underside
+    return row<mid?[body,sternum,smooth(start,mid,row)]:[sternum,throat,smooth(mid,9.438,row)]
+  }
   s.loft(body,chestnut,FUR,outline,{
     rings,sides:44,caps:true,
     relief(p,u,t){
@@ -351,13 +420,12 @@ function coat(s,body,neck) {
       const chest=smooth(6,8.4,row)*(1-smooth(8.6,10.1,row))*smooth(.556,.991,front)
       p.z+=chest*(.022+.011*Math.cos(22*a+.21*Math.sin(17*a)+row*.31))
       p.y-=chest*(.016+.009*Math.cos(22*a+row*.31))
+      if(row>=2&&row<=6)(back[Math.round(4*row)]??=[])[Math.round(44*u)]=p.clone()
       return p
     },
     bind(t,u){
       // 低头时胸毛会聚，背皮相对展开。分两段分摊弯度，避免胸前在最深处反折。
-      const underside=.5+.5*Math.cos(u*TAU),row=t*(section.length-1)
-      const start=4.91-2.523*underside,mid=7.171-1.451*underside
-      return row<mid?[body,sternum,smooth(start,mid,row)]:[sternum,throat,smooth(mid,9.438,row)]
+      return seam(t*(section.length-1),u)
     },
     tint(c,p,u,t){
       const a=TAU*u,front=Math.cos(a),row=t*(section.length-1)
@@ -368,7 +436,19 @@ function coat(s,body,neck) {
       c.multiplyScalar(.908+.101*Math.sin(1.14*row)-.189*smooth(8.971,10.46,row)*(1-smooth(11.43,12.68,row)))
     },
   })
-  return sternum
+  // 使用刚做好的背毛截面铺毯，蒙皮权重也从同一截面取得。
+  function drape(row,angle,depth){
+    const u=.5-angle/TAU,r=4*row,c=44*u,i=Math.floor(r),j=Math.min(43,Math.floor(c))
+    const at=y=>back[y][j].clone().lerp(back[y][j+1],c-j)
+    const point=at(i).lerp(at(i+1),r-i)
+    point.x+=depth*Math.sin(angle)
+    point.y+=depth*Math.cos(angle)
+    return {point,bind:seam(row,u)}
+  }
+  const cushion=s.joint(body)
+  cushion.add(saddle)
+  harness(s,body,drape,cushion)
+  return {sternum,cushion}
 }
 
 
@@ -384,10 +464,10 @@ export function makeDeer(parent) {
   const collar=breastplate(s,neck)
   const bells=[-.749,0,.749].map(a=>bell(s,collar,a))
   const features=headModel(s,neck)
-  const saddle=harness(s,body)
+  const saddle=s.joint(body,0,.244,-.067)
   const legs=[]
   for(const side of sides)for(const fore of [true,false])legs.push(leg(s,body,side,fore))
-  const sternum=coat(s,body,neck)
+  const {sternum,cushion}=coat(s,body,neck,saddle)
   s.target(body,.287,0,.01,.256)
   s.target(body,.308,0,-.017,-.176)
   s.target(neck,.225,0,.144,.118)
@@ -400,6 +480,6 @@ export function makeDeer(parent) {
   for(let i=0;i<bone.count;i++){
     if(bone.getX(i)===features.nose.userData.bone&&position.getZ(i)>.019)tip.push(v().fromBufferAttribute(position,i))
   }
-  return {...actor,body,tail,neck,sternum,saddle,legs,bells,collar,trail,tip,...features}
+  return {...actor,body,tail,neck,sternum,saddle,cushion,legs,bells,collar,trail,tip,...features}
 }
 
