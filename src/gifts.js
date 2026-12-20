@@ -1,11 +1,11 @@
 import * as T from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
-import { clamp, common, group, instances, mesh, mix, random, shader, smooth, TAU, uniforms, v } from './shared.js'
+import { clamp, common, group, instances, mesh, mix, random, shader, smooth, uniforms, v } from './shared.js'
 import { joinParts } from './craft.js'
 import { makeWrapping } from './wrapping.js'
 import { slots } from './selection.js'
 import { reflection, worldVertex } from './materials.js'
-import { terrain } from './clearing.js'
+import { fallenNeedles, terrain } from './clearing.js'
 import { gifts } from './layout.js'
 
 const paperFragment=reflection+/* glsl */`
@@ -246,27 +246,7 @@ export function makeGifts(scene,m,clearing) {
   const packs=group(g)
   const parcels=gifts.map((spec,i)=>parcel(packs,spec,i,m,clearing))
   const boxes=Object.fromEntries(parcels.map(p=>[p.slot,p]))
-
-
-  const rand=random(414)
-  const pins=[]
-  for(let i=0;i<126;i++) {
-    const a=rand(0,TAU),r=rand(.61,3.63)
-    const x=Math.sin(a)*r,z=Math.cos(a)*r
-    pins.push(x,terrain(x,z)+.008,z,rand(0,TAU))
-  }
-  const ground=shader(common+/* glsl */`
-    attribute vec4 pin;
-    void main(){
-      float s=sin(pin.w), c=cos(pin.w);
-      vec3 p=pin.xyz+vec3(c*position.x-s*position.z,position.y,s*position.x+c*position.z);
-      gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
-    }
-  `,/* glsl */`
-    void main(){gl_FragColor=vec4(.012,.024,.019,1.);}
-  `)
-  const needle=new T.ConeGeometry(.0047,.112,4).rotateX(Math.PI*.5)
-  instances(g,needle,ground,{pin:[pins,4]})
+  fallenNeedles(g,clearing)
   function update(frame){for(const parcel of parcels)parcel.update(frame)}
   return {root:g,packs,boxes,update}
 }

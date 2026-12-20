@@ -6,13 +6,48 @@ import { shadowRig } from '../src/shadows.js'
 import { branchFlex, flexPoint, growFir, layerDelay, trunkHeight, trunkPoint, trunkTime, youngShoots } from '../src/branches.js'
 import { makeFir } from '../src/fir.js'
 import { makeCone } from '../src/pinecone.js'
-import { seedBed, seedRoot, snowAt, snowRise, terrain } from '../src/clearing.js'
+import { fallenNeedles, makeClearing, seedBed, seedRoot, snowAt, snowRise, terrain } from '../src/clearing.js'
 import { eyeOf, storyView } from '../src/cinematography.js'
 import { mix, uniforms, v } from '../src/shared.js'
 import { planTree, stringLights } from '../src/layout.js'
 
 const plan=planTree()
 const {wood,twigs,snow,branches,supports}=growFir(plan)
+
+test('礼盒到场前、压雪中与移开后，126 枚落针的根部、中段和末梢都与实际雪面接触',()=>{
+  const scene=new Group(),ground=makeClearing(scene)
+  const plane=scene.children.find(o=>o.geometry?.attributes.drifts).geometry
+  const needles=fallenNeedles(scene,ground).geometry
+  const n=plane.parameters.widthSegments+1
+  const ticks=Array.from({length:n},(_,i)=>plane.attributes.position.getX(i))
+  assert.equal(needles.attributes.position.count,126*63)
+  function height(geo,i,[a,b,c]){
+    const {position,drifts,driftsB,driftsC}=geo.attributes
+    let y=position.getY(i)
+    for(const drift of [drifts,driftsB,driftsC])if(drift){
+      const x=drift.getX(i),m=drift.getY(i),z=drift.getZ(i)
+      y+=Math.max(x*a,m*b,z*c)-Math.max(x,m,z)
+    }
+    return y
+  }
+  for(const pressure of [[0,0,0],[.47,1,0],[1,1,1]]){
+    for(let j=0;j<126;j++)for(const section of [0,4,8]){
+      const delta=[]
+      for(let k=0;k<=6;k++){
+        const i=j*63+section+9*k
+        const x=needles.attributes.position.getX(i),z=needles.attributes.position.getZ(i)
+        const a=ticks.findIndex(r=>r>x)-1,b=ticks.findIndex(r=>r>z)-1
+        const u=(x-ticks[a])/(ticks[a+1]-ticks[a]),w=(z-ticks[b])/(ticks[b+1]-ticks[b])
+        const h=(dx,dz)=>height(plane,(b+dz)*n+a+dx,pressure)
+        const snow=u+w<=1?h(0,0)*(1-u-w)+h(1,0)*u+h(0,1)*w
+          :h(1,1)*(u+w-1)+h(1,0)*(1-w)+h(0,1)*(1-u)
+        delta.push(height(needles,i,pressure)-snow)
+      }
+      assert.ok(Math.min(...delta)<0&&Math.min(...delta)>-.001&&Math.max(...delta)>0,
+        JSON.stringify({j,section,pressure,delta}))
+    }
+  }
+})
 
 test('种子贴坡滚入压窝，树根在同一处顶裂雪壳，碎雪滑到坡上停稳',()=>{
   assert.ok(trunkPoint(seedRoot.y).distanceTo(seedRoot)<1e-10)

@@ -2,7 +2,7 @@ import * as T from 'three'
 import { clamp, common, group, mesh, mix, random, shader, smooth, surface, TAU, v } from './shared.js'
 import { joinParts, sphere } from './craft.js'
 import { worldVertex } from './materials.js'
-import { chips, coneContact, seedBed, seedContact, seedRoot, snowAt, snowRise, terrain } from './clearing.js'
+import { chips, coneContact, needleSampler, seedBed, seedContact, seedRoot, snowAt, snowRise, terrain } from './clearing.js'
 import { arc, hold, path } from './cast/track.js'
 
 const shell=common+/* glsl */`
@@ -184,18 +184,13 @@ export function makeCone(parent) {
     return v(width*q+.008*a*a,.003*q*q-.006*a*a,-.023-.056*a+.005*a*q*q)
   }),paint(4))
   const crumble=brokenSnow(root,snow)
-  const loose=group(root)
+  const loose=group(root),needle=needleSampler()
   for(let i=0;i<21;i++){
     let x=center.x+rnd(-.294,.497)
     const z=center.z+rnd(-.14,.22)
     if(Math.hypot(x-seedRoot.x,z-seedRoot.z)<.177)x+=x<seedRoot.x?-.187:.187
     const length=rnd(.061,.114),a=rnd(0,TAU)
-    mesh(loose,surface(8,6,(s,q)=>{
-      const r=.00194*(.27+.82*Math.sin(.22+2.84*s)),u=(s-.5)*length
-      const cross=.006*Math.sin(s*Math.PI)+r*Math.cos(q*TAU)
-      const px=x+u*Math.sin(a)+cross*Math.cos(a),pz=z+u*Math.cos(a)-cross*Math.sin(a)
-      return v(px,terrain(px,pz)+r*(.69+Math.sin(q*TAU)),pz)
-    }),fir)
+    mesh(loose,needle(x,z,a,length,.00194),fir)
   }
   joinParts(loose)
   function update(t,reduced=false) {
