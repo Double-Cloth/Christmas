@@ -2,6 +2,7 @@ import * as T from 'three'
 import { common, group, instances, mesh, shader, uniforms, up, v } from './shared.js'
 import { makeMagic } from './magic.js'
 import { sphere } from './craft.js'
+import { strandFor } from './cast/copper.js'
 import { worldVertex } from './materials.js'
 
 const lampVertex=common + /* glsl */ `
@@ -91,10 +92,8 @@ const additive={blending:T.AdditiveBlending,transparent:true,depthWrite:false,de
 export function makeLights(scene,plan) {
   const g=group(scene)
   // 建模时按每一小段的参数采样，保证管面经过所有灯座。表演时仍按累计弧长取点。
-  const pathForMesh=plan.cord.clone()
-  pathForMesh.getPointAt=pathForMesh.getPoint
-  pathForMesh.getTangentAt=pathForMesh.getTangent
-  const wire=mesh(g,new T.TubeGeometry(pathForMesh,(plan.lights.length-1)*7,.00335,5,false),
+  const route=strandFor(plan)
+  const wire=mesh(g,new T.TubeGeometry(route.path,route.steps,.00335,5,false),
     shader(worldVertex,common+/* glsl */`
       varying vec3 n;
       void main(){
@@ -136,14 +135,14 @@ export function makeLights(scene,plan) {
     const memory=story>=5&&story<53.3
     const f=memory?blocking?.wire??0:1
     const count=f===0?0:1+Math.floor(f*(plan.lights.length-1))
-    const last=Math.floor(f*(plan.lights.length-1)*7)
+    const last=Math.floor(f*route.steps)
     wire.geometry.setDrawRange(0,last*5*6)
     for(const part of [bulbs,socket,glass])part.geometry.instanceCount=count
     halos.visible=effects&&(!memory||story>=51.51)
     lead.visible=memory&&story>=34.26&&story<39.81&&!!blocking
     if(lead.visible){
       if(f===0)start.copy(blocking.spool).addScaledVector(up,.28)
-      else plan.cord.getPoint(last/((plan.lights.length-1)*7),start)
+      else route.path.getPointAt(last/route.steps,start)
       const radius=start.distanceTo(blocking.bird)
       for(let i=0;i<49;i++){
         const q=i/48
