@@ -374,6 +374,11 @@ export function controls(canvas,rig,tree,plan,ornaments,cast,gifts,contents,hous
     lastMove=event.timeStamp
     interact()
   })
+  // 快速上弦或转动场景后，浏览器可能把下一次点按当作停止惯性滚动。
+  // 仅阻止画布已接管的拖动，不接管轻点、控制条或展开信纸的滚动。
+  canvas.addEventListener('touchmove',event=>{
+    if(dragged&&tracks.size&&event.cancelable)event.preventDefault()
+  },{passive:false})
   function pointerEnd(event) {
     const p=tracks.get(event.pointerId)
     if(!p)return
