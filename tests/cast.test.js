@@ -679,6 +679,95 @@ test('雪兔扶住松绿长盒的两侧，跟着退四小跳，盒子放稳才�
   }
 })
 
+test('雪兔落脚后才拍盖或刨雪。逐趾贴坡，举起松果时双掌同握、眼神先行',()=>{
+  const feet=rabbit.legs.map(l=>vertices(rabbit,l.end))
+  const palms=rabbit.arms.map(l=>vertices(rabbit,l.end))
+  const {yaw,w,d}=gifts[0],pt=v(),up=v(0,1,0)
+  const times=[.565,1.154,1.323,2.063,2.096,2.363,2.73,2.802,2.967,3.444]
+  times.push(...Array.from({length:106},(_,i)=>i/30))
+  times.sort((a,b)=>a-b)
+  for(const aspect of [16/9,390/844])for(const variant of [0,1])for(const reduced of [false,true]){
+    const last=[null,null]
+    for(const t of reduced?times.slice().reverse():times){
+      const b=run(null,aspect,{action:{id:'rabbit',t,variant},time:t,reduced})
+      const air=t>.565&&t<1.154||t>1.323&&t<2.063||!variant&&t>2.967&&t<3.444
+      if(aspect<.77)assert.ok(b.rabbit.distanceTo(b.deer)>.57)
+      if(t>=2.424&&t<=2.794)assert.ok(sight(rabbit,b.forage)<.072)
+      for(const [i,leg] of rabbit.legs.entries()){
+        const arm=rabbit.arms[i],mark=b.rabbitFeet[i]
+        assert.equal(leg.upper.userData.stretch,1)
+        assert.equal(arm.upper.userData.stretch,1)
+        assert.equal(mark.kind,air?'air':'snow')
+        let low=1
+        for(const p of feet[i]){
+          pt.copy(p).applyMatrix4(leg.end.matrixWorld)
+          low=Math.min(low,pt.y-terrain(pt.x,pt.z))
+        }
+        assert.ok(low>-.01,'后趾入雪 '+low+'，回应 '+t)
+        if(air)last[i]=null
+        else{
+          assert.ok(low<.003)
+          const at=leg.end.localToWorld(leg.pad.clone())
+          near(at,mark.point,.001)
+          if(last[i])near(last[i],at,.001)
+          last[i]=at
+        }
+        let gap=1,sink=1
+        for(const p of palms[i]){
+          pt.copy(p).applyMatrix4(arm.end.matrixWorld)
+          sink=Math.min(sink,pt.y-terrain(pt.x,pt.z))
+          if(t!==2.73||variant||i)continue
+          pt.sub(b.boxes[0]).applyAxisAngle(up,-yaw)
+          if(aspect<.77)assert.ok(pt.x>gifts[0].band*.5&&pt.x<.216)
+          if(pt.y>.581&&pt.y<.673)gap=Math.min(gap,aspect>=.77?-w*.5-.011-pt.x:pt.z-d*.5-.01)
+        }
+        assert.ok(sink>-.01,'前掌入雪 '+sink+'，回应 '+t)
+        if(t===1.154||t===2.063){
+          const wrist=world(arm.end)
+          assert.ok(Math.abs(wrist.y-terrain(wrist.x,wrist.z)-.041)<.001)
+          assert.ok(sink<.004)
+        }
+        if(t===2.096&&variant)assert.ok(sink<.005)
+        if(t===2.73&&!variant&&!i)assert.ok(gap>=0&&gap<.001,'距松绿盖沿 '+gap)
+        if(variant&&t>=2.363&&t<=3.056){
+          const wrist=rabbit.cone.worldToLocal(world(arm.end))
+          near(wrist,v((2*i-1)*.0964,.018,0),.001)
+        }
+      }
+    }
+  }
+})
+
+test('跳离后扬粉留在落点，松果抖落积雪。逆向重定位仍保留同一批雪花',()=>{
+  let field
+  cast.root.traverse(n=>{
+    if(n.renderOrder===11&&n.geometry?.attributes.pointSize&&n.geometry.attributes.alphaKind)field=n.geometry
+  })
+  const sample=(t,reduced=false)=>{
+    const b=run(null,390/844,{action:{id:'rabbit',t,variant:1},time:t,reduced})
+    const {pointSize,alphaKind}=field.attributes
+    const n=field.instanceCount
+    if(reduced)assert.equal(n,0)
+    else{
+      const kind=t>2.802?5:1
+      const anchor=kind===5?b.powder:b.pawPrints[0][2]
+      let count=0
+      for(let i=0;i<n;i++)if(alphaKind.getY(i)===kind){
+        const p=v().fromBufferAttribute(pointSize,i)
+        assert.ok(p.distanceTo(anchor)<(kind===5?.139:.411))
+        count++
+      }
+      assert.ok(count>2)
+    }
+    return [pointSize.array.slice(0,4*n),alphaKind.array.slice(0,4*n)]
+  }
+  const landing=sample(1.372),flakes=sample(2.886)
+  run(68.091)
+  sample(2.886,true)
+  assert.deepEqual(sample(2.886),flakes)
+  assert.deepEqual(sample(1.372),landing)
+})
+
 test('雪兔拍爪两声落在掌垫上，腕肘各居一侧',()=>{
   const p=v(),q=v()
   const palms=rabbit.arms.map(a=>vertices(rabbit,a.end))

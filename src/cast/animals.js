@@ -9,6 +9,7 @@ import { along, arc, goldBeat, hold, parcelBeat, path, pose } from './blocking.j
 import { basketSteps, braceFeet, footTarget, forkSteps, leapFeet, plant, stirrupSteps } from './footing.js'
 import { rigging } from './hoist.js'
 import { braceGreen, palmGreen } from './receive.js'
+import { facePalm, findCone, touchRabbit } from './forage.js'
 import { starBeat } from './star.js'
 import { perchRobin, robinFeet } from './perch.js'
 import { descentSeat, forks, handhold, perchWidth } from './climb.js'
@@ -89,10 +90,10 @@ export function animateRabbit(a,f,b) {
   const watch=hold(45.429,46.621,53.664,54.489,t)
   const turnRight=hold(53.542,53.918,57.191,60.573,t)
   const clean=idle*smooth(-.1,.29,Math.sin(clock*.68))
-  const dig=alt?hold(1.93,2.28,3.046,3.484,e):0
-  const acorn=alt?hold(2.118,2.363,2.908,3.221,e):0
-  const tap=alt?0:hold(2.188,2.647,2.848,3.279,e)
-  const jump=arc(.565,1.154,e)+arc(1.323,2.063,e)+arc(7.774,8.172,t)
+  const dig=alt?hold(1.915,2.082,2.358,2.544,e)+hold(2.715,2.99,3.196,3.438,e):0
+  const acorn=alt?hold(2.118,2.363,3.078,3.263,e):0
+  const tap=alt?0:hold(2.209,2.627,2.853,2.986,e)
+  const jump=arc(7.774,8.172,t)
     +arc(8.274,8.721,t)+arc(9.431,9.742,t)+leap+first+(b.rabbitHop?.air??0)
   const compress=arc(.352,.613,e)+arc(1.075,1.36,e)+arc(1.989,2.263,e)
     +arc(7.591,7.812,t)+arc(8.097,8.319,t)+arc(8.604,8.86,t)+arc(9.281,9.483,t)
@@ -103,13 +104,13 @@ export function animateRabbit(a,f,b) {
     +hold(63.413,63.761,65.883,66.219,t)+tap*.267+(alt?0:hold(2.913,3.026,3.396,3.499,e))
   const gait=clock*17.392
   const photo=b.photo??0, snap=b.snap??0
-  a.body.position.y+=jump*.028-compress*.058+.012*Math.sin(clock*2.361)*.331+photo*.047-.029*settle
-    +.023*Math.abs(Math.sin(gait)) *stride+.096*tap+.033*pat
+  a.body.position.y+=jump*.028-compress*(act?.02:.058)+.012*Math.sin(clock*2.361)*.331+photo*.047-.016*settle-.024*dig
+    +.023*Math.abs(Math.sin(gait))*stride+.051*tap+.033*pat
   a.body.position.y-=.041*heave
   a.body.position.y+=.047*raise-.024*facing
   a.body.position.y-=(.033*jump+.012*Math.abs(Math.sin(gait))*stride)*pull
-  a.body.rotation.set(.087+prod*.331+jump*.176-.118*catchGold+.276*facing-.163*raise+dig*.478+pull*.058-.197*support-.097*growth-tap*.08+.347*settle-.176*heave,
-    -.178*turn,-.051*Math.cos(gait)*stride-.199*support+.03*Math.sin(clock*1.24),'YXZ')
+  a.body.rotation.set(.087+prod*.331+jump*.176-.118*catchGold+.276*facing-.163*raise+dig*.231+pull*.058-.197*support-.097*growth-tap*.08+.08*settle-.176*heave,
+    0,-.051*Math.cos(gait)*stride-.199*support+.03*Math.sin(clock*1.24),'YXZ')
   a.head.rotation.set(.128*idle+.27*prod-.35*flinch-.924*growth-.874*watch+.177*dig
     -.283*(jump+first)-.211*(tap+pat)+.114*pull-.226*catchGold+.041*Math.sin(clock*1.873)-.11*turn,
     -.187*idle-.411*turn-.229*catchGold-.16*globe+look*.4+.211*growth-.31*turnRight-.37*cheer,
@@ -128,6 +129,37 @@ export function animateRabbit(a,f,b) {
   a.head.position.y+=.026*loose
   const recoil=hold(25.424,25.527,25.653,25.798,t)
   a.body.rotation.x-=.102*recoil
+  if(act){
+    if(!alt){
+      a.body.position.y-=.029*settle
+      a.body.rotation.x+=.108*settle
+    }
+    const near=alt?0:hold(1.704,1.992,3.225,3.462,e)
+    const lower=alt?hold(1.746,2.08,3.203,3.451,e):hold(1.774,1.992,2.881,3.076,e)
+    // 低头时略伸颈，围巾的前沿被下颌压低。挖雪先坐向脚跟，再探肩拢住松果。
+    a.head.position.z-=.018*near
+    a.head.position.y+=(alt?.039:.031)*lower
+    a.tie.parent.position.y-=(alt?.021:.017)*lower
+    a.tie.parent.scale.y-=(alt?.141:.109)*lower
+    a.tie.parent.rotation.x+=(alt?.283:.184)*lower
+    if(alt){
+      a.body.rotation.x+=.177*lower+.016*dig
+      a.body.position.z-=.082*lower
+      a.tie.parent.position.z-=.017*lower
+      const gather=hold(1.961,2.073,2.156,2.299,e)
+      a.head.position.x+=.018*gather
+      a.head.position.z-=.009*gather
+    }else if(f.aspect>=.77){
+      a.body.rotation.x+=.184*tap
+      a.body.position.z-=.044*tap
+    }
+    if(f.aspect<.77){
+      a.body.position.y+=.024*tap
+      a.head.position.x+=.031*tap
+    }
+    a.body.rotation.x-=.131*near*(1-tap)
+    a.head.rotation.y+=.331*dig
+  }
   const helping=hold(63.422,63.703,67.918,68.406,t)
   if(helping){
     a.body.rotation.x+=.136*support-.157*jump
@@ -147,6 +179,7 @@ export function animateRabbit(a,f,b) {
   a.nose.position.y+=.0053*Math.cos(clock*27.377)*(.15+.8*idle+.61*turn)
   const delayed=arc(26.267,26.71,t)+arc(28.599,29.021,t)
   a.tie.rotation.x=.047*Math.sin(clock*2.83)-.082-.136*stride-.314*jump-.211*(first+leap)-.384*delayed
+  if(alt)a.tie.rotation.x+=.426*acorn
   a.tie.rotation.z=.134*Math.sin(gait-.29)*stride+clean*.134
   const perk=hold(53.48,53.689,54.563,55.067,t)
   for(let i=0;i<2;i++){
@@ -162,8 +195,6 @@ export function animateRabbit(a,f,b) {
       -side*(.135+.042*i+.053*Math.sin(clock*2.3+i)+.214*jump-.144*(free+perk+snap)+.155*idle))
   }
   a.cone.scale.setScalar(Math.max(.0001,acorn))
-  a.cone.position.set(.024,.041+.189*arc(2.233,3.056,e),.204)
-  a.cone.rotation.z=.166*Math.sin(e*8.21)
   const onLift=t>=25.55&&t<=goldBeat.snow+.476
   if(onLift){
     a.body.position.y+=.044*compress
@@ -186,6 +217,7 @@ export function animateRabbit(a,f,b) {
       return plant(leg,side,footTarget(leg,b.rabbit,yaw,side,'snow',.094),support)
     })
   }
+  const cone=alt?findCone(a,b,e):null
   const train=f.gift?.id==='train'?f.gift:null
   if(train?.root) {
     const p=train.root.localToWorld(trainHead(train))
@@ -253,23 +285,15 @@ export function animateRabbit(a,f,b) {
       target=braceGreen(a,b,i,t,steady)
       contact=steady
     }
-    if(tap) {
-      const band=f.aspect<.77?along(b.boxes[0],gifts[0].yaw,-.242+.071*side,.714,.511)
-        :along(b.boxes[0],gifts[0].yaw,-.768,.714,.058+.071*side)
-      band.y+=.067-.081*arc(2.561,2.901,e)
-      target=band
-      contact=tap*(i===0?1:.49)
+    const held=act?touchRabbit(a,b,f,i,tap,settle,cone):null
+    if(held){
+      target=held.target
+      contact=held.contact
+      rest.x+=.046*side*turn
+      if(!alt&&i===1)rest.z-=.035*hold(1.91,2.049,2.929,3.231,e)
+      rest.y+=.054*settle-.043*jump-.024*tap+.024*hold(1.166,1.239,1.307,1.421,e)
     }
-    if(dig) {
-      rest.y=mix(rest.y,-.018+.226*arc(2.231,3.029,e)+.028*Math.sin(e*20+3*i),dig)
-      rest.z+=.044*dig
-    }
-    if(settle>0) {
-      target=along(b.rabbit,b.rabbitYaw,.098*side,0,.176)
-      target.y=terrain(target.x,target.z)+.041
-      contact=settle
-    }
-    const pushing=hold(23.431,23.789,25.581,25.806,t)
+    const pushing=hold(23.431,23.789,25.581,25.806,t)+turn
     const bend=pushing||helping?v((.557+.84*pushing+.625*helping)*side,-1+.43*catchGold,-.35+.416*pushing+.384*helping):null
     paws(a,i,target,rest,contact,0,onLift||brace||b.rabbitHop||cheer?1:1.175,bend)
     const grip=hold(23.607,23.937,25.335,25.446,t)
@@ -280,6 +304,7 @@ export function animateRabbit(a,f,b) {
       wrist.quaternion.slerp(q,grip)
     }
     if(steady)palmGreen(a.arms[i],steady)
+    facePalm(a.arms[i],held)
     if(cheer)clap(a.arms[i],side,cheer,clapBeat)
     if(catchGold)cradle(a.arms[i],b.gold,b.rabbitYaw,catchGold)
     if(globe)cradle(a.arms[i],b.globe,b.rabbitYaw,globe*(1-lift))

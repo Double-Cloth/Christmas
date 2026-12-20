@@ -242,8 +242,16 @@ export function makeWeather(root) {
     }
     if(r.root.visible) {
       for(const start of [8.172,8.721,9.742,goldBeat.snow])field.spray(b.rabbit,t-start,18,b.rabbitYaw,.738)
-      for(const start of [1.154,2.063])field.spray(b.rabbit,hop-start,21,b.rabbitYaw,.826)
-      if(action?.variant===1)for(const start of [2.096,2.802])field.spray(along(b.rabbit,b.rabbitYaw,0,.01,.243),hop-start,13,b.rabbitYaw,.75)
+      // 起跳后，上一处落脚扬起的雪仍从原地扩散。第二次轻抖从举起的松果上落雪。
+      if(b.pawPrints){
+        for(const [,when,at,yaw] of b.pawPrints)field.spray(at,hop-when,21,yaw,.826)
+        if(action.variant){
+          const snow=along(b.rabbit,b.rabbitYaw,0,0,.243)
+          snow.y=terrain(snow.x,snow.z)
+          field.spray(snow,hop-2.096,13,b.rabbitYaw,.75)
+          if(b.powder)field.spray(b.powder,hop-2.802,13,b.rabbitYaw,.75,true,.467)
+        }
+      }
       field.breath(r.nose.getWorldPosition(v()),t-7.609,b.rabbitYaw,.527)
       field.spray(b.lift.ring,t-goldBeat.hook-.023,23,0,.814,true,.729)
     }
