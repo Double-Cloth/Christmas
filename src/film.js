@@ -2,6 +2,7 @@ import * as T from 'three'
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js'
 import { common, shader, uniforms } from './shared.js'
 import { settings } from './settings.js'
+import { shadowRig, shading } from './shadows.js'
 
 const screen = /* glsl */ `
   varying vec2 tex;
@@ -41,7 +42,7 @@ const blur = /* glsl */ `
   }
 `
 
-const finish = common + /* glsl */ `
+const finish = common + shading + /* glsl */ `
   varying vec2 tex;
   uniform sampler2D sceneMap, depthMap, bloomMap;
   uniform vec2 pixel, clip;
@@ -77,6 +78,7 @@ const finish = common + /* glsl */ `
       }
       col=sum/weight;
     }
+    col=contact(col,tex,texture2D(depthMap,tex).r);
     col+=texture2D(bloomMap,tex).rgb*bloom;
     col=film(col);
     gl_FragColor=linearToOutputTexel(vec4(col,1.));
@@ -94,7 +96,9 @@ export function createFilm(canvas, camera) {
   })
   const glowA = new T.WebGLRenderTarget(1, 1, { type, depthBuffer: false })
   const glowB = glowA.clone()
+  const shadows = shadowRig(renderer)
   const maps = {
+    ...shadows.uniforms,
     sceneMap: { value: sceneBuffer.texture }, pixel: { value: new T.Vector2() },
     depthMap: { value: sceneBuffer.depthTexture }, bloomMap: { value: glowA.texture },
     clip: { value: new T.Vector2(camera.near, camera.far) },
@@ -129,6 +133,7 @@ export function createFilm(canvas, camera) {
     maps.focusDistance.value = distance
     maps.focusAmount.value = effects ? macro : 0
     maps.bloom.value = effects && hdr ? .32 * settings.light.bloom : 0
+    shadows.uniforms.cameraToWorld.value.multiplyMatrices(camera.matrixWorld,camera.projectionMatrixInverse)
     renderer.info.reset()
     renderer.setRenderTarget(sceneBuffer)
     renderer.render(scene, camera)
@@ -143,5 +148,5 @@ export function createFilm(canvas, camera) {
     renderer.setRenderTarget(null)
     resolve.render(renderer)
   }
-  return { renderer, render, resize }
+  return { renderer, render, resize, bake:shadows.bake }
 }

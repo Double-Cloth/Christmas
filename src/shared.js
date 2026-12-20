@@ -79,6 +79,7 @@ export function shader(vertexShader, fragmentShader, extra = {}, options = {}) {
 
 export const uniforms = {
   uTime: { value: 0 },
+  uStill: { value: 0 },
   uWind: { value: 0 },
   uMoon: { value: settings.light.moon },
   uSky: { value: settings.light.sky },
@@ -98,7 +99,7 @@ export const uniforms = {
 
 // 通用空间、光色及时间函数，着色器统一输出线性空间的辐亮度。
 export const common = /* glsl */ `
-  uniform float uTime, uWind, uMoon, uSky, uLight, uWindow, uStar, uWish, uHome, uHeight;
+  uniform float uTime, uStill, uWind, uMoon, uSky, uLight, uWindow, uStar, uWish, uHome, uHeight;
   uniform vec3 uSpark, uFir, uSnow, uGold, uRed, uNight;
   const vec3 moon = vec3(-.701,.584,-.409);
   const vec3 ice = vec3(.37,.62,1.);
@@ -129,6 +130,7 @@ export const common = /* glsl */ `
     return vec3(1.,.3,-.35)*uWind*t*(.65+.35*sin(p.z*2.+p.y*3.7+uTime*1.9));
   }
   float bulbPower(float s, float outer) {
+    if (uStill>.5 && uWish>=0.)return uLight*(1.-.14*sin(uWish*1.0471976));
     if (uWish<0. || uWish>4.65) return uLight;
     float dim = 1.-.7*smoothstep((1.-outer)*.24,.59,uWish);
     float trail = (uWish-1.4)/3.1-s;
@@ -137,8 +139,8 @@ export const common = /* glsl */ `
   }
   vec3 mist(vec3 c, vec3 p) {
     float d = length(p-cameraPosition);
-    float haze = 1.-exp(-max(0.,d-25.)*.022);
-    vec3 air = mix(vec3(.046,.091,.191),vec3(.008,.024,.06),smoothstep(-2.,13.,p.y));
+    float haze = 1.-exp(-max(0.,d-26.)*.0195);
+    vec3 air = mix(vec3(.032,.074,.168),vec3(.008,.024,.06),smoothstep(-2.,13.,p.y));
     return mix(c,air*uSky, haze);
   }
 `

@@ -45,11 +45,14 @@ function noise(x, z) {
 export function terrain(x, z) {
   const d = Math.hypot(x, z)
   const ridge = smooth(4, 19, d)
-  const base = (1.06 + .65 * Math.sin(x * .22 - z * .08) + noise(x*.11, z*.11)*1.38
+  const base = (1.17 + .65 * Math.sin(x * .22 - z * .08) + noise(x*.11, z*.11)*1.38
     + noise(x*.32, z*.32)*.57 + noise(x*.67,z*.67)*.21) * ridge
   const bank = smooth(19, 56, d) * (3.4 + noise(x*.042+5,z*.042)*5 + Math.sin(z*.15))
   const close = (noise(x*1.3,z*1.3)*.065+noise(x*2.7,z*2.7)*.035+noise(x*7,z*7)*.009)
-  return base+bank+close + .15*Math.exp(-d*d*1.48) - .015
+  const hummock=(noise(x*1.02,z*1.11)+noise(x*3.64,z*3.27)*.26+noise(x*6,z*7)*.074)
+  const apron=Math.exp(-Math.pow((d-3.57)/1.51,2))*(.131+.165*hummock)
+  const snowdrift=smooth(4,10,Math.abs(x))*(1.-smooth(12,29,d))*(.58+noise(x*.39,z*.56)*.47)
+  return base+bank+close+apron+snowdrift+.21*Math.exp(-d*d*1.48)-.015
 }
 
 const snowVertex = /* glsl */ `
@@ -83,30 +86,31 @@ const snowFragment = common + /* glsl */ `
     vec3 n=normalize(norm+vec3(grain-.5,0.,snow-.5)*.32);
     vec3 view=normalize(cameraPosition-p);
     float l=sat(dot(n,moon));
+    l=pow(l,1.71);
     float ripple=fbm(p.xz*.47);
     float high=smoothstep(.14,.88,ripple);
     float moonShadow=1.-.88*exp(-dot(p.xz-vec2(1.6,.8),p.xz-vec2(1.6,.8))*.076);
     float sky=.5+.5*n.y;
-    vec3 c=vec3(.016,.034,.079)*sky*uSky;
-    c+=ice*uMoon*(.094+.172*high)*l*moonShadow;
-    c*=1.-.69*smoothstep(4.,23.,d);
+    vec3 c=vec3(.011,.025,.064)*sky*uSky;
+    c+=ice*uMoon*(.131+.235*high)*l*moonShadow;
+    c*=1.-.76*smoothstep(3.,20.,d);
     c*=.71+.4*snow+.17*grain;
-    float crystal=hash21(floor(p.xz*132.));
+    float crystal=hash21(floor(p.xz*136.));
     float spec=pow(sat(dot(n,normalize(view+moon))),9.);
-    c+=ice*(spec*.19+step(.979,crystal)*(.055+.3*spec))*moonShadow*l;
+    c+=ice*(spec*.27+step(.971,crystal)*(.092+.35*spec))*moonShadow*l;
     float ao=1.-.84*exp(-sq(d/1.73));
     ao*=1.-.85*exp(-sq(d/.52));
-    float contact=boxFade(vec2(-1.88,1.22),vec2(.78,.52),.21,.43)
-       +boxFade(vec2(1.49,1.10),vec2(.60,.54),-.16,.41)
-       +boxFade(vec2(2.23,1.80),vec2(.49,.42),.14,.27);
+    float contact=boxFade(vec2(-1.88,1.22),vec2(.78,.52),-.265,.43)
+       +boxFade(vec2(1.38,1.10),vec2(.60,.54),.24,.41)
+       +boxFade(vec2(2.30,1.80),vec2(.49,.42),.31,.27);
     ao*=1.-.91*sat(contact);
     vec2 lamp=p.xz-vec2(0.,1.61);
-    float warm=.105*exp(-dot(lamp,lamp)*.32)+.04*exp(-sq((d-2.27)/.56));
-    warm*=.42+1.2*sat(dot(n,normalize(vec3(-p.x,1.15,1.4-p.z))));
-    warm*=.42+.99*ripple+.55*snow;
+    float warm=.348*exp(-dot(lamp,lamp)*.32)+.166*exp(-sq((d-2.27)/.59));
+    warm*=.28+1.62*sat(dot(n,normalize(vec3(-p.x,1.15,1.4-p.z))));
+    warm*=.21+.89*ripple+.61*snow;
     warm*=bulbPower(.032,.78);
     float wave=uWish-1.4;
-    if(wave>-.12 && wave<1.1) {
+    if(uStill<.5 && wave>-.12 && wave<1.1) {
       float rad=length(p.xz-vec2(0.,2.08));
       warm+=.86*exp(-sq((rad-wave*5.)/.50))*exp(-3.*max(0.,wave))*smoothstep(-.12,0.,wave);
     }
@@ -114,7 +118,7 @@ const snowFragment = common + /* glsl */ `
     warm+=starShape(st)*smoothstep(4.5,4.91,uWish)*(1.-smoothstep(5.05,5.96,uWish))*.9;
     c+=fire*warm*(.73+grain*.6);
     c*=ao*uSnow;
-    c=mix(c,vec3(.024,.044,.083)*uSky,.8*smoothstep(5.,12.,p.z));
+    c=mix(c,vec3(.019,.038,.076)*uSky,.8*smoothstep(5.,12.,p.z));
     gl_FragColor=vec4(mist(c,p),1.);
   }
 `

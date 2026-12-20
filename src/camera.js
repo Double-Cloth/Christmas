@@ -6,11 +6,12 @@ export function makeCamera() {
   const center = v(0,4.87,0)
   const aim = center.clone()
   const state = { yaw: 0, pitch: -.047, radius: 18.15, macro: 0, aim }
-  let distance=state.radius, closeRadius=3.1
+  let distance=state.radius, closeRadius=3.07
   let from=null, flight=null, velocity=0, coast=0, pitchSpeed=0
   let reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
   const save = () => ({...state, aim:aim.clone()})
   const home = () => ({yaw:0,pitch:-.047,radius:distance,macro:0,aim:center.clone()})
+
   function set(a,b,t) {
     const delta=Math.atan2(Math.sin(b.yaw-a.yaw),Math.cos(b.yaw-a.yaw))
     state.yaw=a.yaw+delta*t
@@ -19,11 +20,13 @@ export function makeCamera() {
     state.radius=mix(a.radius,b.radius,t)
     state.aim.lerpVectors(a.aim,b.aim,t)
   }
+
   function position() {
     camera.position.copy(polar(state.radius*Math.cos(state.pitch),state.yaw,state.radius*Math.sin(state.pitch))).add(aim)
     camera.lookAt(aim)
     camera.updateMatrixWorld()
   }
+
   function resize(w,h) {
     camera.aspect=w/h
     camera.updateProjectionMatrix()
@@ -34,34 +37,55 @@ export function makeCamera() {
       if (!s) continue
       s.radius*=mix(distance/old,closeRadius/close,s.macro)
     }
+    constrain()
     position()
   }
+  function constrain() {
+    const k=state.macro
+    state.radius=clamp(state.radius,mix(5.82,1.36,k),mix(distance*1.37,closeRadius*2.74,k))
+    const bottom=Math.asin(clamp((.65-state.aim.y)/state.radius,-1,0))
+    state.pitch=clamp(state.pitch,Math.max(bottom,mix(-.18,-.47,k)),mix(.68,.51,k))
+    if(k>.001) {
+      state.yaw=Math.atan2(Math.sin(state.yaw),Math.cos(state.yaw))
+      const half=mix(Math.PI+.45,1.06,k)
+      state.yaw=clamp(state.yaw,-.461-half,-.461+half)
+    }
+  }
+
   function update(dt,time,canOrbit) {
     if(flight){
       const f=clamp((time-flight.start)/flight.length)
-      set(flight.a,flight.b,smooth(0,1,f))
-      if(flight.arc) state.yaw+=Math.sin(f*Math.PI)*.091
-      if(f>=1) flight=null
-    } else if(canOrbit && !reduced && !state.macro) {
-      if(velocity || pitchSpeed) {
-        state.yaw+=velocity*dt
-        state.pitch=clamp(state.pitch+pitchSpeed*dt,-.18,.52)
-        velocity*=Math.exp(-dt*13)
-        pitchSpeed*=Math.exp(-dt*13)
-        if (Math.abs(velocity)+Math.abs(pitchSpeed)<.0003) velocity=pitchSpeed=0
+      set(flight.a,flight.b,reduced?1:smooth(0,1,f))
+      if(flight.arc&&!reduced) state.yaw+=Math.sin(f*Math.PI)*.091
+      if(f>=1||reduced) {
+        if(flight.b.macro===0) from=null
+        flight=null
       }
-      state.yaw+=.00872*Math.cos(coast*.054)*dt
-      coast+=dt
+    } else {
+      if(velocity || pitchSpeed) {
+        const t=Math.min(dt,.056)
+        state.yaw+=velocity*t
+        state.pitch+=pitchSpeed*t
+        velocity*=Math.exp(-t*14)
+        pitchSpeed*=Math.exp(-t*14)
+        if (Math.abs(velocity)+Math.abs(pitchSpeed)<.0003) velocity=pitchSpeed=0
+        constrain()
+      }
+      if(canOrbit && !reduced && !state.macro){
+        state.yaw+=.00872*Math.cos(coast*.054)*dt
+        coast+=dt
+      }
     }
     position()
   }
+
   function stop() {
     flight=null
     velocity=pitchSpeed=coast=0
   }
   function travel(to,time,seconds,arc=false) {
     stop()
-    flight={a:save(),b:to,start:time,length:reduced?.12:seconds,arc}
+    flight={a:save(),b:to,start:time,length:seconds,arc}
   }
   function focus(point,time) {
     if(!from) from=save()
@@ -69,11 +93,38 @@ export function makeCamera() {
   }
   function leave(time) {
     if(from) travel(from,time,1.2)
-    from=null
   }
   function reset(time) {
-    from=null
     travel(home(),time,1.13)
+  }
+  function drag(x,y) {
+    stop()
+    state.yaw+=x
+    state.pitch+=y
+    constrain()
+    position()
+  }
+  function release(x,y) {
+    if(reduced)return
+    velocity=clamp(x,-2.82,2.82)
+    pitchSpeed=clamp(y,-1.32,1.32)
+  }
+  function zoom(factor,focusY=.5) {
+    stop()
+    const previous=state.radius
+    state.radius*=factor
+    constrain()
+    if(!state.macro) {
+      if(state.radius<previous) {
+        aim.y+=.66*(.5-focusY)*(previous-state.radius)
+        aim.y=clamp(aim.y,1.52,8.39)
+      } else {
+        const amount=clamp((state.radius-previous)/Math.max(.001,distance-previous))
+        aim.y=mix(aim.y,center.y,amount)
+      }
+    }
+    constrain()
+    position()
   }
   function frame(yaw, radius=distance, pitch=-.047, target=center, macro=0) {
     stop()
@@ -82,10 +133,11 @@ export function makeCamera() {
     position()
   }
   return {
-    camera, state, resize, update, stop, focus, leave, reset, frame,
+    camera, state, resize, update, stop, focus, leave, reset, frame,drag,release,zoom,
     get distance(){return distance},
     get closeRadius(){return closeRadius},
     get moving(){return !!flight},
+    get focused(){return !!from},
     set reducedMotion(value){reduced=value},
   }
 }
