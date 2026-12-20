@@ -1,11 +1,6 @@
 import * as T from 'three'
-import { v } from './shared.js'
+import { shown, v } from './shared.js'
 import { slots } from './selection.js'
-
-function shown(node){
-  for(let obj=node;obj;obj=obj.parent)if(!obj.visible)return false
-  return true
-}
 
 export function projector(camera,plan,tree,ornaments,cast,gifts,contents,house,story) {
   const world=v(),ndc=v(),direction=v()
@@ -81,7 +76,28 @@ export function projector(camera,plan,tree,ornaments,cast,gifts,contents,house,s
     return part?project(position(part.node),part.radius*gifts.boxes[g.slot].scale):null
   }
   const raycaster=new T.Raycaster()
-  const ray=new T.Ray(),inverse=new T.Matrix4(),bounds=new T.Box3()
+  const ray=new T.Ray(),inverse=new T.Matrix4(),bounds=new T.Box3(),onBox=v()
+  function intersect(body) {
+    if(!shown(body))return []
+    const surfaces=[]
+    body.traverseVisible(obj=>{
+      const mat=obj.material
+      if(!obj.isMesh||!mat?.visible||mat.opacity===0||mat.blending===T.AdditiveBlending)return
+      if(obj.geometry.isInstancedBufferGeometry&&!obj.isInstancedMesh)return
+      surfaces.push(obj)
+    })
+    return raycaster.intersectObjects(surfaces,false)
+  }
+  // 角色的顶点由关节着色器摆放。使用同一组随骨骼走的实心拾取球。
+  function behindActor(hit) {
+    for(const [,actor] of actors)for(const {node,radius} of actor.targets){
+      if(!shown(node))continue
+      const center=position(node)
+      if(center.distanceTo(camera.position)-radius<hit.distance&&
+        raycaster.ray.distanceSqToPoint(center)<radius*radius)return true
+    }
+    return false
+  }
   function pick(x,y,touch=false) {
     const g=s.gift
     const playing=s.mode==='story'
@@ -97,19 +113,43 @@ export function projector(camera,plan,tree,ornaments,cast,gifts,contents,house,s
       // 先取实际轮廓内最近的一层，再比较扩大后的可触区域。
       candidates.push({id,score:pos.depth-r+edge*(edge>2?.49:.077)+rating,miss:d/Math.max(9,pos.radius),edge})
     }
-    if(g&&s.mode==='gift'){
+    if(!playing)raycaster.setFromCamera({x:x/innerWidth*2-1,y:1-y/innerHeight*2},camera)
+    if(g){
+      if(s.mode!=='gift'||g.show<0)return 'inside'
       const pack=gifts.boxes[g.slot]
       const item=contents.models[g.slot]
-      for(const {node,radius,action} of item.targets){
-        if(!shown(node)||!contents.enabled(g,action))continue
-        consider(action,position(node),radius*pack.scale,0,touch?4:2)
+      const layers=intersect(pack.body)
+      const first=layers[0]
+      // 透过弧窗可以点盒内的提灯。纸面则挡住取景窗，按最上面那张纸的真实轮廓翻换。
+      const solid=layers.find(hit=>!hit.object.material.transparent)
+      const ready=story.ready()
+      for(let obj=solid?.object;obj&&obj!==pack.body;obj=obj.parent){
+        const part=item.targets.find(t=>t.surface===obj)
+        if(part)return ready&&contents.enabled(g,part.action)?part.action:'inside'
+      }
+      for(const {node,radius,action,surface} of item.targets){
+        if(!shown(node)||surface||!contents.enabled(g,action))continue
+        const p=position(node),r=radius*pack.scale
+        if(solid&&solid.distance+r<camera.position.distanceTo(p))continue
+        consider(action,p,r,0,touch?4:2)
       }
       if(candidates.length) {
         candidates.sort((a,b)=>a.miss-b.miss+.196*(a.score-b.score))
-        return story.ready()?candidates[0].id:'inside'
+        return ready?candidates[0].id:'inside'
       }
+      if(first)return 'inside'
+      // 特写中换盒只认另一盒当下可见的实体。即使沿透明边缘，也不穿过当前展台。
+      let next=null
+      for(const slot of slots)if(slot!==g.slot){
+        const hit=intersect(gifts.boxes[slot].body)[0]
+        if(hit&&(!next||hit.distance<next.hit.distance))next={slot,hit}
+      }
+      if(next)return ready&&!behindActor(next.hit)&&visible(next.hit.point,.017,false)?
+        next.slot:'inside'
+      const zone=project(pack.root.localToWorld(v(0,.218,0)),.712*pack.scale)
+      return zone.inView&&Math.hypot((x-zone.x)*.91,y-zone.y)<zone.radius?'inside':null
     }
-    if(!g&&!playing){
+    if(!playing){
       consider('star',position(ornaments.star),.546,0,3)
       for(const entry of ornaments.entries){
         if(!entry.pivot.visible)continue
@@ -117,14 +157,13 @@ export function projector(camera,plan,tree,ornaments,cast,gifts,contents,house,s
         consider(ornamentKey(entry),p,ornamentRadius(entry.item),1)
       }
     }
-    if(!g)for(const [id,a] of actors) {
+    for(const [id,a] of actors) {
       if(!a.root.visible)continue
       for(const hit of a.targets){
         if(shown(hit.node))consider(id,position(hit.node),hit.radius,2,2)
       }
     }
     if(!playing) {
-      raycaster.setFromCamera({x:x/innerWidth*2-1,y:1-y/innerHeight*2},camera)
       for(const slot of slots) {
         const {body,anchor,focus,spec:{w,d,h}}=gifts.boxes[slot]
         if(!shown(body))continue
@@ -132,18 +171,16 @@ export function projector(camera,plan,tree,ornaments,cast,gifts,contents,house,s
         ray.copy(raycaster.ray).applyMatrix4(inverse)
         bounds.min.set(-w*.51,0,-d*.51)
         bounds.max.set(w*.51,h+.091,d*.51)
-        const id=g?.slot===slot?'inside':slot
-        if(ray.intersectBox(bounds,onRay)) {
-          const p=onRay.applyMatrix4(body.matrixWorld)
-          if(g?.slot===slot||visible(p,.017,false,true)){
-            candidates.push({id,score:project(p).depth,edge:0,miss:0})
+        if(ray.intersectBox(bounds,onBox)) {
+          // 遮挡检测也会写入 onRay，须单独保留实际盒面交点来比较前后层。
+          const p=onBox.applyMatrix4(body.matrixWorld)
+          if(visible(p,.017,false,true)){
+            candidates.push({id:slot,score:project(p).depth,edge:0,miss:0})
           }
         }
-        consider(id,position(focus),w*.164,g?.slot===slot?0:2)
-        if(!g)consider(id,position(anchor),Math.min(h,w)*.445,2)
+        consider(slot,position(focus),w*.164,2)
+        consider(slot,position(anchor),Math.min(h,w)*.445,2)
       }
-    }
-    if(!playing&&!g) {
       consider('house',house.localToWorld(cabin.clone()),1.942,2)
       if(!candidates.some(x=>x.edge<6)){
         for(const [i,p] of banks.entries())consider('snow:'+i,p,.129,1,-3,.74)
@@ -152,13 +189,6 @@ export function projector(camera,plan,tree,ornaments,cast,gifts,contents,house,s
     if(candidates.length) {
       candidates.sort((a,b)=>Number(a.edge>4)-Number(b.edge>4)||a.score-b.score)
       return candidates[0].id
-    }
-    if(g){
-      const pack=gifts.boxes[g.slot]
-      // 点击盖衬或展台中间，不把没有功能的纸角当作空白雪地。
-      const center=pack.root.localToWorld(v(0,.218,0))
-      const zone=project(center,.712*pack.scale)
-      if(zone.inView&&Math.hypot((x-zone.x)*.91,y-zone.y)<zone.radius)return 'inside'
     }
     return null
   }

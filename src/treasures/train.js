@@ -726,7 +726,7 @@ export function makeTrain(ctx) {
       {node:group(units[0].body,v(.016,.071,0)),radius:.107,action:'engine',label:'点车头发车'},
       {node:group(grip,v(0,.04,0)),radius:.05,action:'key',label:'上弦，让下一圈快一点'},
       {node:group(arm,v(0,.069,0)),radius:.039,action:'lever',label:'拨动扳道杆，桥前停一停'},
-      {node:group(depot.cabin,v(0,.142,.033)),radius:.116,action:'station',label:'点亮车站与脚印'},
+      {node:group(depot.cabin,v(0,.142,.033)),surface:depot.cabin,radius:.116,action:'station',label:'点亮车站与脚印'},
       {node:group(trees[0],v(0,.145,0)),radius:.073,action:'pine',label:'轻摇覆雪松树'},
     ],
     onOpen(state) {
