@@ -177,6 +177,7 @@ function flurries(g) {
   const particles=new T.Points(geo,m)
   particles.renderOrder=2
   g.add(particles)
+  return particles
 }
 
 export function makeKeepsake(hero,m) {
@@ -210,10 +211,10 @@ export function makeKeepsake(hero,m) {
   house.scale.setScalar(.435)
   house.rotation.y=-.422
   engraving(globe,m.inlay)
-  flurries(globe)
+  const snow=flurries(globe)
   const shell=mesh(globe,sphere(1,116),shader(worldVertex,glass,{}, {
     transparent:true, depthWrite:false, side:T.FrontSide,
   }))
   shell.renderOrder=4
-  return {globe,house,shell}
+  return {globe,house,shell,snow}
 }

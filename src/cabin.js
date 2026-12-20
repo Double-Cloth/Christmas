@@ -49,7 +49,7 @@ const cabinFragment=common+/* glsl */`
     }
     if(miniature<.5) {
       vec3 wood=C*.46, haze=mist(wood,p);
-      C=shade==4.?mix(mist(C,p),C,.81):mix(haze,wood,.41);
+      C=shade==4.?mix(mist(C,p),C,.81):mix(haze,wood,.49);
     }
     gl_FragColor=vec4(min(C,vec3(1.64)),1.);
   }
@@ -147,6 +147,6 @@ export function distantHouse(scene){
   const house=cabin(scene,false)
   house.position.set(14.10,.887,-26.45)
   house.rotation.y=-.918
-  house.scale.setScalar(1.58)
+  house.scale.setScalar(1.71)
   return house
 }
