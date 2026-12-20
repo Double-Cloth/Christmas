@@ -150,14 +150,17 @@ function deliver(t,plan,basket) {
 // 木轴的中圈引出一小截铜线。木橇顺着雪坡送线，芯筒按已经放出的线长旋转。
 export const threadBeat={uncover:33.42,grasp:34.65,first:35.25,last:39.8,rest:40.125}
 function bobbin(t,spool,wire,plan) {
-  const {yaw}=sled,slot=.06235
-  const exposed=hold(threadBeat.uncover,33.683,39.243,40.063,t)
-  const {center,tracks}=runners(spool,exposed)
+  const yaw=mix(sled.yaw,Math.PI*.5,smooth(39.243,39.604,t)),slot=.06235
+  const exposed=hold(threadBeat.uncover,33.683,39.923,40.138,t)
+  const {center,tracks}=runners(spool,exposed,yaw)
+  // 树脚斜坡的外片比轴心处低。压下最后一圈时让外侧木盘也落进同一层粉雪。
+  center.y-=.026*smooth(40.041,threadBeat.rest,t)
   const tip=along(spool,yaw,slot,.193+mix(-.231,.17,exposed),.171)
   const lengths=plan.cord?.getLengths()
   const index=wire*((lengths?.length??1)-1),i=Math.floor(index)
-  const paid=lengths?mix(lengths[i],lengths[i+1]??lengths[i],index-i):0
-  const scale=Math.sqrt(1-.555*(lengths?paid/lengths.at(-1):wire))
+  const reserve=plan.footSlack??0
+  const paid=lengths?mix(lengths[i],lengths[i+1]??lengths[i],index-i)+reserve*smooth(39.295,40.016,t):0
+  const scale=Math.sqrt(1-.555*(lengths?paid/(lengths.at(-1)+reserve):wire))
   const spin=2*paid/(.14*(1+scale))
   return {center,tip,yaw,slot,tracks,spin,scale,release}
 }

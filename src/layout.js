@@ -226,15 +226,34 @@ export function stringLights(plan,twigs) {
   }
   const cord=new T.CatmullRomCurve3(steps)
   cord.arcLengthDivisions=12*(steps.length-1)
-  // 接入铜线和回到星芯这两小段也计入弧长，灯泡和星火共享同一进度。
+  // 引线沿树脚雪面和树皮向上，再从低枝下方接入灯座。经过通道里给靴底和礼袋留空。
   const lengths=cord.getLengths()
   const ascent=new T.CurvePath()
-  const foot=new T.CatmullRomCurve3([v(0,.022,2.08),v(-.187,.417,2.385),steps[0]])
+  const foot=new T.CatmullRomCurve3([
+    v(.042,.152,.488),v(.035,.208,.416),v(.027,.293,.289),v(.019,.398,.238),
+    v(.033,.887,.232),v(.024,1.433,.219),v(.023,1.659,.229),v(.026,1.738,.32),
+    v(.015,1.716,.734),v(.042,1.687,1.269),v(.049,1.682,1.756),steps[0],
+  ])
+  foot.arcLengthDivisions=660
   ascent.add(foot)
   ascent.add(cord)
   ascent.add(new T.CatmullRomCurve3([steps.at(-1),v(.128,8.923,.22),v(0,9.442,.237)]))
-  const total=ascent.getLength()
-  for(let i=0;i<count;i++)lights[i].t=(foot.getLength()+lengths[i*12])/total
+  // 从木轴多放出的这段在首灯之前渐快又减速。回到首灯时恢复原速与全树点灯时序。
+  const lead=1.841068739234445,slack=foot.getLength()-lead
+  const distance=ascent.getLength(),total=distance-slack
+  const at=ascent.getPoint.bind(ascent)
+  // 用平滑阶跃的积分连接两段弧速，接线处速度为零，经过首灯时回到每秒原有的弧长。
+  const ramp=.113*lead,peak=(foot.getLength()-.5*ramp)/(lead-ramp)
+  const ease=d=>{
+    const x=clamp(d/ramp)
+    return ramp*x*x*x*(1-.5*x)+Math.max(0,d-ramp)
+  }
+  ascent.getPoint=(t,out)=>{
+    const d=t*total
+    const s=d>=lead?d+slack:peak*ease(d)+(1-peak)*ease(d-lead+ramp)
+    return at(Math.min(1,s/distance),out)
+  }
+  for(let i=0;i<count;i++)lights[i].t=(lead+lengths[i*12])/total
 
   lampFittings(lights,cord,plan.wood)
   // 按半米网格找周围灯泡，烘焙到针簇、积雪和树枝属性中。
@@ -256,5 +275,5 @@ export function stringLights(plan,twigs) {
     }
     return best
   }
-  return {cord,ascent,lights,nearest}
+  return {cord,ascent,lights,nearest,footSlack:slack}
 }
