@@ -51,7 +51,11 @@ export function animateDeer(a,f,b) {
   // 鼻尖靠近手套前换到动作自身的节拍。点击前的等待时长不再改变接触面。
   const synch=b.visit?hold(.107,.637,4.349,5.066,e):0
   const pulse=(rate,phase=0)=>mix(Math.sin(clock*rate+phase),Math.sin(e*rate+phase),synch)
-  const watch=look*(1-synch)
+  // 横屏时老人挨在左前方。刨雪先让肩，待机俯首先侧过外角，最低处再顺着颈线探鼻。
+  const room=f.aspect>=.77&&!b.visit
+  const aside=room?Math.max(hold(.891,1.623,2.761,3.538,e),1-(1-idle)**2):0
+  const dip=room?Math.max(idle,shelter):0
+  const watch=look*(1-synch)*(1-aside)
   const passage=f.aspect<.77?meeting:.37*meeting
   const movement=pace+circle+passage
   const walk=hold(65.192,66.683,71.713,72.427,t)+hold(73.093,73.61,74.22,75.77,t)
@@ -65,7 +69,7 @@ export function animateDeer(a,f,b) {
   const shakeYaw=Math.sin(e*19.751)*shake*.224
   a.body.position.y+=lift+.004*pulse(2.78)-.053*push-.049*shelter-.055*idle-.036*ease
   a.body.rotation.set(.035*movement*Math.sin(phase-.321)+.124*push+.088*idle+.11*shelter+.036*paw,
-    .025*movement*Math.cos(phase),.048*Math.sin(phase)*movement-.023*nuzzle+.03*paw)
+    .025*movement*Math.cos(phase)+.153*aside,.048*Math.sin(phase)*movement-.023*nuzzle+.03*paw)
   a.tail.rotation.set(-.118+.228*Math.sin(clock*4.637)*movement+.177*idle,
     .551*listen+.394*Math.sin(clock*1.411),-.157*Math.sin(phase+.711)*movement)
   const bow=b.visit?.14*movement:movement
@@ -75,6 +79,8 @@ export function animateDeer(a,f,b) {
     -.089*idle+.084*pulse(1.33)+.251*listen+.197*watch-.21*push-.274*nuzzle+shakeYaw
     +.275*glance+(f.aspect<.77?0:.048*lower),
     .066*Math.sin(phase+.61)*movement+.087*snap+.077*listen+.041*idle,'YXZ')
+  a.neck.rotation.x-=.135*dip
+  a.neck.rotation.y=mix(a.neck.rotation.y,.736+.028*pulse(1.33)+shakeYaw,aside)
   const pivot=v(0,.094,.363)
   a.sternum.quaternion.slerp(a.neck.quaternion,.373)
   a.sternum.position.copy(pivot).sub(pivot.applyQuaternion(a.sternum.quaternion))
@@ -82,6 +88,9 @@ export function animateDeer(a,f,b) {
     -.172*bow+.136*photo+.104*nuzzle+.078*Math.sin(e*8.41)*nuzzle-.115*lower,
     .049+.133*movement+.223*watch+.202*listen+shakeYaw+.091*pulse(1.187)-.115*nuzzle+.12*glance,
     -.117*listen+.156*nuzzle+.096*watch+.228*snap+.089*shake*Math.sin(e*23.827),'YXZ')
+  a.head.rotation.x+=.101*dip
+  a.head.rotation.y=mix(a.head.rotation.y,.411+.043*pulse(1.187)+shakeYaw,aside)
+  if(room)a.head.rotation.z-=.315*Math.sin(Math.PI*idle)
   a.nose.position.z+=.012*Math.sin(clock*11.667)*(idle+push+shelter)+(.007+.004*pulse(11.667))*nuzzle
   const melt=hold(2.844,3.073,3.668,4,e)*(1-nuzzle)
   a.hornSnow.scale.y=1-.072*melt
