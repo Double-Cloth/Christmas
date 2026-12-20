@@ -699,6 +699,11 @@ test('照金球的两跳保留尾尖，摄影机沿枝间的弧线缓入缓出',
   checkFollow('squirrel',0,.86,.092,[.62,.83,.894,.96,1.174,1.95,2.49,2.88,3.16,3.34,3.59])
 })
 
+
+test('拍盖和捧果保持耳尖，视线经过两次起落和回身时不停顿抢拍',()=>{
+  for(const variant of [0,1])checkFollow('rabbit',variant,.81,.083,[.563,.881,1.154,1.671,2.047,2.52,2.73,3.147,3.238,3.441])
+})
+
 test('五位伙伴从树背面唤起时不绕树急转，叠化两侧任意一帧都能无跳位接管',()=>{
   const plan=planTree(),rig=makeCamera()
   for(const [w,h] of sizes)for(const [id,length] of Object.entries(actors)){

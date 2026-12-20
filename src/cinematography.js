@@ -4,7 +4,6 @@ import { characterDuration, untying } from './story.js'
 import { performances } from './selection.js'
 import { homeBeat, wishBeat } from './beats.js'
 import { trunkHeight, trunkPoint } from './branches.js'
-import { terrain } from './clearing.js'
 import { minimumPitch } from './camera.js'
 import { forks } from './cast/climb.js'
 
@@ -444,10 +443,15 @@ export function actorView(act,work,entry,aspect,reduced=false,exit=entry) {
     view=frame(aspect,aim,range,yaw,.02+.078*near,37-3*near,mix(6.31,1.735,near),
       .224+.487*near,focus)
   }else if(id==='rabbit'){
-    // 雪兔在镜头里跳，视线跟随落脚的雪坡，避免每跳一次就抬头和低头。
-    const target=work.rabbit.clone().add(v(.147,.416,.003))
-    target.y=mix(terrain(work.rabbit.x,work.rabbit.z)+.439,target.y,.137)
-    view=frame(aspect,target,2.741,-.42+.21*smooth(.69,2.82,t),variant?.324:.262,32,1.924,.713)
+    // 视线在前后两枚雪印间移动，让兔子自己跳过画面，落地时镜头不跟趾尖一起刹住。
+    const hop=work.rabbitHop
+    const target=hop?hop.from.at.clone().lerp(hop.to.at,smooth(0,1,hop.travel)):work.rabbit.clone()
+    const side=!variant&&aspect<.77
+    target.y+=.467
+    target.x+=side?.059:.147
+    target.z+=side?-.146:.003
+    const yaw=side?.465+.171*smooth(.491,2.51,t):-.42+.21*smooth(.69,2.82,t)
+    view=frame(aspect,target,side?2.417:2.741,yaw,side?.215:variant?.324:.262,32,side?1.573:1.924,.713)
   }else if(id==='squirrel'){
     // 从常驻枝到照金球的低枝。保持两处落脚点可见，取跳弧中段的少量升幅。
     const peek=hold(1.124,1.986,2.464,3.339,t)
