@@ -2,7 +2,7 @@ import * as T from 'three'
 import { bow, etching, joinParts, ring, sphere, starPoint, tube, polygon } from './craft.js'
 import { attribute, common, group, mesh, surface, TAU, v, shader, clamp, smooth, up, random, uniforms } from './shared.js'
 import { GOLD, RED, ICE, goldBeat, goldLoad, hold } from './cast/blocking.js'
-import { globeLoad, rigging } from './cast/hoist.js'
+import { globeLoad, hanger, rigging } from './cast/hoist.js'
 import { cradle, guideStar, starBeat, unfold } from './cast/star.js'
 import { reflection, worldVertex } from './materials.js'
 
@@ -270,6 +270,19 @@ export function makeOrnaments(scene,plan,m) {
       fit(line,entry,cord,m.string)
       // 挂环内径大于实际承重枝，在枝梢上套进后向分叉处滑动。
       fit(loop,entry,hook,m.bronze,v(),r*1.76)
+    }else if(i===0){
+      // 双耳保持竖直。球在横销下端摆动，两只耳不会跟着球壳晃出闩销。
+      const {eyeScale,eyeY,spacing,seat}=hanger
+      const joint=group(pivot,v(0,-seat,0))
+      joint.add(body)
+      body.position.y+=seat
+      entry.joint=joint
+      for(const x of [0,spacing])fit(pivot,entry,hook,m.bronze,v(x,eyeY,0),eyeScale)
+      const bridge=fit(pivot,entry,cord,m.metal)
+      bridge.local.makeRotationZ(Math.PI*.5).scale(v(.007,spacing+.009,.007)).setPosition(spacing*.5,-seat,0)
+      fit(pivot,entry,bead,m.bronze,v(0,-seat,0),.174)
+      const end=drop-r*1.4
+      fit(joint,entry,cord,m.string,v(0,(seat-end)*.5,0),v(.0051,end-seat+.008,.0051))
     }else{
       fit(pivot,entry,cord,m.string,v(0,-length*.5,0),v(r*.009+.002,length+.019,r*.009+.002))
       fit(pivot,entry,hook,m.bronze,v(),r*.79)
@@ -355,8 +368,9 @@ export function makeOrnaments(scene,plan,m) {
       const settle=(i===GOLD?.146:.067+.03*Math.sin(e.phase))*Math.sin((9+Math.sin(e.phase)*2)*f)*Math.exp(-(1.37+.29*Math.sin(e.phase))*f)
       const swing=.096*Math.sin(9.5*hit)*Math.exp(-1.71*hit)*(1-smooth(1.65,2.13,hit))
       const wind=i%7===2?uniforms.uWind.value*.62*Math.sin(time*2.13+e.phase):0
-      pivot.rotation.z=reduced?0:swing+settle*.57+wind
-      pivot.rotation.x=reduced?0:settle*.87
+      const moving=e.joint??pivot
+      moving.rotation.z=reduced?0:swing+settle*.57+wind
+      moving.rotation.x=reduced?0:settle*.87
       if(e.tether){
         if(age>=0)pivot.position.y-=goldLoad(t)
         const {line,loop}=e.tether
