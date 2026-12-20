@@ -1,6 +1,9 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {settled, wishBeat} from '../src/beats.js'
+import {Group} from 'three'
+import {playSeconds, settled, wishBeat} from '../src/beats.js'
+import {makeGifts} from '../src/gifts.js'
+import {materials} from '../src/materials.js'
 import {settings} from '../src/settings.js'
 import {arrange, musicBox, musicLevel} from '../src/music.js'
 import {performances} from '../src/selection.js'
@@ -13,6 +16,27 @@ const scoring=(id,action,state={},reduced=false)=>soundCues({mode:'gift',gift:{i
 const is=tone=>([,voice])=>voice===tone
 const times=(rows,tone)=>rows.filter(is(tone)).map(([t])=>t)
 const score=soundCues({mode:'story'})
+
+test('三盒普通路径和相机让位路径的第一声压雪都对准盒底最低点',()=>{
+  const {boxes}=makeGifts(new Group(),materials(),{contact(){}})
+  for(const slot of Object.keys(boxes))for(const id of Object.keys(performances)){
+    const story=makeStory({seed:7,fixed:{[slot]:id}})
+    story.open(slot)
+    const box=boxes[slot]
+    const [contact,name]=soundCues(story.s)[0]
+    assert.equal(name,'snow')
+    let min=Infinity,at
+    for(let i=0;i<=320;i++){
+      story.s.gift.age=i/1000
+      box.update(story.s)
+      if(box.body.position.y<min){
+        min=box.body.position.y
+        at=story.s.gift.age
+      }
+    }
+    assert.equal(contact,at,id+' '+slot)
+  }
+})
 
 test('保留十六小节原八音盒，八十秒编曲从高音萌芽逐层进入，最后独奏',()=>{
   assert.equal(settings.music.enabled,true)
@@ -215,6 +239,73 @@ function withClock(t,ClockClass){
   globalThis.AudioContext=ClockClass
   t.after(()=>{if(saved)globalThis.AudioContext=saved;else delete globalThis.AudioContext})
 }
+
+test('首帧越过盒底低点只响一次，快速退出、过期、定位和授权失败不补响',async t=>{
+  let deny
+  class GestureClock extends Clock{
+    resume(){
+      if(!deny)return super.resume()
+      deny=false
+      return Promise.reject(new Error('拒绝首次授权'))
+    }
+  }
+  withClock(t,GestureClock)
+  for(const kind of ['首帧','首个手势','临界内','过期','中止','定位','拒绝后重试']){
+    const story=makeStory({seed:7,fixed:{green:'train'}}),audio=musicBox()
+    const {s}=story
+    audio.update(s)
+    if(kind==='首个手势')story.open('green')
+    deny=kind==='拒绝后重试'
+    await audio.set(true)
+    const clock=Clock.instance
+    // 雪地闷响的最终滑音，按每次创建的声源计数，立即释放也不会漏记。
+    const impacts=()=>clock.starts.filter(([,hz])=>hz===174*.84).map(([at])=>at)
+    assert.deepEqual(impacts(),[])
+    story.open('green')
+    story.open('green')
+    if(kind==='中止')story.close()
+    if(kind==='定位')audio.seek()
+    const delay=kind==='过期'?.075:kind==='临界内'?.073:.012
+    const dt=playSeconds('gift',.072)+delay
+    clock.advance(dt)
+    story.tick(dt)
+    audio.update(s)
+    if(kind==='拒绝后重试'){
+      assert.equal(audio.status,'blocked')
+      await audio.set(true)
+    }
+    for(let n=0;n<5;n++)audio.update(s)
+    assert.deepEqual(impacts(),['首帧','首个手势','临界内'].includes(kind)?[dt]:[],kind)
+    await audio.set(false)
+    assert.equal(clock.live.size,0)
+  }
+})
+
+test('新上下文的音频时钟刚起动时，只先排压雪，木纹摩擦跟随下一批画面',async t=>{
+  withClock(t,Clock)
+  const story=makeStory({seed:7,fixed:{red:'letter'}}),audio=musicBox()
+  const {s}=story
+  audio.update(s)
+  story.open('red')
+  await audio.set(true)
+  const clock=Clock.instance
+  const grain=()=>clock.starts.filter(([,hz])=>hz===294)
+  // 重放一次实测冷启动，首帧到第二帧间音频仅推进 20 毫秒。
+  story.tick(.057)
+  audio.update(s)
+  assert.equal(grain().length,0)
+  clock.advance(.02)
+  story.tick(.11)
+  audio.update(s)
+  assert.equal(grain().length,0)
+  clock.advance(.08)
+  story.tick(.08)
+  audio.update(s)
+  assert.equal(grain().length,1)
+  const at=clock.currentTime+playSeconds('gift',.291-s.gift.age)+.023
+  assert.ok(Math.abs(grain()[0][0]-at)<1e-7)
+  await audio.set(false)
+})
 
 test('开启意愿不申请授权，首次静音后重播与后台切换始终不创建音频上下文',async t=>{
   withClock(t,Clock)

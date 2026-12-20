@@ -97,6 +97,7 @@ function cursor(rows,t) {
   return {rows,index,last:t}
 }
 export function musicBox() {
+  const tolerance=.074,lookAhead=.527
   let ctx, studio, enabled=!!settings.music.enabled, paused=false
   let joined=false, failed=false, attackAt=0, change=null
   let mode='',version=-1,section=-1,bed,show,origin=0,level=1
@@ -104,12 +105,12 @@ export function musicBox() {
   function ready() {
     return enabled&&!paused&&joined&&ctx?.state==='running'
   }
-  function queue(cursor,bus,t,rate=1,hush=0) {
-    const edge=t+.527*rate, {rows}=cursor
+  function queue(cursor,bus,t,rate=1,hush=0,ahead=lookAhead) {
+    const edge=t+ahead*rate, {rows}=cursor
     while(cursor.index<rows.length&&rows[cursor.index][0]<=edge){
       const note=rows[cursor.index++]
       const dt=(note[0]-t)/rate
-      if(dt>=-.074&&(!hush||dt>=hush))studio.play(bus,Math.max(attackAt,ctx.currentTime+Math.max(0,dt)),note)
+      if(dt>=-tolerance&&(!hush||dt>=hush))studio.play(bus,Math.max(attackAt,ctx.currentTime+Math.max(0,dt)),note)
     }
     cursor.last=t
   }
@@ -145,8 +146,11 @@ export function musicBox() {
           origin=ctx.currentTime+.763
         }else resetMusic()
       }
-      const at=changed&&!rebuilding&&t<.071*speed?0:t
-      show=cursor(soundCues(s),at)
+      const rows=soundCues(s)
+      // 刚点开时首帧有时已经越过压雪点。只为本次新开盒保留这一拍，重获授权和定位都从当下开始。
+      const first=gift&&!g.action&&mode!=='gift'&&rows[0]?.[1]==='snow'&&t<=rows[0][0]+tolerance*speed
+      const at=changed&&!rebuilding&&(first||t<.071*speed)?0:t
+      show=cursor(rows,at)
       mode=s.mode
       version=s.version
       rebuilding=false
@@ -155,7 +159,11 @@ export function musicBox() {
     if(gift&&g.action==='engine'&&show.last<.183&&t>=.183&&!s.reduced){
       show.rows=soundCues(s)
     }
-    queue(show,studio.effects,t,speed)
+    // 等盒子真正起动再排程。冷启动时音频时钟可能尚未走完第一块数据，
+    // 这时只预排最近一拍，后续木纹摩擦与缎带声留给时钟稳定后的画面。
+    const opening=gift&&!g.action
+    const ahead=opening&&ctx.currentTime<.12?.12:lookAhead
+    if(!opening||t>0)queue(show,studio.effects,t,speed,0,ahead)
     if(feedback&&hit!==feedback&&s.time-feedback.at<.2){
       studio.silence(studio.bell)
       for(const cue of feedbackEvent(feedback))studio.play(studio.bell,Math.max(attackAt,ctx.currentTime)+cue[0],cue)
@@ -186,7 +194,7 @@ export function musicBox() {
     if(s)scene=s
     if(!ready()||scene?.paused||scene?.scrubbing) {
       // 恢复授权比画面落后超过一个排程容差，就不能再续播被冻结的旧拍。
-      if(joined&&change?.run&&scene?.time-change.at>.074)silence()
+      if(joined&&change?.run&&scene?.time-change.at>tolerance)silence()
       hit=feedback
       return
     }
