@@ -371,6 +371,17 @@ jobs:
             return data.length
           }
           const verified=new Set()
+          // 写入只执行一次。列表、附件和 Latest 索引可能比创建响应晚，等只读结果追上。
+          // 身份、目标、长度和摘要有冲突时仍由查询函数立即中止。
+          async function confirm(read,ready){
+            let value=read()
+            for(const ms of [500,1000,2000,4000,8000,8000]){
+              if(ready(value))break
+              await require('node:timers/promises').setTimeout(ms)
+              value=read()
+            }
+            return value
+          }
           function inspect(release,size,digest){
             const assets=api('releases/'+release.id+'/assets?per_page=100',true)
             const present=new Map()
@@ -404,8 +415,8 @@ jobs:
             let release=findRelease()
             if(!release){
               gh(['release','create',tag,'--repo',repo,'--target',sha,'--draft','--title','星落圣诞夜 '+tag,'--notes-file','-'],body)
-              release=findRelease()
-              check(release?.draft,'未找到刚创建的草稿')
+              release=await confirm(findRelease,r=>!!r)
+              check(release?.draft,'未找到刚创建的草稿，请核对草稿读取权限和版本列表，不要重复创建')
             }
             const marker=release.body?.match(/<!-- starfall:(\d+):([0-9a-f]{40}):(\d+):([0-9a-f]{64}) -->/)
             check(marker&&marker[1]===run&&marker[2]===sha,'同名草稿或版本缺少本次运行标记')
@@ -418,7 +429,8 @@ jobs:
                 if(digest!==EXE_HASH||size!==length){
                   check(!assets.size,'草稿只有校验清单且与本次成品不符')
                   gh(['release','edit',tag,'--repo',repo,'--notes-file','-'],release.body.replace(marker[0],stamp))
-                  check(findRelease()?.body.includes(stamp),'空草稿标记更新失败')
+                  const edited=await confirm(findRelease,r=>r?.body?.includes(stamp))
+                  check(edited?.draft&&edited.id===release.id&&edited.body.includes(stamp),'空草稿标记更新失败')
                   size=length
                   digest=EXE_HASH
                 }
@@ -428,7 +440,7 @@ jobs:
                 writeFileSync(join(dir,sums),checksum(digest))
                 gh(['release','upload',tag,join(dir,sums),'--repo',repo])
               }
-              assets=inspect(release,size,digest)
+              assets=await confirm(()=>inspect(release,size,digest),files=>files.size===2)
               check(assets.size===2,'草稿附件尚未完整')
               await guard()
               const ready=findRelease()
@@ -439,8 +451,8 @@ jobs:
               check(confirmed.size===2&&[exe,sums].every(name=>confirmed.get(name).id===assets.get(name).id),
                 '草稿附件发生变化，停止发布')
               gh(['release','edit',tag,'--repo',repo,'--draft=false','--latest'])
-              release=findRelease()
-              check(release&&!release.draft,'发布后未确认正式版状态')
+              release=await confirm(findRelease,r=>r&&!r.draft)
+              check(release&&!release.draft&&release.id===ready.id,'发布后未确认正式版状态')
               assets=inspect(release,size,digest)
             }
             check(assets.size===2,'正式版附件不完整，禁止覆盖')
@@ -449,7 +461,8 @@ jobs:
             note('已核实提交 '+sha+'，Windows x64 便携版 SHA256 为 '+digest+'。')
             note('[网页版]('+page+') · [正式版 '+tag+']('+release.html_url+') · [下载 EXE]('+download+')')
             // 如果上次发布已成功写入但 Latest 尚未更新，重试也不能忽略这一步。
-            check(latest()?.release.id===release.id,'未确认 Latest 指向本次正式版，请复核发布列表。已保留原附件和标签')
+            const top=await confirm(latest,r=>r?.release.id===release.id)
+            check(top?.release.id===release.id,'未确认 Latest 指向本次正式版，请复核发布列表。已保留原附件和标签')
           }
           publish().catch(error=>{
             console.error(error.message)

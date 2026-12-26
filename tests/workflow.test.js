@@ -197,7 +197,10 @@ function repository(){
     if(path==='deployments/3/statuses?per_page=100')return [[{state:'failure'}]]
     if(path==='deployments/2/statuses?per_page=100')return [[{state:'inactive'}],[{state:'success'}]]
     if(path==='deployments/1/statuses?per_page=100')return [[{state:'success'}]]
-    if(path.startsWith('releases?'))return [[baseline],state.release?[state.release]:[]]
+    if(path.startsWith('releases?')){
+      if(state.release?.draft&&state.unlisted>0){state.unlisted--;return [[baseline],[]]}
+      return [[baseline],state.release?[state.release]:[]]
+    }
     if(path==='releases/latest')return state.latest===current?state.release:baseline
     if(path.startsWith('git/matching-refs/tags/')){
       const name=path.split('/').at(-1)
@@ -205,7 +208,10 @@ function repository(){
       return sha?[{ref:'refs/tags/'+name,object:{type:'commit',sha}}]:[]
     }
     if(path==='compare/'+state.latest+'...'+current+'?per_page=1')return {status:state.latest===old?'ahead':'behind'}
-    if(path==='releases/8/assets?per_page=100')return [state.assets.map(({bytes,...meta})=>meta)]
+    if(path==='releases/8/assets?per_page=100'){
+      if(state.assets.length===2&&state.lag>0){state.lag--;return [[]]}
+      return [state.assets.map(({bytes,...meta})=>meta)]
+    }
     throw new Error('未预期的 API '+path)
   }
   function execFileSync(command,args,options){
@@ -267,6 +273,7 @@ function repository(){
       GITHUB_RUN_NUMBER:'32',GITHUB_RUN_ID:'105',GITHUB_SERVER_URL:'https://example.invalid',PACKAGE_DIR:'/artifact',
       EXE_HASH:digest(exe),SITE_HASH:digest(marker),PAGE_URL:page,VERSION:'2.0.0'
     },{
+      'node:timers/promises':{setTimeout:async ms=>(state.waits??=[]).push(ms)},
       'node:path':posix,'node:crypto':{createHash},'node:child_process':{execFileSync},
       'node:fs':{
         appendFileSync:(_,text)=>state.notes.push(text),
@@ -295,6 +302,23 @@ test('先建同 SHA 的草稿，回读两份附件才发布，成品时间戳改
   assert.deepEqual(state.writes,['草稿',file,sums,'发布'])
   assert.equal(state.downloads,4)
   assert.ok(state.notes.join('').includes(state.assets[0].browser_download_url))
+})
+
+test('新草稿或上传的附件暂未列出时只重读，超时保留草稿且不重复创建',async()=>{
+  const state=Object.assign(repository(),{unlisted:3,lag:2})
+  await state.run()
+  assert.deepEqual(state.writes,['草稿',file,sums,'发布'])
+  assert.equal(state.downloads,2)
+  assert.deepEqual(state.waits,[500,1000,2000,500,1000])
+
+  const stuck=Object.assign(repository(),{unlisted:100})
+  await assert.rejects(stuck.run(),/未找到刚创建的草稿/)
+  assert.equal(stuck.waits.length,6)
+  assert.deepEqual(stuck.writes,['草稿'])
+  assert.equal(stuck.release.draft,true)
+  stuck.unlisted=0
+  await stuck.run()
+  assert.deepEqual(stuck.writes,['草稿',file,sums,'发布'])
 })
 
 test('重跑已发布版本也要确认 Latest，等待更新时提供既有链接且不重传或改标签',async()=>{
