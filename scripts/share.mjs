@@ -1,31 +1,58 @@
 import { execFileSync } from 'node:child_process'
-import { access, mkdir, mkdtemp, readFile, rm } from 'node:fs/promises'
+import { access, copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 
-// 用 Windows 自带的 .NET Framework 编译窗口程序，ZIP 直接嵌入程序集的托管资源。
-if(process.platform!=='win32')throw new Error('请在 Windows x64 上打包分享版')
-const compiler=join(process.env.SystemRoot,'Microsoft.NET','Framework64','v4.0.30319','csc.exe')
+// 只在构建机上使用 PowerShell 和 MSVC。收件人的电脑无需 .NET 或 VC++ 可再发行组件。
+if(process.platform!=='win32'||process.arch!=='x64')throw new Error('请在 Windows x64 上打包分享版')
 const target=join('release','星落圣诞夜.exe')
+const archive=join('release','星落圣诞夜-离线网页.zip')
+const opts={windowsHide:true,stdio:'inherit'}
+const vswhere=join(process.env['ProgramFiles(x86)'],'Microsoft Visual Studio','Installer','vswhere.exe')
 await access('dist/index.html')
-await access(compiler)
 await mkdir('release',{recursive:true})
 const temp=await mkdtemp(join('release','share-'))
-const archive=join(temp,'site.zip')
 try{
-  const opts={windowsHide:true,stdio:'inherit'}
+  // 生成跨平台路径的 UTF-8 ZIP，分享版和单独发布的离线包共用同一份字节。
   const shell=join(process.env.SystemRoot,'System32','WindowsPowerShell','v1.0','powershell.exe')
-  execFileSync(shell,['-NoProfile','-NonInteractive','-Command',
-    "$ErrorActionPreference='Stop'; Add-Type -AssemblyName System.IO.Compression.FileSystem; "+
-    "[IO.Compression.ZipFile]::CreateFromDirectory('dist',$env:STARFALL_ZIP,[IO.Compression.CompressionLevel]::Optimal,$false,[Text.Encoding]::UTF8)"
-  ],{...opts,env:{...process.env,STARFALL_ZIP:archive}})
-  execFileSync(compiler,['/nologo','/target:winexe','/platform:x64','/optimize+','/codepage:65001',
-    '/reference:System.IO.Compression.dll','/reference:System.IO.Compression.FileSystem.dll',
-    '/reference:System.Management.dll','/reference:System.Windows.Forms.dll',
-    '/win32icon:'+join('desktop','star.ico'),'/resource:'+archive+',site.zip',
-    '/out:'+target,join('desktop','Launcher.cs')],opts)
-  const exe=await readFile(target)
-  if(!exe.includes(await readFile(archive)))throw new Error('未找到完整的内嵌网页包')
+  const zip=join(temp,'site.zip')
+  // 同一提交重跑时保持 ZIP 稳定，避免文件时间戳和枚举顺序影响续传。
+  execFileSync(shell,['-NoProfile','-NonInteractive','-Command',String.raw`
+    $ErrorActionPreference = 'Stop'
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    $base = [IO.Path]::GetFullPath('dist') + '\'
+    $paths = [IO.Directory]::GetFiles($base, '*', [IO.SearchOption]::AllDirectories)
+    [Array]::Sort($paths, [StringComparer]::Ordinal)
+    $zip = [IO.Compression.ZipFile]::Open($env:STARFALL_ZIP, 'Create', [Text.Encoding]::UTF8)
+    try {
+      foreach ($path in $paths) {
+        $name = $path.Substring($base.Length).Replace('\','/')
+        $entry = $zip.CreateEntry($name, 'Optimal')
+        $entry.LastWriteTime = [DateTimeOffset]::new(2000,1,1,0,0,0,[TimeSpan]::Zero)
+        $stream = $entry.Open()
+        try {
+          $bytes = [IO.File]::ReadAllBytes($path)
+          $stream.Write($bytes, 0, $bytes.Length)
+        } finally { $stream.Dispose() }
+      }
+    } finally { $zip.Dispose() }
+  `],{...opts,env:{...process.env,STARFALL_ZIP:zip}})
+
+  const vs=execFileSync(vswhere,['-latest','-products','*','-requires','Microsoft.VisualStudio.Component.VC.Tools.x86.x64',
+    '-property','installationPath','-utf8'],{windowsHide:true,encoding:'utf8'}).trim()
+  if(!vs)throw new Error('请安装 Visual Studio 的 C++ 桌面开发工具和 Windows SDK')
+  const setup=join(vs,'VC','Auxiliary','Build','vcvars64.bat')
+  await writeFile(join(temp,'site.rc'),'1 ICON "../../desktop/star.ico"\n101 RCDATA "site.zip"\n')
+  execFileSync(process.env.ComSpec,['/d','/c',
+    'call "%STARFALL_SETUP%" && rc /nologo site.rc && '+
+    'cl /nologo /utf-8 /std:c++17 /EHsc /O1 /MT /W4 /Fe:share.exe ../../desktop/Launcher.cpp site.res '+
+    'user32.lib ole32.lib shell32.lib shlwapi.lib /link /SUBSYSTEM:WINDOWS /OPT:REF /OPT:ICF'
+  ],{...opts,cwd:temp,env:{...process.env,STARFALL_SETUP:setup},windowsVerbatimArguments:true})
+  const exe=await readFile(join(temp,'share.exe'))
+  if(!exe.includes(await readFile(zip)))throw new Error('未找到完整的内嵌网页包')
+  await copyFile(join(temp,'share.exe'),target)
+  await copyFile(zip,archive)
   console.log(target+' · '+(exe.length/1e6).toFixed(2)+' MB')
+  console.log(archive+' · '+((await readFile(archive)).length/1e6).toFixed(2)+' MB')
 }finally{
   await rm(temp,{recursive:true,force:true,maxRetries:3})
 }

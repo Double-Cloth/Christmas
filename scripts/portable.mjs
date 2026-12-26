@@ -1,4 +1,4 @@
-// 分享版拆验程序集内嵌的 ZIP，完整版拆验 NSIS 和 ASAR。两条路径都不运行待验程序。
+// 分享版拆验原生程序内嵌的 ZIP，完整版拆验 NSIS 和 ASAR。两条路径都不运行待验程序。
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { createReadStream } from 'node:fs'
@@ -33,11 +33,14 @@ export function payload(data) {
 
 export function embeddedSite(data) {
   if(architecture(data)!=='x64')throw new Error('分享版必须为 x64')
-  // 托管资源前有四字节长度。只接受完整、无注释且目录边界一致的标准 ZIP。
+  // PE32+ 的第 15 个数据目录为 CLR 头。分享版不应依赖托管运行时。
+  const clr=data.readUInt32LE(60)+24+112+14*8
+  if(clr+8>data.length||data.readBigUInt64LE(clr)!==0n)throw new Error('分享版缺少原生程序头或仍需 .NET')
+  // 从无注释 ZIP 的目录尾反推资源边界。
   const start=data.indexOf(zipMagic)
-  if(start<4)throw new Error('缺少内嵌网页包')
-  const end=start+data.readUInt32LE(start-4)
-  if(end<=start+22||end>data.length||data.readUInt32LE(end-22)!==0x06054b50||
+  if(start<clr+8)throw new Error('缺少内嵌网页包')
+  const end=data.lastIndexOf(Buffer.from('504b0506','hex'))+22
+  if(end<=start+22||end>data.length||
     data.readUInt16LE(end-2)!==0||start+data.readUInt32LE(end-10)+data.readUInt32LE(end-6)!==end-22)
     throw new Error('内嵌网页包长度或目录异常')
   return data.subarray(start,end)
@@ -47,17 +50,20 @@ async function checkShare(commit,hash){
   const {files}=await verifySite('dist',commit,hash)
   const {default:unzipper}=await import('unzipper')
   const data=await readFile(join('release',product))
-  const archive=await unzipper.Open.buffer(embeddedSite(data))
+  const zip=embeddedSite(data)
+  if(!zip.equals(await readFile(join('release','星落圣诞夜-离线网页.zip'))))
+    throw new Error('离线网页 ZIP 和分享版内嵌资源不一致')
+  const archive=await unzipper.Open.buffer(zip)
   const seen=new Set()
   for(const entry of archive.files){
-    const name=entry.path.replaceAll('\\','/')
+    const name=entry.path
     const expected=files.get(name)
     if(!expected||seen.has(name)||entry.uncompressedSize!==expected.length||
       !expected.equals(await entry.buffer()))throw new Error('分享版网页与 CI 不符 '+name)
     seen.add(name)
   }
   if(seen.size!==files.size)throw new Error('分享版缺少网页文件')
-  console.log('已拆验 x64 分享版，核对 '+seen.size+' 个网页文件，共 '+data.length+' 字节')
+  console.log('已拆验原生 x64 分享版和离线 ZIP，核对 '+seen.size+' 个网页文件，EXE 共 '+data.length+' 字节')
 }
 
 async function fileHashes(root) {
