@@ -59,6 +59,7 @@ export function makeCamera() {
   const aim = center.clone()
   const state = { yaw: 0, pitch: -.047, radius: 18.15, macro: 0, aim }
   let distance=state.radius, closeRadius=3.07, tangent=Math.tan(19*Math.PI/180)
+  let outer=25,resizePitch=null
   let from=null, flight=null, velocity=0, coast=0, pitchSpeed=0
   let directed=null, lensBias=0, inspection=0, residual=null
   const alternate=camera.clone()
@@ -79,7 +80,7 @@ export function makeCamera() {
 
   // 竖屏拉至最远时继续放宽视场，镜头本身停在木屋和林线之前。
   function eyeDistance(radius=state.radius) {
-    return radius<=25?radius:25+Math.tanh(radius-25)
+    return radius<=outer?radius:outer+Math.tanh(radius-outer)
   }
 
   function limitElevation(pose=state) {
@@ -132,27 +133,43 @@ export function makeCamera() {
     const lens=Math.max(1,.46/camera.aspect)
     tangent=Math.tan(19*Math.PI/180)*lens
     camera.updateProjectionMatrix()
-    const old=distance, close=closeRadius, oldCenter=center.y
+    const old=distance,close=closeRadius,previous=home()
     // 先用原景别中的雪地容纳工具栏。空白不足时按测得的控制栏上边界退镜。
     room??=w>h&&h<=460?64:w<=740?125:78
-    const natural=Math.max(18.15,3.64/(.884*camera.aspect*tangent))
+    // 平板临界画幅里，鹿会由树左换到老人右边。让出右侧雪地，兼顾切换前的左侧鹿角。
+    const ratio=camera.aspect
+    const pair=1-smooth(.77,.966,ratio)
+    center.x=.687*smooth(.678,.77,ratio)*pair
+    outer=25-center.x
+    const half=3.675+.139*smooth(.458,.617,ratio)
+    const natural=Math.max(18.15,half/(.884*ratio*tangent))+1.15*smooth(.647,.77,ratio)*pair
     const spare=.065+(natural-18.15)*.019
     const margin=clamp(room/h-spare,0,.215)
     const portrait=1-smooth(.59,.642,camera.aspect)
     distance=natural+(23.6+4.35*portrait)*margin
     center.y=4.87-(7.36-1.101*portrait)*margin
     closeRadius=3.07/(Math.min(1,camera.aspect)*lens)
+    const next=home(),delta=center.clone().sub(previous.aim)
+    if(!flight&&resizePitch!==null)state.pitch=resizePitch
     // 回程时 flight.b 与 from 指向同一姿态，只修正一次。
     for(const s of new Set([state,flight?.a,flight?.b,from,residual?.pose])) {
       if (!s) continue
       // 用当前景别的新旧距离之比。若直接插值两个倍率，半途拖停后反复转屏会越退越远。
+      if(!s.macro&&s.pitch===previous.pitch&&Math.abs(s.radius-old)<1e-6&&
+        s.aim.distanceToSquared(previous.aim)<1e-12)s.pitch=next.pitch
       s.radius*=mix(distance,closeRadius,s.macro)/mix(old,close,s.macro)
-      if(!(s.inspection??(s===state?inspection:0)))s.aim.y+=(center.y-oldCenter)*(1-s.macro)
+      if(!(s.inspection??(s===state?inspection:0)))s.aim.addScaledVector(delta,1-s.macro)
     }
     if(residual?.pose)residual.view=ordinary(residual.pose)
-    if(flight)sampleTravel(flight.progress)
-    else constrain()
+    const pitch=state.pitch
+    if(flight){
+      const tilt=flight.b.pitch-flight.a.pitch
+      flight.tilt=flight.split?clamp(tilt,-.158,.158):tilt
+      sampleTravel(flight.progress)
+    }else constrain()
     position()
+    // 小屏底栏迫使视线抬高时，仍保留用户原来的仰角。主动操控才换成新的仰角。
+    resizePitch=!flight&&state.pitch!==pitch?pitch:null
   }
   function constrain() {
     const k=state.macro
@@ -221,6 +238,7 @@ export function makeCamera() {
       }
     } else {
       if(velocity || pitchSpeed) {
+        if(pitchSpeed)resizePitch=null
         // 对指数衰减积分，使松手余量在低帧率和高刷屏上相同。
         const decay=Math.exp(-dt*16)
         state.yaw+=velocity*(1-decay)/16
@@ -239,6 +257,7 @@ export function makeCamera() {
   }
 
   function stop() {
+    resizePitch=null
     if(flight?.other)residual={...flight.other,age:0}
     flight=null
     velocity=pitchSpeed=coast=0
@@ -377,7 +396,7 @@ export function makeCamera() {
     aim.copy(view.aim)
     // 竖屏宽镜头用虚拟距离还原自由态，避免结束演出时视场跳窄。
     const virtual=view.radius*Math.tan(view.fov*Math.PI/360)/tangent
-    state.radius=view.radius>25&&virtual>=25?virtual:view.radius
+    state.radius=view.radius>outer&&virtual>=outer?virtual:view.radius
     inspection=view.radius<5.82||view.macro>.2&&view.radius<12?Math.min(view.radius,1.89):0
     state.yaw=view.yaw
     state.pitch=view.pitch
