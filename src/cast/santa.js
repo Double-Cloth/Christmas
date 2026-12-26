@@ -64,8 +64,10 @@ function boot(s,body,side) {
     [-.36,.032,.038],[-.324,.098,.112],[-.284,.117,.119],[-.233,.124,.128],
     [-.143,.13,.141],[-.011,.138,.146],[.058,.09,.08],
   ],{sides:18,plume:.043,folds:6})
+  // 靴筒向脚踝收圆。收脚和深蹲时靴口沿脚背滚过，底圈仍留在鞋面内。
   s.loft(limb.lower,'#47221a',HIDE,[
-    [-.312,.093,.113,.012],[-.217,.097,.106],[-.184,.106,.111],[-.115,.108,.107],
+    [-.296,.015,.016],[-.287,.07,.072],[-.275,.082,.081],[-.242,.092,.094],
+    [-.217,.097,.106],[-.184,.106,.111],[-.115,.108,.107],
     [-.062,.113,.119],[-.021,.105,.113],[.039,.089,.091],
   ],{sides:19,plume:.028})
   trim(s,limb.lower,-.094,.128,.136,.074,0,true)
@@ -85,8 +87,8 @@ function boot(s,body,side) {
   return limb
 }
 
-function tailoring(s,body,hem) {
-  const bind=(t,u,p)=>[hem,body,smooth(-.041,.131,p.y)]
+function tailoring(s,body,hem,waist) {
+  const bind=(t,u,p)=>p.y<.131?[hem,waist,smooth(-.041,.131,p.y)]:[waist,body,smooth(.246,.505,p.y)]
   const bodyShade=(c,p,u,t)=>{
     const depth=smooth(.061,.437,t)*(1-smooth(.623,.951,t))
     c.multiplyScalar(.74+.262*depth+.032*Math.cos(u*TAU*17))
@@ -106,12 +108,12 @@ function tailoring(s,body,hem) {
   for(const [y,z] of [[.027,.431],[.354,.393],[.501,.348]]) {
     s.lens(body,gold,METAL,[0,y,z],[.027,.028,.016],{sides:14,bind})
   }
-  s.loft(body,'#402019',HIDE,[
+  s.loft(waist,'#402019',HIDE,[
     [.129,.427,.385,.023],[.14,.443,.398,.023],[.205,.439,.393,.023],
     [.244,.431,.375,.028],[.253,.416,.367,.026],
   ],{sides:48})
   for(const side of sides) {
-    s.stitch(body,side<0?'#c49055':'#7b4a2a',HIDE,.0041,Array.from({length:39},(_,j)=>{
+    s.stitch(waist,side<0?'#c49055':'#7b4a2a',HIDE,.0041,Array.from({length:39},(_,j)=>{
       const a=j*TAU/38
       return [(.436-side*.006)*Math.sin(a),.19+side*.042,.025+(.39-side*.013)*Math.cos(a)]
     }),{detail:true})
@@ -126,13 +128,17 @@ function tailoring(s,body,hem) {
   const buckle=[[-.091,.124,.435],[-.106,.132,.435],[-.11,.175,.435],[-.104,.251,.433],
     [-.084,.259,.433],[.089,.259,.433],[.11,.246,.433],[.11,.141,.434],
     [.098,.124,.435],[-.091,.124,.435]]
-  s.stitch(body,gold,METAL,.0157,buckle,{sides:10,rings:48})
-  s.stitch(body,'#be8741',METAL,.0074,[[.104,.198,.437],[.012,.19,.444],[-.053,.191,.445]])
+  s.stitch(waist,gold,METAL,.0157,buckle,{sides:10,rings:48})
+  s.stitch(waist,'#be8741',METAL,.0074,[[.104,.198,.437],[.012,.19,.444],[-.053,.191,.445]])
   for(let k=0;k<4;k++) {
     const a=.343+k*.144
-    s.band(body,gold,METAL,.012,.0028,[.44*Math.sin(a),.193,.025+.396*Math.cos(a)],{rot:[0,a,0],detail:true})
+    s.band(waist,gold,METAL,.012,.0028,[.44*Math.sin(a),.193,.025+.396*Math.cos(a)],{rot:[0,a,0],detail:true})
   }
   for(const side of sides){
+    s.string(body,umber,HIDE,[
+      [side*.245,.198,.312,.028],[side*.254,.398,.293,.029],[side*.269,.593,.237,.028],
+      [side*.224,.65,.046,.036],[side*.198,.641,-.201,.039],[side*.186,.532,-.296,.039],
+    ],{sides:11,bind})
     // 口袋沿同一腰围截面弯曲，坐下后袋口与前襟一起折起。
     const pocket=(x,y,z)=>{
       const angle=side*.861+x/.439
@@ -328,10 +334,6 @@ function parcelBag(s,body) {
       const p=point(.516+side*(.019+i*.002),.337-.028*i,.047)
       return p.toArray()
     }),{bind,sides:8})
-    s.string(body,umber,HIDE,[
-      [side*.245,.198,.312,.028],[side*.254,.398,.293,.029],[side*.269,.593,.237,.028],
-      [side*.224,.65,.046,.036],[side*.198,.641,-.201,.039],[side*.186,.532,-.296,.039],
-    ],{sides:11})
     // 肩带的下半截与袋颈铜环分别绑定，卸袋时保留皮带末端和搭扣。
     const strap=s.joint(body,side*.186,.532,-.296)
     s.string(strap,'#643922',HIDE,[
@@ -389,7 +391,6 @@ export function makeSanta(parent) {
   const hip=s.joint(s.base,0,.605,.0)
   const body=s.joint(hip)
   const hem=s.joint(body)
-  tailoring(s,body,hem)
   // 裤座中间略平，前后按鞍桥的弧度收上去。下鹿后两条裤腿仍由同一片呢料连住。
   s.loft(hip,wine,WOOL,[
     [-.12172,.003,.003],[-.12,.096,.072],[-.117,.168,.116],
@@ -414,12 +415,14 @@ export function makeSanta(parent) {
       [.03*inward,.01,-.038,.015],[.03*inward,.012,-.049,.012],[.027*inward,.012,-.058,.003],
     ],{sides:12})
   }
+  const waist=s.joint(body)
+  tailoring(s,body,hem,waist)
   s.volume(body,.38,0,.241,.009)
   const chest=s.target(body,.404,0,.348,.034)
   s.target(features.head,.261,0,0,.014)
   s.target(hat.crown,.21,.036,.113,-.041)
   s.target(hip,.36,0,.029,.004)
   for(const a of arms)s.target(a.end,.117,0,-.083,0)
-  return {...s.finish(),hip,body,hem,arms,legs,...bag,chest,...features,...hat}
+  return {...s.finish(),hip,body,hem,waist,arms,legs,...bag,chest,...features,...hat}
 }
 

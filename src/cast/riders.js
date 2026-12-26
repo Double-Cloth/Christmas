@@ -3,7 +3,7 @@ import { clamp, mix, smooth, TAU, v } from '../shared.js'
 import { terrain } from '../clearing.js'
 import { gifts } from '../layout.js'
 import { along, arc, deerRoute, hold, path, pose, santaRoute } from './blocking.js'
-import { bootPrint, plant } from './footing.js'
+import { bootPrint, plant, snowNormal } from './footing.js'
 import { drawBag, handles, settle, straighten, supportBox } from './carry.js'
 import { deerPrints, hoofArc, hoofPose } from './hooves.js'
 
@@ -282,20 +282,45 @@ export function animateDeer(a,f,b) {
 }
 
 const palm=new T.Quaternion(),euler=new T.Euler()
-function grasp(arm,i,rest,target,f,rotation,limit=1.17,open=0) {
+function grasp(arm,i,rest,target,f,rotation,limit=1.17,open=0,clearance=0) {
   const side=i*2-1
   const hand=rest.clone()
   if(target&&f>0)hand.lerp(arm.parent.worldToLocal(target.clone()),f)
   palm.setFromEuler(euler.set(...rotation,'YXZ'))
   hand.sub(arm.grip.position.clone().applyQuaternion(palm))
-  const end=arm.reach(hand,v(side*(.982+.109*open),-.671+.42*open,-.39+.204*open),false,limit)
+  const elbow=v(side*(.982+.109*open),-.671+.42*open,-.39+.204*open)
+  elbow.lerp(v(side,.024,.442),clearance)
+  const end=arm.reach(hand,elbow,false,limit)
   end.quaternion.multiply(palm)
 }
 
+// 沿脚步方向转胯，胸前的盒子仍朝原方向。经过树根时先迈外侧脚，再从内侧并步。
+const march=t=>pose(t,[62.38,0],[62.516,.652],[62.799,.16],[63.244,0],[63.516,.16],[63.871,.729],
+  [64.23,.31],[64.439,.266],[64.97,-.36],[65.355,-.438],[65.711,-.793],[66.274,.958],
+  [66.516,.013],[66.908,-1.389],[67.344,0],[67.697,.077],[68.61,.998],
+  [69.93,1.153],[70.242,1.094],[70.715,.041],[71.016,.124],[71.614,.901],[71.744,.68],
+  [72.091,-.82],[72.277,-1.188],[72.857,-.513],[73.279,0],[73.649,.047],[74.144,-.904],
+  [74.363,.042],[74.989,.265],[75.32,-.374],[75.668,.173],[75.971,.374],[76.361,0])
+// 腰胯给礼盒留出一掌的余地，脚印跟随重心。已经握住的提耳仍由上身维持原位。
+function sidestep(t) {
+  const carry=hold(63.132,63.429,66.041,66.357,t)+hold(67.134,67.558,69.666,70.011,t)
+    +hold(70.536,70.997,72.115,72.327,t)+.818*hold(72.123,72.314,72.58,72.781,t)
+    +.64*hold(72.901,73.167,73.922,74.253,t)
+  // 绕过红盒时雪坡在身后升高，先抬髋，保持肩膀和手上的星签原位。
+  const rise=.038*hold(72.029,72.14,72.683,72.851,t)
+  return v(-.1*hold(71.598,71.934,72.168,72.439,t),rise,-.094*carry)
+}
 const strideTime=.317
+// 放下白盒后回身、绕到红盒前方时各多走三次短步。落脚点用同一个时钟反算真实时间。
+function pace(t,reverse=false) {
+  const span=reverse?strideTime*1.5:0
+  const steps=clamp((t-69.542)/(.7925+span))+clamp((t-72.078-span)/(.317+span))
+  return t+steps*1.5*(reverse?-strideTime:strideTime)
+}
 // 先落右靴再收左靴。落地扬起的粉雪使用和靴底同一组固定足印。
 const touchdown=[62.289,62.058]
-function bootStep(side,t,aspect) {
+function bootStep(side,t,aspect,low=0) {
+  t=pace(t)
   const origin=61.934+(side>0?.5:0)*strideTime
   const first=touchdown[side>0?1:0]
   const next=origin+(side>0?1:2)*strideTime
@@ -305,24 +330,48 @@ function bootStep(side,t,aspect) {
   const support=t<next&&side>0?.689:.527
   const ease=clamp((phase-support)/(1-support))
   const contact=time=>{
-    const r=santaRoute(time+strideTime*.263,aspect)
-    const heading=r.yaw+side*.152
-    const at=along(r.p,r.yaw,side*.187,0,.039)
+    const mid=pace(time+strideTime*.263,true)
+    const r=santaRoute(mid,aspect)
+    const yaw=r.yaw+march(mid)
+    const heading=yaw+side*.152
+    // 提盒低身时靴尖略向前，脚放稳后再弯膝，留出毛边下方的空间。
+    const reach=.188*hold(64.386,64.681,65.327,65.624,mid)+.177*hold(68.138,68.44,68.857,69.221,mid)
+      +.218*hold(71.104,71.335,71.504,71.872,mid)+.188*hold(73.787,74.047,74.311,74.578,mid)
+    const settle=hold(65.231,65.857,66.327,66.611,mid)+hold(68.644,69.292,70.223,70.581,mid)
+      +hold(71.686,72.071,73.997,74.505,mid)
+    const offset=sidestep(mid)
+    const base=along(r.p,r.yaw,offset.x,0,-.091*settle+offset.z)
+    const walk=hold(62.39,62.574,75.992,76.309,mid)
+    const toe=mix(.039,.058,smooth(76,76.31,mid))+.004*walk+.206*settle+reach*(1-settle)
+      +.026*hold(66.01,66.133,66.149,66.266,mid)
+      +.03*hold(69.577,69.865,70.331,70.449,mid)+.021*hold(70.188,70.283,70.31,70.39,mid)
+      +.053*hold(72.094,72.168,72.193,72.267,mid)+.039*hold(73.927,74.012,74.074,74.216,mid)
+    const spread=mix(.187,.189,smooth(76,76.31,mid))+.024*walk
+      +.073*hold(65.789,65.968,66.091,66.292,mid)+.064*hold(71.76,71.941,72.328,72.489,mid)
+      +.088*hold(73.927,74.012,74.074,74.216,mid)
+    const at=along(base,yaw,side*spread,0,toe)
     return {p:along(at,heading,0,0,.071),heading}
   }
   const from=contact(start),to=contact(end)
   const distance=from.p.distanceTo(to.p)+.18*Math.abs(to.heading-from.heading)
   const moving=distance>1e-7?.033+.967*smooth(0,.459,distance):0
-  const up=ease>0&&ease<1?Math.sin(ease*Math.PI)*moving:0
+  const up=ease>0&&ease<1?Math.sin(ease*Math.PI)*moving*(1-.812*low):0
   const p=from.p.lerp(to.p,smooth(0,1,ease))
   const follow=side<0?.157*clamp((first-t)/.211):.087*clamp((first-t)/.148)
   return bootPrint(p,mix(from.heading,to.heading,smooth(0,1,ease)),.385*Math.cos(ease*Math.PI)*up+.377*follow,.159*up+follow)
 }
 
 function snowWalk(a,b,t,aspect) {
+  const turn=march(t)
+  a.hip.rotateY(turn)
+  a.body.rotateOnWorldAxis(v(0,1,0),-turn)
+  const offset=sidestep(t)
+  a.hip.position.add(offset)
+  a.body.position.copy(offset).negate().applyQuaternion(a.hip.quaternion.clone().invert())
   let lower=0
+  const low=1-smooth(.31,.56,a.hip.position.y)
   b.santaFeet=a.legs.map((leg,i)=>{
-    const mark=bootStep(i*2-1,t,aspect)
+    const mark=bootStep(i*2-1,t,aspect,low)
     const {point,normal,heading,angle}=mark
     const q=new T.Quaternion().setFromUnitVectors(v(0,1,0),normal)
     q.multiply(new T.Quaternion().setFromEuler(new T.Euler(angle,heading,0,'YXZ')))
@@ -331,7 +380,8 @@ function snowWalk(a,b,t,aspect) {
     return mark
   })
   a.hip.position.y-=lower
-  for(const [i,leg] of a.legs.entries())plant(leg,i*2-1,b.santaFeet[i])
+  const bend=1-smooth(.305,.517,a.hip.position.y)
+  for(const [i,leg] of a.legs.entries())plant(leg,i*2-1,b.santaFeet[i],1,bend)
 }
 
 function approach(a,b) {
@@ -520,7 +570,7 @@ export function animateSanta(a,f,b,deer) {
     a.body.rotation.z*=1-.818*weight
   }
   if(finger) {
-    hips.position.y=mix(hips.position.y,.208,hold(72.132,72.276,72.597,72.863,t))
+    hips.position.y=mix(hips.position.y,.236,hold(72.132,72.276,72.597,72.863,t))
     a.body.rotation.x=mix(a.body.rotation.x,.491,hold(72.132,72.276,72.597,72.863,t))
   }
   if(push) {
@@ -538,6 +588,17 @@ export function animateSanta(a,f,b,deer) {
     -.061*Math.sin(clock*.98)-.288*hush-.086*wave-.173*photo+.101*nod+.091*salute+.069*high,'YXZ')
   a.head.rotation.x+=.16*knock+.033*rap*knock+.103*lowWire
   if(pet)a.head.rotation.y+=(petHand*2-1)*.422*pet
+  // 提盒经过低枝时小步屈膝。退回取下一份礼物时略侧肩，让出已经垂在树下的球饰。
+  const bent=hold(64.541,64.97,65.232,65.697,t)+hold(68.107,68.551,68.857,69.295,t)
+    +hold(69.865,70.023,70.147,70.446,t)
+  const firstTurn=hold(66.132,66.383,66.568,66.892,t)
+  const under=hold(71.151,71.479,71.722,71.999,t)
+  const settleLow=hold(72.521,72.85,73.1,73.355,t)+hold(73.697,73.931,74.222,74.589,t)
+  hips.position.y=mix(hips.position.y,.262,bent+under+settleLow)-.031*settleLow-.043*bent*hold(67.952,68.412,70.25,70.579,t)
+  a.body.rotation.x=mix(a.body.rotation.x,.173,bent+under)+.122*settleLow
+  a.body.rotation.z-=.249*firstTurn+.253*bent+.171*under
+  a.head.rotation.x+=.09*bent+.11*under+.207*settleLow
+  a.head.rotation.z-=.492*bent+.39*under+.047*settleLow
   a.beard.forEach((node,i)=>{
     const delay=.061*i
     node.rotation.x=-.113*courtesy-.118*crouch+.053*trot*Math.sin(stride*2-2.023-i*.773)
@@ -561,9 +622,8 @@ export function animateSanta(a,f,b,deer) {
   a.sack.scale.y=1-.08*smooth(63.867,73.37,t)
   a.sack.scale.z=1-.15*laden
   rideLegs(a,b,f,t,ride,walk,beat,deer)
-  const sweep=drawBag(a,b,t)
   a.crown.rotation.set(-.054*walk*Math.cos(beat-.72)+.066*land-.071*wave,.031*trot*Math.sin(stride-.949),
-    .031*Math.sin(clock*2.77)+.052*walk*Math.sin(beat-.76))
+    .031*Math.sin(clock*2.77)+.052*walk*Math.sin(beat-.76)-.271*bent-.236*under)
   a.cord.rotation.set(.181*Math.sin(2*stride-2.32)*trot+.212*walk*Math.cos(beat-1.079)
     +.498*hat*Math.sin((tip-1.239)*4.781)+.261*land+.104*Math.cos(clock*1.97),.189*hat,
     .147*trot*Math.cos(stride-.841)+.088*walk*Math.sin(beat-.979)-.34*shift+.297*hat+.21*wave)
@@ -581,6 +641,28 @@ export function animateSanta(a,f,b,deer) {
   a.hem.scale.set(1+.071*bend,1-.13*bend,1+.127*bend)
   a.hem.position.z=.041*bend
   a.hem.rotation.z=(knees[1].y-knees[0].y)*.147*bend
+  if(t>62.31&&t<76.876&&!b.santaStride){
+    // 弯膝托住前襟，腰带下侧和白绒边沿雪坡堆起，让膝盖在布面以内屈伸。
+    const high=Math.max(...a.legs.map(l=>l.lower.getWorldPosition(v()).y))-a.hip.getWorldPosition(v()).y
+    const tuck=1-smooth(.276,.562,a.hip.position.y)
+    const fold=tuck+.809*(1-tuck)*smooth(-.301,.027,high)
+    if(fold){
+      const p=a.hip.getWorldPosition(v())
+      const n=snowNormal(p.x,p.z,.318).lerp(v(0,1,0),.623).normalize()
+      const level=new T.Quaternion().setFromUnitVectors(v(0,1,0),n)
+      const turn=level.multiply(a.base.getWorldQuaternion(new T.Quaternion()))
+      const target=a.body.getWorldQuaternion(new T.Quaternion()).invert().multiply(turn)
+      a.hem.quaternion.slerp(target,fold)
+      a.hem.position.lerp(v(0,.248,.019).applyQuaternion(target),fold)
+      a.hem.scale.lerp(v(1.376,.541,1.32),fold)
+      a.waist.quaternion.slerp(target,.839*fold)
+      a.waist.position.lerp(v(0,.112,.019).applyQuaternion(target),fold)
+      a.waist.scale.lerp(v(1.225,.771,1.305),fold)
+      const shift=sidestep(t).applyQuaternion(target)
+      a.hem.position.add(shift)
+      a.waist.position.add(shift)
+    }
+  }
   if(ride){
     // 骑坐时绒边堆在两膝上，腰带以上继续跟躯干前倾。
     a.hem.scale.lerp(v(1.063,.608,.869),ride)
@@ -596,9 +678,14 @@ export function animateSanta(a,f,b,deer) {
     a.hem.position.lerp(v(-.023*roll,.094,-.042*roll),gather)
     a.hem.quaternion.slerp(a.body.quaternion.clone().invert().multiply(fold),gather)
   }
+  const sweep=drawBag(a,b,t)
   for(const [i,arm] of a.arms.entries()) {
     const side=2*i-1
     const restPos=v(side*.461,.023-.036*walk*Math.cos(beat+i*Math.PI),.21+.154*walk*Math.cos(beat+i*Math.PI))
+    const free=hold(62.312,62.723,76.084,76.739,t)
+    const release=free*(1-carry)
+    arm.upper.position.x+=side*.073*release
+    restPos.lerp(v(side*.511,.223-.043*walk*Math.cos(beat+i*Math.PI),.331+.087*walk*Math.cos(beat+i*Math.PI)),free)
     if(b.visit){
       const swing=Math.cos(beat+i*Math.PI)*walk
       restPos.lerp(v(side*.562,.13-.033*swing,.237+.102*swing),hold(.064,.311,4.757,5.108,border))
@@ -627,6 +714,13 @@ export function animateSanta(a,f,b,deer) {
       ry=mix(ry,-side*.22,holdFast)
     }
     for(const [k,amount] of boxes.entries())if(amount>0) {
+      if(k===2&&i===1){
+        // 侧身时右肩在送礼的手上方略沉，握到盒底接触积雪为止。
+        const follow=hold(72.027,72.119,72.16,72.281,t)
+        arm.upper.position.x+=.018*follow
+        arm.upper.position.z+=.051*follow
+        arm.upper.position.y-=.024*follow
+      }
       const lift=supportBox(a,arm,k,b,t,i)
       aim=lift.aim
       f=k===2&&i===1?amount*(1-smooth(72.124,72.247,t)):amount
@@ -641,6 +735,10 @@ export function animateSanta(a,f,b,deer) {
       arm.finger.rotation.x=-.309*lift.grip
     }
     if(i===0&&finger){
+      // 伸手扶正星签时肩胛也向前送，掌心落在星签上，肘部仍保留弯曲。
+      const extend=hold(72.169,72.319,72.563,72.76,t)
+      arm.upper.position.x-=.021*extend
+      arm.upper.position.z+=.048*extend
       const target=straighten(a,b,t,aim,rx,ry,rz)
       aim=target.p
       f=mix(f,1,finger)
@@ -759,6 +857,6 @@ export function animateSanta(a,f,b,deer) {
     // 抚额时拇指翻向指端，先把柔软的掌面送向鹿鼻。
     const spread=i===petHand?pet:0
     arm.thumb.rotation.set(-.83*relax+1.81*spread,-side*(.42*relax+.818*spread),0)
-    grasp(arm,i,restPos,aim,f,[rx,ry,rz],b.santaStride?1:1.169-.169*work,Math.max(ride,balance))
+    grasp(arm,i,restPos,aim,f,[rx,ry,rz],b.santaStride?1:1.169-.169*work,Math.max(ride,balance),release)
   }
 }

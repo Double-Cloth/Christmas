@@ -4,7 +4,7 @@ import { Group } from 'three'
 import { growFir } from '../src/branches.js'
 import { forks } from '../src/cast/climb.js'
 import { makeCast } from '../src/cast/index.js'
-import { capLift, pressureUniforms } from '../src/cast/pressure.js'
+import { capLift, parcelLift, pressureUniforms } from '../src/cast/pressure.js'
 import { planTree, stringLights } from '../src/layout.js'
 import { v } from '../src/shared.js'
 
@@ -70,6 +70,52 @@ test('叩白盒时镜球枝从帽顶上方绕行，枝长不变，卸力后恢�
       shot(box,6.2,aspect,reduced)
       assert.ok(tip.localToWorld(edge.clone()).distanceTo(forks.mirror.at)<1e-9)
     }
+  }
+})
+
+test('递盒侧肩让开下层球饰和灯座，帽顶与带雪树枝共用位移，倒拖无残留',()=>{
+  const {nodes,blocks,hat}=santa
+  const points=[]
+  for(const {geometry}of blocks){
+    const {position,bone}=geometry.attributes
+    for(let i=0;i<position.count;i++){
+      const owner=nodes[bone.getX(i)]
+      let n=owner
+      while(n&&n!==hat)n=n.parent
+      if(n)points.push({owner,point:v().fromBufferAttribute(position,i)})
+    }
+  }
+  assert.ok(points.length>5000)
+  const surfaces=plan.lights.map(l=>({center:l.center,r:l.radius+.003}))
+  for(const o of plan.ornaments)surfaces.push({center:o.point,r:o.radius+.013})
+  const p=v(),crown=pressureUniforms.uCrownContact.value
+  const sample=(story,reduced)=>{
+    cast.update({story,time:story,seed:7177,quality:1,aspect:16/9,reduced})
+    const center=hat.getWorldPosition(v())
+    const close=surfaces.filter(s=>s.center.distanceToSquared(center)<.57)
+    for(const {point,owner}of points){
+      p.copy(point).applyMatrix4(owner.matrixWorld)
+      for(const {center,r}of close)assert.ok(p.distanceToSquared(center)>r*r,'帽子压住挂饰 '+story)
+    }
+    for(const anchor of pressureUniforms.uFixedHook.value)assert.equal(parcelLift(anchor,story),0)
+    if(story>71.414)assert.equal(parcelLift(forks.home.at,story),0)
+    if(crown.w){
+      const top=santa.crown.localToWorld(v(.083,.089,-.009))
+      assert.ok(top.distanceTo(crown)<1e-8)
+    }
+    return [crown.w,...sprigs.map(({twig})=>twig.position.y)]
+  }
+  for(const reduced of [false,true]){
+    const history=[]
+    for(let n=0;n<=204;n++){
+      const t=64.6+n/20
+      const row=sample(t,reduced)
+      if(t>=65.04&&t<66.58||t>=68.5&&t<70.19||t>=71.53&&t<74.24)assert.equal(row[0],1)
+      history.push(row)
+    }
+    for(let n=204;n>=0;n-=6)assert.deepEqual(sample(64.6+n/20,reduced),history[n])
+    shot('ivory',2.74,16/9,reduced)
+    assert.equal(crown.w,0)
   }
 })
 
