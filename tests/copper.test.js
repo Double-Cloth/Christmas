@@ -362,6 +362,54 @@ test('97 号夹套收紧时，木梢与活动铜线的相交段完全落在七�
   assert.ok(contact>0,'接线时管段必须进入这只套筒')
 })
 
+// 进出这三只套口只需数毫秒。每 0.05 毫秒检查首节到喙尖的管壁，覆盖灯罩刚就位的时刻。
+for(const [id,at] of [[80,36.503779866],[234,38.771407803],[288,39.530102681]]){
+  test(id+' 号夹套的活动线绕开灯罩，压线时不切入套外的木梢',()=>{
+    const lamp=plan.lights[id],{tail}=lights.lead
+    const p=v(),q=v(),axis=v(),line=new Line3()
+    const wood=tree.wood.filter(o=>line.set(o.a,o.b).closestPointToPoint(lamp.base,true,q).distanceTo(lamp.base)<.17)
+    // 与灯座顶点着色器采用同一局部基。量到七个平面各自的有向距离，计入筒口的锥度。
+    const x=v().crossVectors(lamp.axis,Math.abs(lamp.axis.z)>.93?v(1,0,0):v(0,0,1)).normalize()
+    const z=v().crossVectors(x,lamp.axis)
+    const walls=Array.from({length:7},(_,i)=>{
+      const a=(i+.5)*Math.PI*2/7
+      return v().copy(x).multiplyScalar(Math.sin(a)).addScaledVector(z,Math.cos(a))
+    })
+    const low=.003-.0185*lamp.size,high=.003+.0185*lamp.size+lamp.extension
+    let contacts=0
+    for(let i=-60;i<=72;i++){
+      const t=at+i/20000,{wire}=threadAt(t)
+      assert.ok(tail[1].distanceTo(path.getPointAt(wire))<1e-8)
+      assert.ok(tail.at(-1).distanceTo(cast.actors.robin.bill.getWorldPosition(q))<1e-8)
+      if(i===0)assert.equal(lights.bulbs.geometry.instanceCount,id+1)
+      for(let j=1;j<tail.length;j++){
+        const a=tail[j-1],b=tail[j]
+        if(lights.bulbs.geometry.instanceCount>id){
+          line.set(a,b).closestPointToPoint(lamp.center,true,p)
+          assert.ok(p.distanceTo(lamp.center)>lamp.radius+radius,'活动线擦入玻璃罩 '+t)
+        }
+        if(j>7)continue
+        const n=Math.max(1,Math.ceil(a.distanceTo(b)/.00012))
+        for(let k=0;k<=n;k++){
+          p.lerpVectors(a,b,k/n)
+          for(const o of wood){
+            line.set(o.a,o.b)
+            const f=line.closestPointToPointParameter(p,true)
+            if(line.at(f,q).distanceTo(p)>=o.r*(1-f)+o.tip*f+radius)continue
+            contacts++
+            assert.ok(lights.socket.geometry.instanceCount>id)
+            const h=axis.subVectors(p,lamp.base).dot(lamp.axis)
+            const rim=(.013+.003*(h-low)/(high-low))*lamp.size*Math.cos(Math.PI/7)
+            assert.ok(h>low&&h<high)
+            for(const normal of walls)assert.ok(axis.dot(normal)+.0001<rim,'活动线擦入套外短枝 '+t)
+          }
+        }
+      }
+    }
+    assert.ok(contacts>0)
+  })
+}
+
 test('先扣木梢再装灯泡，倒序取帧和全部铺好时都没有多余的夹套',()=>{
   const {tail}=lights.lead
   const verify=(t,extra)=>{

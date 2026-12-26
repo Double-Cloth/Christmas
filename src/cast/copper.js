@@ -224,6 +224,20 @@ const trailingArc=[
   [36.625,0,0,0],[36.69,0,-.065,-.048],[36.71,.048,-.031,-.041],
   [36.74,.065,-.018,.028],[36.76,.017,-.041,-.037],[36.78,0,0,0]]
 
+// 这三只夹套一侧紧挨枝杈，活动端须沿另一侧滑出。起落按灯距计，偏移从夹口起算。
+// entry、exit 是第一节的入线和出线方向，lift 托起转弯中点，bend 让余线平滑弯回喙尖。
+const passages={
+  80:{begin:-.107,caught:-.023,from:-.025,to:.1,loose:.083,finish:.153,stop:6,
+    entry:v(-.0453,-.0121,.0286),exit:v(-.0021,-.0305,.0274),
+    lift:v(-.0053,.0002,-.0067),bend:v(-.0018,-.02,.0019)},
+  234:{begin:-.099,caught:-.021,from:-.048,to:.072,loose:.066,finish:.216,stop:5,
+    entry:v(.0173,-.0342,.003),exit:v(.0416,-.0037,-.0557),
+    lift:v(-.0304,-.003,.0042),bend:v(.0024,-.0284,-.0434)},
+  288:{begin:-.132,caught:-.056,from:-.059,to:.013,loose:.054,finish:.124,stop:6,
+    entry:v(.0391,-.011,.0348),exit:v(-.0007,.0517,.0419),
+    lift:v(-.0109,-.0078,.009),bend:v(.0168,-.0115,.0516)},
+}
+
 // 一端绕在木轴上，中间托住已安装的灯座，另一端随喙尖移动。
 // 拆成两个小管面，已经挂好的部分继续用整树的静态铜线。
 export function copperLead(g,plan,route) {
@@ -477,7 +491,21 @@ export function copperLead(g,plan,route) {
       for(const o of extra)o.bounds=new T.Box3().setFromPoints([o.a,o.b]).expandByScalar(Math.max(o.r,o.tip)+.005)
       if(length>.465)deflect(tail,1,end,false,extra)
       // 夹线套紧靠木梢时，线头先沿套筒的实际出口滑出，再随喙尖向外。
-      const join=Math.round(work.wire*(plan.lights.length-1))
+      const station=work.wire*(plan.lights.length-1),join=Math.round(station)
+      const turn=passages[join]
+      if(turn){
+        const {begin,caught,from,to,loose,finish,stop,entry,exit,lift,bend}=turn
+        const phase=station-join,press=hold(begin,caught,loose,finish,phase)
+        if(press){
+          const u=smooth(from,to,phase)
+          guide.lerpVectors(entry,exit,u).addScaledVector(lift,4*u*(1-u)).add(start)
+          for(let i=2;i<=stop;i++){
+            const f=(i-2)/(stop-1)
+            guideDelta.lerpVectors(guide,tail[stop+1],f).addScaledVector(bend,4*f*(1-f))
+            tail[i].lerp(guideDelta,press)
+          }
+        }
+      }
       if(join===97||join===141){
         const a=route.wire[join*seats],out=route.wire[join*seats+1]
         if(join===141&&edge===join*seats-1){
