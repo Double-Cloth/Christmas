@@ -2,6 +2,8 @@
 
 打开 [Windows 便携版](../release/星落圣诞夜.exe)，或将[精修版离线网页包](../output/星落圣诞夜-网页版-精修版.zip)完整解压后双击 `index.html`。想看故事，点左下角「播放圣诞动画」。想先拆礼物，直接点树下的任一只盒子。也可以让树留在窗前，等第一阵风吹来。
 
+[在线打开作品](https://double-cloth.github.io/Christmas/)　·　[Windows 正式版](https://github.com/Double-Cloth/Christmas/releases/tag/v2.0.0-build.2-a51e6039d415)　·　[十二项验收与实测范围](十二项精修验收.md)　·　[本地对照影册](../output/精修交付/验收图册.html)
+
 默认开启声音，初始音量 0.33。第一次点击、轻触或用键盘操作时，作品会请求播放权限，同时执行你的操作。若设备拒绝播放，下次操作会再试。想安静地看，可以先点右下角的音符，一次关闭配乐、环境声和互动音效。切换场景和重播都会保留本次静音。
 
 ## 给收礼人挑三件礼物
@@ -212,7 +214,7 @@ npm run dev
 
 ## 交给 GitHub 自动检查与发布
 
-[工作流](../.github/workflows/ci-cd.yml)已随源码提供。2026 年 12 月 26 日只读核查时，[Double-Cloth/Christmas](https://github.com/Double-Cloth/Christmas) 显示公开。此前的[第 1 次运行](https://github.com/Double-Cloth/Christmas/actions/runs/50726042338) 已将旧版 `b5c8a5b` 部署到 Pages，正式发布在读取草稿时中断。后续修复只在本地验证，尚未推送。仓库可见性和线上草稿均未改动。
+[工作流](../.github/workflows/ci-cd.yml)已随源码提供。2026 年 12 月 26 日只读核查时，[Double-Cloth/Christmas](https://github.com/Double-Cloth/Christmas) 显示公开。第 1 次运行的草稿回读故障已修复。外部推送 `a51e603` 触发的[第 2 次运行](https://github.com/Double-Cloth/Christmas/actions/runs/51884924232)通过全部五项，网页和 Windows 便携版均已发布。请按来源选择对应的 SHA-256 清单。
 
 **维护者首次启用时**
 
