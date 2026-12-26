@@ -18,7 +18,7 @@ function studio() {
   const clearing={contact(){},value:1}
   const cast=makeCast(scene,mats,plan)
   const gifts=makeGifts(scene,mats,clearing)
-  const round=makeRound({pool:['camera'],seed:777},7177)
+  let round
   const captures=[]
   const renderer={
     getRenderTarget(){return null},
@@ -36,7 +36,10 @@ function studio() {
     },
   }
   const contents=makeContents(gifts,{scene,mats,cast,clearing,renderer})
-  contents.prepare(round)
+  function prepare(slot){
+    round=makeRound({fixed:{[slot]:'camera'},seed:777},7177)
+    contents.prepare(round)
+  }
   function sample(gift,aspect,time){
     const frame={story:null,time,round,gift,aspect,reduced:false,quality:1}
     gifts.update(frame)
@@ -45,7 +48,7 @@ function studio() {
     scene.updateMatrixWorld(true)
     contents.expose(gift)
   }
-  return {sample,cast,gifts,contents,captures}
+  return {prepare,sample,cast,gifts,contents,captures}
 }
 
 function checkOptics(pack,gifts,cast,camera) {
@@ -88,8 +91,9 @@ function checkOptics(pack,gifts,cast,camera) {
 
 test('桌面和窄屏的三只相机均从镜片透过盒口瞄准五张脸，重拍和恢复不重复曝光',()=>{
   for(const aspect of [16/9,390/844]){
-    const {sample,cast,gifts,contents,captures}=studio()
+    const {prepare,sample,cast,gifts,contents,captures}=studio()
     for(const [slot,pack] of Object.entries(gifts.boxes)){
+      prepare(slot)
       const gift={slot,id:'camera',show:4.1,age:4.1+untying,action:null,elapsed:0,serial:0,close:0,operation:0,state:{}}
       const model=contents.models[slot]
       assert.ok(model.targets.filter(t=>t.action==='shutter').length===2)
@@ -123,7 +127,7 @@ test('桌面和窄屏的三只相机均从镜片透过盒口瞄准五张脸，�
 })
 
 test('三盒合影侧拍保留整只礼盒和五位伙伴，复开出片也不裁鹿尾或猛退机位',()=>{
-  const {sample,cast,gifts,contents}=studio()
+  const {prepare,sample,cast,gifts,contents}=studio()
   const screens=[[390,844],[768,1024],[1366,768],[1024,768],[568,320],[320,240]]
   const src=v(),other=v(),p=v(),camera=new T.PerspectiveCamera(30,1,.055,178)
   const check=(pack,shot,w,h,where)=>{
@@ -166,6 +170,7 @@ test('三盒合影侧拍保留整只礼盒和五位伙伴，复开出片也不�
     assert.ok(edge<.97,where+' 缺少安全边距 '+edge)
   }
   for(const [slot,pack]of Object.entries(gifts.boxes)){
+    prepare(slot)
     const model=contents.models[slot]
     for(const saved of [false,true]){
       const g={slot,id:'camera',state:{},serial:Number(saved),elapsed:0,action:null,close:0,orbit:{x:0,y:0,zoom:1}}
@@ -226,10 +231,11 @@ test('全角逗号和句号只收右侧空白，九格题字仍在一行内，�
 })
 
 test('翻面送出题字仍可点快门与旧片，窄屏近看留住墨迹，重拍途中纸角不出画',()=>{
-  const {sample,gifts,contents}=studio()
+  const {prepare,sample,gifts,contents}=studio()
   const camera=new T.PerspectiveCamera(30,1,.055,178),ray=new T.Raycaster()
   const screens=[[320,568],[390,844],[768,1024],[1280,1170],[1024,768],[1366,768]]
   for(const [slot,pack] of Object.entries(gifts.boxes)){
+    prepare(slot)
     const model=contents.models[slot]
     const gift={slot,id:'camera',state:{},close:0,operation:0,serial:0}
     const [front,rear]=model.targets.filter(t=>t.surface).map(t=>t.surface)

@@ -474,9 +474,9 @@ test('六款三盒从侧后方开盖时容纳完整盖板与止口，减动同�
   const contents=makeContents(gifts,{scene,mats,clearing})
   const rig=makeCamera()
   for(const id of giftIds){
-    const story=makeStory({pool:[id],seed:777},7177),{s}=story
-    contents.prepare(s.round)
     for(const slot of slots){
+      const story=makeStory({fixed:{[slot]:id},seed:777},7177),{s}=story
+      contents.prepare(s.round)
       const pack=gifts.boxes[slot],item=contents.models[slot],{w,d}=pack.spec
       story.free()
       story.open(slot)
@@ -513,7 +513,7 @@ test('六款三盒从侧后方开盖时容纳完整盖板与止口，减动同�
 })
 
 test('从特写立刻取消、半开返回及绕到盒侧后收起，单镜头不跳回树前',()=>{
-  const rig=makeCamera(),story=makeStory({pool:['whale'],seed:777},7177)
+  const rig=makeCamera(),story=makeStory({fixed:{green:'whale'},seed:777},7177)
   const pack={body:new Group(),scale:1,root:new Group(),rim:new Group(),spec:{w:1.4}}
   pack.rim.position.set(0,.8,0)
   pack.root.position.set(-1.6,.8,3.8)

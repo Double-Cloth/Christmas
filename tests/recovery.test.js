@@ -78,7 +78,7 @@ test('调整视口、复位机位、释放和恢复绘制缓冲均保留本轮�
 })
 
 test('开盒与行驶中拒绝换盒，仍可主动提前退出且不计完成',()=>{
-  const story=makeStory({seed:0,pool:['train']})
+  const story=makeStory({seed:0,fixed:{green:'train'}})
   const {s}=story
   for(const t of [.01,.612,1.62,2.4,6.87,10.93,11,15.7]){
     story.open('green')
@@ -144,10 +144,10 @@ test('明确切换只消费一次，收盒中误点无效，返回、取消和�
   }
 })
 
-test('展示与附加操作均不计完成，三份同款各自停留，尾声优先且只放一次',()=>{
+test('展示与附加操作均不计完成，三件礼物各自停留，尾声优先且只放一次',()=>{
   const extras={camera:'flip',train:'station',musicBox:'lamp',letter:'cups',whale:'mist',cleats:'replay'}
-  for(const [id,spec] of Object.entries(performances)){
-    const story=makeStory({pool:[id],seed:777})
+  for(const first of Object.keys(performances)){
+    const story=makeStory({fixed:{ivory:first},seed:777})
     const {s}=story
     const order=['ivory','red','green']
     let finishes=0
@@ -157,6 +157,7 @@ test('展示与附加操作均不计完成，三份同款各自停留，尾声�
       story.open(slot)
       story.tick(30)
       const {gift}=s
+      const id=gift.id,spec=performances[id]
       assert.equal(gift.action,null)
       assert.equal(gift.serial,0)
       assert.equal(gift.slot,slot)

@@ -14,7 +14,10 @@ export function reviewer(app,paint,invalidate,prepare) {
   function configure(opts) {
     const fixed={...settings.giftSelection.fixed,...opts.fixed}
     const slot=slots.includes(opts.slot)?opts.slot:opts.gift?'green':null
-    if(slot&&giftIds.includes(opts.gift))fixed[slot]=opts.gift
+    if(slot&&giftIds.includes(opts.gift)){
+      for(const key of slots)if(fixed[key]===opts.gift)delete fixed[key]
+      fixed[slot]=opts.gift
+    }
     const seed=opts.giftSeed??initial.seed
     const spec={...settings.giftSelection,fixed,seed}
     const token=JSON.stringify(spec)

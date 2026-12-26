@@ -1273,10 +1273,10 @@ test('老人敲三盒正反 60 Hz 依次迈步，帽下木杈随枝抬起，两�
   }
 })
 
-function stageGift(id) {
+function stageGift(id,slot='ivory') {
   const scene=new Scene(),mats=materials(),clearing={contact(){},value:1}
   const packs=makeGifts(scene,mats,clearing)
-  const round=makeRound({pool:[id],seed:777},7177)
+  const round=makeRound({fixed:{[slot]:id},seed:777},7177)
   const contents=makeContents(packs,{scene,mats,cast,clearing,renderer:{}})
   contents.prepare(round)
   return {packs,round,contents}
@@ -1406,10 +1406,11 @@ test('正反 60 Hz 松鼠先抓白盒盖再踩稳，指腹跟住结翼回弹，�
 })
 
 test('正反 60 Hz 雪兔分跳上观车板，趾垫不出边，收起时左轨下缘让开两条铜槽',()=>{
-  const {packs,round,contents}=stageGift('train')
   const soles=rabbit.legs.map(l=>vertices(rabbit,l.end,p=>p.y<-.006))
   const ray=new Raycaster(v(),v(0,-1,0)),p=v()
-  for(const [slot,pack] of Object.entries(packs.boxes)){
+  for(const slot of ['green','ivory','red']){
+    const {packs,round,contents}=stageGift('train',slot)
+    const pack=packs.boxes[slot]
     const seat=pack.root.getObjectByName('观车踏台'),panel=seat.children[0]
     const guide=pack.root.getObjectByName('观车滑槽').children[0]
     const track=pack.root.getObjectByName('左轨翻板').children[0]
@@ -1485,10 +1486,11 @@ test('正反 60 Hz 雪兔分跳上观车板，趾垫不出边，收起时左轨�
 })
 
 test('听琴踏台先升轴再翻平，松鼠正反 60 Hz 跳上实板，以指腹触窗后收回手肘',()=>{
-  const {packs,round,contents}=stageGift('musicBox')
   const hand=squirrel.arms[0],palm=vertices(squirrel,hand.end)
   const ray=new Raycaster(v(),v(0,-1,0)),temp=v()
-  for(const [slot,pack] of Object.entries(packs.boxes)){
+  for(const slot of ['green','ivory','red']){
+    const {packs,round,contents}=stageGift('musicBox',slot)
+    const pack=packs.boxes[slot]
     const board=pack.root.getObjectByName('听琴踏台'),panel=board.children[0]
     const floor=pack.root.getObjectByName('丝绒底台')
     const at=(show,close=0)=>{
@@ -1571,11 +1573,12 @@ test('听琴踏台先升轴再翻平，松鼠正反 60 Hz 跳上实板，以指�
 })
 
 test('球鞋场边正反 60 Hz 绕过后盖、落脚不滑，左右射门都跟球起跳再落回雪面',()=>{
-  const {packs,round,contents}=stageGift('cleats')
   const actors=[rabbit,squirrel]
   const soles=actors.map(a=>a.legs.map(l=>vertices(a,l.end,p=>p.y<-.021)))
   const point=v()
-  for(const [slot,pack] of Object.entries(packs.boxes))for(const aspect of [16/9,390/844]){
+  for(const slot of ['green','ivory','red'])for(const aspect of [16/9,390/844]){
+    const {packs,round,contents}=stageGift('cleats',slot)
+    const pack=packs.boxes[slot]
     const {w,d,h}=pack.spec
     for(const direction of [1,-1]){
       const action=direction===1?'kick':'left'
@@ -1633,9 +1636,10 @@ test('球鞋场边正反 60 Hz 绕过后盖、落脚不滑，左右射门都跟�
 })
 
 test('三盒两张合影时五双眼睛都睁开并看向当帧的前镜片',()=>{
-  const {packs,round,contents}=stageGift('camera')
   // 同时检查合影队形站定后的旧采样点和推镜结束、允许按快门的第一帧。
-  for(const [slot,pack] of Object.entries(packs.boxes))for(const serial of [1,2])for(const show of [5.6,performances.camera.show]){
+  for(const slot of ['green','ivory','red'])for(const serial of [1,2])for(const show of [5.6,performances.camera.show]){
+    const {packs,round,contents}=stageGift('camera',slot)
+    const pack=packs.boxes[slot]
     const gift={id:'camera',show,age:show+untying,action:'shutter',
       elapsed:.6,serial,slot,operation:serial,close:0,state:{}}
     const frame={story:null,time:7,round,gift,aspect:16/9,quality:1}

@@ -28,7 +28,7 @@ function stage() {
   const actors={rabbit:{root:rabbit,targets:[{node:rabbit,radius:.16}]}}
   const tree={snow:[],wood:[{a:v(.85,0,3.2),b:v(.85,.35,3.2),r:.05}],twigs:[]}
   const ornaments={star:group(scene,v(10,10,0)),entries:[]}
-  const story=makeStory({pool:['train']})
+  const story=makeStory({fixed:{green:'train'}})
   const picker=projector(camera,null,tree,ornaments,{actors},{boxes},contents,group(scene,v(-9,0,0)),story)
   function pick(node=green.anchor,touch=true,dx=0){
     scene.updateMatrixWorld(true)

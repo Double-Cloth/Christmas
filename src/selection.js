@@ -47,19 +47,30 @@ export function drawGifts(config=settings.giftSelection,warn=warning) {
   }else if(config?.pool!=null)warn('pool')
   if(!pool.length)pool.push(...giftIds)
   const map={}
+  const used=new Set()
   if(config?.fixed!=null){
     const fixed=config.fixed
     if(typeof fixed!=='object'||Array.isArray(fixed))warn('fixed')
-    else for(const [slot,id] of Object.entries(fixed)){
-      if(!slots.includes(slot)||!giftIds.includes(id))warn('fixed.'+slot)
-      else map[slot]=id
+    else {
+      for(const key of Object.keys(fixed))if(!slots.includes(key))warn('fixed.'+key)
+      // 冲突按盒位顺序处理，和配置字段的书写顺序无关。
+      for(const slot of slots){
+        if(!Object.hasOwn(fixed,slot))continue
+        const id=fixed[slot]
+        if(!giftIds.includes(id)||used.has(id))warn('fixed.'+slot)
+        else {
+          map[slot]=id
+          used.add(id)
+        }
+      }
     }
   }
   const empty=slots.filter(slot=>!map[slot])
-  const available=pool.filter(id=>!Object.values(map).includes(id))
+  const available=pool.filter(id=>!used.has(id))
   const hand=shuffle(available,rnd).slice(0,empty.length)
-  while(hand.length<empty.length) {
-    hand.push(...shuffle([...pool],rnd).slice(0,empty.length-hand.length))
+  if(hand.length<empty.length){
+    const rest=giftIds.filter(id=>!used.has(id)&&!hand.includes(id))
+    hand.push(...shuffle(rest,rnd).slice(0,empty.length-hand.length))
   }
   shuffle(hand,rnd)
   empty.forEach((slot,i)=>{map[slot]=hand[i]})

@@ -3,8 +3,8 @@ export const settings = {
   // 每个实际播放秒对应的原片秒数。自由探索、用户输入和归家尾声独立计时。
   playback: { story: .8, wish: 14/18, character: .8, gift: .8 },
   giftSelection: {
-    pool: null, // null 表示全部六种。也可以填写礼物 ID 数组
-    fixed: {},  // 按 green、ivory、red 锁定任意盒位
+    pool: null, // null 表示全部六种。优先从数组选取，不足时从其他款随机补齐
+    fixed: {},  // 按 green、ivory、red 依次锁定，重复的礼物只保留第一处
     seed: null, // null 每轮随机。整数（含 0）可复现礼物及盒位
   },
   // 祝福都在这里。保留键名，单句建议 8～22 个汉字，写 \n 可指定换行。

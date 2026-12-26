@@ -45,9 +45,9 @@ function compare(a,b,hz,id,t) {
 test('减动从完整盒沿到唯一的操作机位逐帧限速，此后不再随机关漂移',()=>{
   const {gifts,contents,rig}=studio()
   for(const [id,spec]of Object.entries(performances)){
-    const story=makeStory({pool:[id],seed:777},7177),{s}=story
-    contents.prepare(s.round)
     for(const slot of slots){
+      const story=makeStory({fixed:{[slot]:id},seed:777},7177),{s}=story
+      contents.prepare(s.round)
       story.free()
       story.open(slot)
       const gift=s.gift,pack=gifts.boxes[slot],item=contents.models[slot]
@@ -78,9 +78,9 @@ test('减动从完整盒沿到唯一的操作机位逐帧限速，此后不再�
 test('火车、球鞋与鲸跃的展示、动作、复玩及左右脚回看保持取景连续',()=>{
   const {gifts,contents,rig}=studio()
   for(const id of ['cleats','train','whale']){
-    const story=makeStory({pool:[id],seed:777},7177),{s}=story,spec=performances[id]
-    contents.prepare(s.round)
     for(const slot of slots){
+      const story=makeStory({fixed:{[slot]:id},seed:777},7177),{s}=story,spec=performances[id]
+      contents.prepare(s.round)
       story.free()
       story.open(slot)
       const gift=s.gift,pack=gifts.boxes[slot],item=contents.models[slot]
@@ -179,9 +179,9 @@ function extent(actor,camera){
 test('射门前及进球、跳起、落地、回球的中景留住场边两位伙伴的完整轮廓',()=>{
   const {scene,mats,gifts,contents,rig}=studio()
   const cast=makeCast(scene,mats,planTree())
-  const story=makeStory({pool:['cleats'],seed:777},7177),{s}=story
-  contents.prepare(s.round)
   for(const slot of slots){
+    const story=makeStory({fixed:{[slot]:'cleats'},seed:777},7177),{s}=story
+    contents.prepare(s.round)
     story.free()
     story.open(slot)
     const gift=s.gift,pack=gifts.boxes[slot],item=contents.models[slot]
@@ -212,10 +212,10 @@ test('射门前及进球、跳起、落地、回球的中景留住场边两位�
 test('三座车站从雪地起跳、踩实观车板到发车和到站，雪兔的耳尖与两脚均留在画内',()=>{
   const {scene,mats,gifts,contents,rig}=studio()
   const cast=makeCast(scene,mats,planTree())
-  const story=makeStory({pool:['train'],seed:777},7177),{s}=story
-  contents.prepare(s.round)
   const hop=[1.851,1.941,2.081,2.197,2.314,2.397,2.449,2.518,2.641,2.762,2.84,3.65,4.3,5.6,performances.train.show]
   for(const slot of slots)for(const reduced of [false,true]){
+    const story=makeStory({fixed:{[slot]:'train'},seed:777},7177),{s}=story
+    contents.prepare(s.round)
     story.free()
     story.open(slot)
     const gift=s.gift,pack=gifts.boxes[slot],item=contents.models[slot]
@@ -247,10 +247,10 @@ test('三盒相机从初展到重拍、翻片与复开逐帧检查唯一机位�
   const {gifts,contents,rig}=studio({
     getRenderTarget:()=>null,setRenderTarget(){},render(){},readRenderTargetPixels(){reads++},
   })
-  const story=makeStory({pool:['camera'],seed:777},7177),{s}=story
-  contents.prepare(s.round)
   const hz=120
   for(const slot of slots){
+    const story=makeStory({fixed:{[slot]:'camera'},seed:777},7177),{s}=story
+    contents.prepare(s.round)
     const pack=gifts.boxes[slot],item=contents.models[slot]
     const screens=sizes.map(([w,h])=>{
       rig.resize(w,h)
@@ -324,9 +324,9 @@ test('三盒相机从初展到重拍、翻片与复开逐帧检查唯一机位�
 
 test('纸雕从封蜡到开门、热茶和阅读全程连贯，减少动态时敲门不改变机位',()=>{
   const {gifts,contents,rig}=studio()
-  const story=makeStory({pool:['letter'],seed:777},7177),{s}=story
-  contents.prepare(s.round)
   for(const slot of slots){
+    const story=makeStory({fixed:{[slot]:'letter'},seed:777},7177),{s}=story
+    contents.prepare(s.round)
     story.free()
     story.open(slot)
     const gift=s.gift,pack=gifts.boxes[slot],item=contents.models[slot]
@@ -379,10 +379,10 @@ test('从盒侧开始六件动作都可在回正的前后半段接管，缩放�
     assert.ok(a.aim.distanceTo(b.aim)<1e-6&&Math.abs(a.fov-b.fov)<1e-6)
   }
   for(const [id,spec] of Object.entries(performances)){
-    const story=makeStory({pool:[id],seed:777},7177),{s}=story
-    contents.prepare(s.round)
     for(const reduced of [false,true])for(const at of [0,.21,.79,1]){
       const slot=reduced?'ivory':'red'
+      const story=makeStory({fixed:{[slot]:id},seed:777},7177),{s}=story
+      contents.prepare(s.round)
       const pack=gifts.boxes[slot],item=contents.models[slot]
       story.free()
       story.open(slot)
@@ -441,9 +441,9 @@ test('从盒侧开始六件动作都可在回正的前后半段接管，缩放�
 test('最靠近盒侧的两端回正全程只有一个机位，车头、足球、快门和双环留在画内',()=>{
   const {gifts,contents,rig}=studio()
   for(const [id,spec]of Object.entries(performances)){
-    const story=makeStory({pool:[id],seed:777},7177),{s}=story
-    contents.prepare(s.round)
     for(const slot of slots)for(const reduced of [false,true])for(const x of [-1.69,1.69])for(const y of [-.398,.762]){
+      const story=makeStory({fixed:{[slot]:id},seed:777},7177),{s}=story
+      contents.prepare(s.round)
       story.free()
       story.open(slot)
       const gift=s.gift,pack=gifts.boxes[slot],item=contents.models[slot]
@@ -532,11 +532,11 @@ test('扳杆等短动作不强行回正，解锁和再次操作均不打断当�
 
 test('弧窗两侧的提灯按真实灯面响应，固定机位和演奏后按像素取整都能点中',t=>{
   const {scene,gifts,contents,rig}=studio()
-  const story=makeStory({pool:['musicBox'],seed:777},7177),{s}=story
-  const picker=projector(rig.camera,null,{snow:[]},{},{actors:{}},gifts,contents,null,story)
   t.after(()=>{delete globalThis.innerWidth;delete globalThis.innerHeight})
-  contents.prepare(s.round)
   for(const slot of slots)for(const reduced of [false,true]){
+    const story=makeStory({fixed:{[slot]:'musicBox'},seed:777},7177),{s}=story
+    contents.prepare(s.round)
+    const picker=projector(rig.camera,null,{snow:[]},{},{actors:{}},gifts,contents,null,story)
     story.free()
     story.open(slot)
     const gift=s.gift,pack=gifts.boxes[slot],item=contents.models[slot]
@@ -567,7 +567,7 @@ test('弧窗两侧的提灯按真实灯面响应，固定机位和演奏后按�
 test('雪兔从坡上走到琴台左侧，脚趾贴雪，身上最外层绒毛也让开盒壁与缎带',()=>{
   const {scene,mats,gifts,contents}=studio()
   const cast=makeCast(scene,mats,planTree()),actor=cast.actors.rabbit
-  const story=makeStory({pool:['musicBox'],seed:777},7177),{s}=story
+  const story=makeStory({fixed:{green:'musicBox'},seed:777},7177),{s}=story
   contents.prepare(s.round)
   const pack=gifts.boxes.green,local=new Matrix4()
   const {w,d,h}=pack.spec
@@ -608,10 +608,10 @@ test('雪兔从坡上走到琴台左侧，脚趾贴雪，身上最外层绒毛�
 test('听琴时先看清落脚与触窗，再看上弦全行程，三盒的双环均不出画',()=>{
   const {scene,mats,gifts,contents,rig}=studio()
   const cast=makeCast(scene,mats,planTree())
-  const story=makeStory({pool:['musicBox'],seed:777},7177),{s}=story
-  contents.prepare(s.round)
   const spec=performances.musicBox,hz=120
   for(const slot of slots){
+    const story=makeStory({fixed:{[slot]:'musicBox'},seed:777},7177),{s}=story
+    contents.prepare(s.round)
     story.free()
     story.open(slot)
     const g=s.gift,item=contents.models[slot],pack=gifts.boxes[slot]

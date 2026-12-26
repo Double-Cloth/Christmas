@@ -129,9 +129,7 @@ test('240 Hz 检查落枝与蹬离前后的每一节趾爪，双足先抬离横�
 test('三只相机开合时沿角叉落足和蹬离，合影抬头时两脚都跟住角面',()=>{
   const scene=new Scene(),mats=materials(),clearing={contact(){},value:1}
   const gifts=makeGifts(scene,mats,clearing)
-  const round=makeRound({pool:['camera'],seed:777},7177)
   const contents=makeContents(gifts,{scene,mats,cast,clearing,renderer:{}})
-  contents.prepare(round)
   const toes=[],bones=robin.mat.uniforms.bones.value
   for(const {geometry:g}of robin.blocks){
     const {position,bone}=g.attributes
@@ -146,6 +144,8 @@ test('三只相机开合时沿角叉落足和蹬离，合影抬头时两脚都�
   assert.ok(toes.length>300)
   const q=v(),inv=new Matrix4(),center=hornRest.clone().sub(v(0,talon.radius,0))
   for(const slot of Object.keys(gifts.boxes)){
+    const round=makeRound({fixed:{[slot]:'camera'},seed:777},7177)
+    contents.prepare(round)
     const gift={slot,id:'camera',serial:0,elapsed:0,operation:0,state:{}}
     function sample(show,close=0){
       Object.assign(gift,{show,age:show+untying,close})
