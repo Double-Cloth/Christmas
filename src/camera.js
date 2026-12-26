@@ -8,48 +8,46 @@ export function minimumPitch(range,target) {
   return Math.asin(clamp((floor-target.y)/range,-1,.5))
 }
 
-const handoff=.135
 const shortTurn=delta=>Math.atan2(Math.sin(delta),Math.cos(delta))
 const closest=pose=>pose.inspection||mix(5.82,1.36,pose.macro)
 
-// 小偏角缓缓回正。大幅转动过的特写要保留两台机位，不能在上弦、触球时绕回正面。
+// 留出起步和刹车距离，中段匀速通过，避免短程推镜在正中间冲得过猛。
+export function giftGlide(t,start,end,r=.16) {
+  const f=clamp((t-start)/(end-start))
+  if(f<r)return f*f/(2*r*(1-r))
+  if(f>1-r)return 1-(1-f)**2/(2*r*(1-r))
+  return (f-r*.5)/(1-r)
+}
+
+// 从手指离开时的实际机位回正。很短的辅助动作无须占用下一段手势时间。
 export function centerGift(g,reduced=false) {
   const {x,y,zoom}=g.orbit
   const offset=Math.hypot(x,y,Math.log(zoom))
   g.startOrbit=null
-  g.orbitEnd=0
   if(offset<1e-6)return
-  const span=Math.min(g.locked*.92,reduced?.193:g.action==='wind'?.346:.492)
-  const near=!reduced&&offset<.066&&span>.38
-  g.orbitEnd=near?0:span+handoff
-  g.startOrbit={from:g.orbit,at:0,span,initial:1,weight:1,near}
-  g.orbit=near?{...g.orbit}:{x:0,y:0,zoom:1}
+  const near=offset<.066
+  // 从远处操作时，机构本身也会推近。按缩放的对数预留时间，两段速度相加仍受控。
+  const span=near?.492:Math.min(reduced?5.772:5.485,Math.max(.691+2.92*offset,7.75*Math.log(zoom)))
+  if(g.locked<Math.min(span,1.16))return
+  g.startOrbit={from:{x,y,zoom},span:Math.min(g.locked*.988,span),near}
 }
 
 export function updateGiftOrbit(g) {
   const move=g.startOrbit
   if(!move)return
-  const {at,span,initial,from}=move
-  const w=initial*(1-smooth(at,Math.min(at+span,g.locked),g.elapsed))
-  move.weight=w
-  if(move.near){
-    g.orbit.x=from.x*w
-    g.orbit.y=from.y*w
-    g.orbit.zoom=1+(from.zoom-1)*w
-  }
+  const {span,from}=move
+  const w=1-giftGlide(g.elapsed,0,span,.112)
+  g.orbit.x=w?from.x*w:0
+  g.orbit.y=w?from.y*w:0
+  // 在最大放大倍率下先让出空间，避免转向过程中近处的车头和双环掠出窄边。
+  const pull=from.zoom<1?1-smooth(0,Math.min(span,.847),g.elapsed):w
+  g.orbit.zoom=from.zoom**pull
   if(!w)g.startOrbit=null
 }
 
-// 拖动、滚轮或双指缩放立即接手占比高的那一幅，余下的一幅只淡出一次。
+// 输入直接沿这一帧继续，既不取整到初始角度，也不再有定时回拉。
 export function takeGiftOrbit(g) {
-  const move=g.startOrbit
-  if(!move||move.held)return
-  if(move.near){g.startOrbit=null;return}
-  const {from,weight}=move
-  const other=weight>.5?g.orbit:from
-  if(weight>.5)g.orbit=from
-  const keep=Math.min(weight,1-weight)
-  g.startOrbit=keep?{from:other,at:g.elapsed,span:handoff,initial:keep,weight:keep,held:true}:null
+  g.startOrbit=null
 }
 
 export function makeCamera() {

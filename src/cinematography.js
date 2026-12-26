@@ -4,7 +4,7 @@ import { characterDuration, untying } from './story.js'
 import { performances } from './selection.js'
 import { homeBeat, snowMark, wishBeat } from './beats.js'
 import { trunkHeight, trunkPoint } from './branches.js'
-import { minimumPitch } from './camera.js'
+import { giftGlide, minimumPitch } from './camera.js'
 import { forks } from './cast/climb.js'
 
 const rad=Math.PI/180
@@ -334,8 +334,8 @@ function miniature(pack,view,aspect,wide=1.4) {
 // 角度在盒身坐标中计算，三种朝向与减少动态的静态机位共用。
 function inspectGift(view,g,angle,scale,u=g.orbit) {
   const yaw=view.yaw-angle+u.x
-  const side=g.id==='train'?-yaw:g.id==='musicBox'?yaw:0
-  const rise=smooth(.397,1.132,side)*smooth(0,.521,Math.abs(u.x))
+  const side=g.id==='train'?-u.x:g.id==='musicBox'?u.x:0
+  const rise=giftGlide(side,.02,1.175,.16)
   const over=g.id==='train'?clamp(1.284-.228*(scale-.65),1.117,1.294):Math.atan2(.765,Math.max(.31,scale*.476))
   const floor=mix(.124,over,rise)
   // 纸页展开后始终从有字的一面观察，避免字迹从背面透出来。
@@ -358,7 +358,7 @@ function wrappingView(g,pack,aspect,reduced) {
   // 减少动态时从固定机位看完整条滑道，相机盒还要容纳向两侧绕开的行程。
   if(reduced){
     aim.z-=.238
-    return frame(aspect,aim,5.048,photo?.057:angle,photo?.31:.463,34,photo?2.952:2.548,.604)
+    return parcelLens(frame(aspect,aim,5.048,photo?.057:angle,photo?.31:.463,34,photo?2.952:2.548,.604),aspect,5.048)
   }
   const settle=smooth(.085,photo?1.554:1.227,age)
   const open=smooth(1.041,2.358,age)
@@ -368,65 +368,81 @@ function wrappingView(g,pack,aspect,reduced) {
   aim.z-=(photo?2.984:.648)*(1-settle)
   if(photo)aim.x+=angle*1.173*(1-settle)
   const yaw=angle*(.754+.246*settle)+mix(side,.124,open)
-  const width=Math.max(spec.w+.681,1.884)+(1-settle)*.665
+  const width=Math.max(spec.w+.681,photo?2.2:1.884)+(1-settle)*.665
   const radius=3.392+.424*scale+(1-settle)*(photo?1.777:1.126)+open*.57+(g.slot==='ivory'?.34:0)
   const pitch=.373+.055*settle+(top?.182:.116)*open
-  return parcelLens(frame(aspect,aim,radius,yaw,pitch,34,width,.604),aspect,radius)
+  const view=parcelLens(frame(aspect,aim,radius,yaw,pitch,34,width,.604),aspect,radius)
+  if(photo){
+    const tan=Math.max(.347,.337/aspect)
+    view.radius*=Math.tan(view.fov*rad*.5)/tan
+    view.focus=view.radius
+    view.fov=2*Math.atan(tan)/rad
+  }
+  return view
 }
 
+// 径向速度按画中物体的相对大小计算，焦平面随镜头走，防止拉远时先突然退一大步。
+function dolly(a,b,f,lens) {
+  if(f<=0&&lens==null)return a
+  if(f>=1)return b
+  const view=f<=0?{...a}:blendViews(a,b,f)
+  if(lens!=null)view.fov=lens
+  const width=o=>o.radius*Math.tan(o.fov*rad*.5)
+  view.radius=width(a)**(1-f)*width(b)**f/Math.tan(view.fov*rad*.5)
+  view.focus=view.radius*mix((a.focus??a.radius)/a.radius,(b.focus??b.radius)/b.radius,f)
+  view.pitch=Math.max(view.pitch,Math.asin(clamp((.445-view.aim.y)/view.radius,-.9,.72)))
+  return view
+}
+
+
+
 export function giftView(g,pack,item,entry,aspect,reduced=false,exit=entry,height=Infinity) {
-  const {age,id}=g
-  if(age<=0)return g.close?exit:entry
-  const from=wrappingView(g,pack,aspect,reduced)
-  const closing=g.close>0&&g.before>=untying
-  const fade=.542
-  // 刚从角色或星愿特写转入就取消，先退回原来的画面，再接自由视角。
-  if(g.close&&g.before<fade&&entry!==exit&&
-    (entry.yaw!==exit.yaw||entry.pitch!==exit.pitch||entry.radius!==exit.radius||!entry.aim.equals(exit.aim))){
-    const f=1-age/g.before
-    if(f>=.46)return dissolve(exit,entry,1-smooth(.46,1,f))
-    return dissolve(entry,from,smooth(0,fade,g.before)*(1-smooth(0,.46,f)))
+  if(g.age<=0)return g.close?exit:entry
+  const closing=g.close>0&&g.before>0
+  // 关盒保留按下返回瞬间的视角。盖板和盒子仍照各自轨迹运动。
+  const pose=closing?{...g,age:g.before,close:0}:g
+  const {age,id}=pose
+  const from=wrappingView(pose,pack,aspect,reduced)
+  let view=entry?blendViews(entry,from,smooth(0,1.93,age)):from
+  if(entry&&age>0&&age<1.93){
+    view.aim.lerpVectors(entry.aim,from.aim,smooth(0,1.58,age))
+    view.radius*=1+.146*Math.sin(Math.PI*age/1.93)**2
+    view.focus=view.radius
   }
-  const into=smooth(0,closing?1.097:fade,age)
-  if(into<1)return dissolve(from,g.close?exit:entry,1-into)
-  const blend=reduced?smooth(2.157,untying,age):smooth(2.194,3.722,age)
-  if(!blend)return from
-  const back=closing?smooth(.013,.925,g.close):0
-  if(back>=1)return from
-  const requested=reduced?{...g,reduced,show:performances[id].show,action:null,close:0}:closing?{...g,close:0}:g
-  const local=item.view?.(requested,aspect,height)??{aim:v(0,.217,0),radius:2.81,yaw:.18,pitch:.53,fov:32}
-  const wide=id==='train'||id==='whale'?1.73:id==='cleats'?1.59:1.47
-  const stage=miniature(pack,local,aspect,local.wide??wide)
-  let view=reduced?dissolve(stage,from,1-blend):blendViews(from,stage,blend)
-  const move=g.startOrbit
-  if(move&&!move.near){
-    const previous={...view}
-    inspectGift(previous,requested,pack.body.rotation.y,pack.scale,move.from)
-    inspectGift(view,requested,pack.body.rotation.y,pack.scale)
-    view=dissolve(view,previous,move.weight)
-  }else if(g.orbit&&age>=untying)inspectGift(view,requested,pack.body.rotation.y,pack.scale)
-  if(local.insert){
-    const side=miniature(pack,local.insert,aspect,local.insert.wide)
-    if(g.orbit)inspectGift(side,requested,pack.body.rotation.y,pack.scale)
-    view=dissolve(view,side,local.insert.weight)
+  const photo=id==='camera'&&!reduced
+  const blend=reduced?giftGlide(age,2.387,3.746):photo?giftGlide(age,1.374,untying+2.688):smooth(2.194,3.722,age)
+  if(blend){
+    const requested=reduced?{...pose,reduced,show:performances[id].show,action:null}:pose
+    const local=item.view?.(requested,aspect,height)??{aim:v(0,.217,0),radius:2.81,yaw:.18,pitch:.53,fov:32}
+    const wide=id==='train'||id==='whale'?1.73:id==='cleats'?1.59:1.47
+    const stage=miniature(pack,local,aspect,local.wide??wide)
+    if((id==='cleats'||id==='whale')&&pose.action&&g.orbit&&!reduced){
+      // 大幅回正时保留球与鲸的跟焦，少叠一道同向摇镜。重新接手后继续沿实际角度取景。
+      const progress=pose.elapsed/(pose.locked||performances[id].duration)
+      const keep=.767*smooth(.045,.738,Math.abs(g.orbit.x))*(1-smooth(.62,1,progress))
+      if(keep>0){
+        const start=item.view({...requested,elapsed:0},aspect,height)
+        stage.yaw=mix(stage.yaw,start.yaw+pack.body.rotation.y,keep)
+      }
+    }
+    if(local.insert){
+      const side=miniature(pack,local.insert,aspect,local.insert.wide)
+      if(photo&&pose.show<local.insert.start){
+        // 先在盒沿缓慢打开视场。镜筒出盒后才退到侧面，保持初升的相机清晰可见。
+        const lens=mix(view.fov,side.fov,blend)
+        view=dolly(view,side,giftGlide(age,3.179,untying+2.688),lens)
+      }else{
+        const step=photo?1-giftGlide(pose.show,local.insert.start,performances.camera.show,.101):local.insert.weight
+        view=dolly(stage,side,step)
+      }
+    }else view=reduced?dolly(view,stage,blend):blendViews(view,stage,blend)
+    if(g.orbit&&age>=untying)inspectGift(view,requested,pack.body.rotation.y,pack.scale)
   }
   if(!closing)return view
-  // 在侧拍或操作回正的叠化中途按返回，先淡出较弱的机位，再接回盒口。
-  if(view.dissolve){
-    const {view:other,weight}=view.dissolve
-    const main={...view,dissolve:null}
-    const strong=weight>.5?other:main,weak=weight>.5?main:other
-    const fraction=Math.min(weight,1-weight),end=.46*fraction
-    if(g.close<end)return dissolve(strong,weak,fraction*(1-smooth(0,end,g.close)))
-    return dissolve(strong,from,smooth(end,.925,g.close))
-  }
-  // 收纳从主动返回时的特写起步，镜头先停在盒沿，再开始反向合盖。
-  // 大角度手动观察或极近的细节跨过盒壁时切换机位，避免在几帧内绕回正面。
-  const turn=Math.abs(Math.atan2(Math.sin(from.yaw-view.yaw),Math.cos(from.yaw-view.yaw)))
-  const shift=Math.hypot(turn,from.pitch-view.pitch)
-  const ratio=from.radius/view.radius
-  if(reduced||shift>.354||ratio>2.25||ratio<.489)return dissolve(view,from,back)
-  return blendViews(view,from,back)
+  const f=g.before<untying?1-g.age/g.before:g.age>=untying?g.close*.48:1-.55*g.age/untying
+  if(g.before<untying)return dolly(view,exit,giftGlide(f,0,1))
+  if(f<.48)return blendViews(view,from,giftGlide(f,0,.48))
+  return blendViews(from,exit,giftGlide(f,.48,1))
 }
 
 // 角色的入场和退场单用实际秒。先靠近再开演，演完退到用户原来的方位。
