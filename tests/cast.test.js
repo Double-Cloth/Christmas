@@ -4,7 +4,7 @@ import { Group, Quaternion, Raycaster, Scene, Triangle } from 'three'
 import { basketPressure, terrain } from '../src/clearing.js'
 import { makeGifts } from '../src/gifts.js'
 import { makeContents } from '../src/contents.js'
-import { makeRound } from '../src/selection.js'
+import { makeRound, performances } from '../src/selection.js'
 import { untying } from '../src/story.js'
 import { flightHome } from '../src/homeward.js'
 import { homeBeat } from '../src/beats.js'
@@ -62,7 +62,7 @@ test('五位角色都具备独立关节、近景细节和动态拾取锚点',()=
   assert.equal(robin.wings.length,2)
 })
 
-test('叠化、回应和合影按实际摄影机补足面部细节，回到远景不重演姿势',()=>{
+test('回应和合影按实际摄影机补足面部细节，回到远景不重演姿势',()=>{
   run(80,16/9,{eye:v(0,90,0)})
   const pose=values()
   for(const a of Object.values(cast.actors)){
@@ -1591,8 +1591,9 @@ test('球鞋场边正反 60 Hz 绕过后盖、落脚不滑，左右射门都跟�
 
 test('三盒两张合影时五双眼睛都睁开并看向当帧的前镜片',()=>{
   const {packs,round,contents}=stageGift('camera')
-  for(const [slot,pack] of Object.entries(packs.boxes))for(const serial of [1,2]){
-    const gift={id:'camera',show:5.6,age:5.6+untying,action:'shutter',
+  // 同时检查合影队形站定后的旧采样点和推镜结束、允许按快门的第一帧。
+  for(const [slot,pack] of Object.entries(packs.boxes))for(const serial of [1,2])for(const show of [5.6,performances.camera.show]){
+    const gift={id:'camera',show,age:show+untying,action:'shutter',
       elapsed:.6,serial,slot,operation:serial,close:0,state:{}}
     const frame={story:null,time:7,round,gift,aspect:16/9,quality:1}
     packs.update(frame)
@@ -1656,8 +1657,8 @@ test('三种包装的演员合影避开翻盖，爪尖碰罩，六礼收起后�
       finite()
       return state
     }
-    for(const serial of [1,2]){
-      const photo=present('camera',5.6,'shutter',.6,serial)
+    for(const serial of [1,2])for(const show of [5.6,performances.camera.show]){
+      const photo=present('camera',show,'shutter',.6,serial)
       for(const actor of Object.values(cast.actors)){
         assert.ok(sight(actor,photo.photoEye)<.034)
         assert.deepEqual(actor.blink.toArray(),[0,0])
