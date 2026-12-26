@@ -1,5 +1,8 @@
 import { after, test } from 'node:test'
 import assert from 'node:assert/strict'
+import { Group } from 'three'
+import { growFir } from '../src/branches.js'
+import { makeCast } from '../src/cast/index.js'
 import { makeCamera } from '../src/camera.js'
 import { actorView, eyeOf } from '../src/cinematography.js'
 import { stage } from '../src/cast/staging.js'
@@ -38,6 +41,72 @@ function inspect(rig){
   }
   return views
 }
+
+test('正面和待机巡游留住老人、鹿与树梢，转至背面仍在雪坡和林线以内',()=>{
+  const tree=planTree()
+  growFir(tree)
+  const cast=makeCast(new Group(),{},tree),rig=makeCamera()
+  const p=v(),q=v()
+  for(const [w,h,room] of [[320,960,125],[390,844,125],[390,760,125],[280,320,125],[320,320,125],
+    [768,1024,78],[769,1000,78],[770,1000,78],[830,1000,78],[960,960,78],[1392,2000,78],[1366,768,78]]){
+    rig.resize(w,h,room)
+    cast.update({story:null,time:4.681,aspect:w/h,quality:1,seed:7177})
+    for(const yaw of [0,-.113,.113]){
+      rig.frame(yaw)
+      const star=v(0,10,0).project(rig.camera)
+      assert.ok(star.y<.969)
+      for(const actor of [cast.actors.deer,cast.actors.santa]){
+        const mats=actor.mat.uniforms.bones.value
+        let gap=1
+        for(const {geometry} of actor.blocks){
+          const {position,bone}=geometry.attributes
+          for(let i=0;i<bone.count;i++){
+            p.fromBufferAttribute(position,i).applyMatrix4(mats[bone.getX(i)])
+            if(bone.getZ(i))p.lerp(q.fromBufferAttribute(position,i).applyMatrix4(mats[bone.getY(i)]),bone.getZ(i))
+            gap=Math.min(gap,(1-Math.abs(p.project(rig.camera).x))*.5)
+          }
+        }
+        assert.ok(gap>(yaw?.007:.012),actor.name+' 在 '+w+'×'+h+' 距边 '+gap*w)
+      }
+    }
+    for(let i=0;i<24;i++){
+      rig.frame(i*Math.PI/12,rig.distance*1.37,-.32)
+      inspect(rig)
+      const {x,z}=rig.camera.position
+      assert.ok(Math.hypot(x,z)<26.01)
+    }
+  }
+})
+
+test('矮屏为底栏让位后恢复原仰角，手动拖转、缩放与复位仍可接管',()=>{
+  const rig=makeCamera()
+  const small=[320,240,121]
+  for(const first of [[770,1000,78],[1366,768,78],[390,844,125]])for(const pitch of [-.061,-.047,.217]){
+    rig.resize(...first)
+    rig.frame(.11,rig.distance,pitch)
+    const saved=rig.freeView()
+    for(const size of [small,[390,844,125],[769,1000,78],[1366,768,78],first]){
+      rig.resize(...size)
+      inspect(rig)
+    }
+    same(rig.freeView(),saved)
+    rig.resize(...small)
+    rig.drag(.16,.085)
+    rig.zoom(.87)
+    const manual=rig.freeView()
+    rig.resize(...first)
+    near(rig.freeView().pitch,manual.pitch)
+    near(rig.freeView().yaw,manual.yaw)
+    near(rig.state.radius,rig.distance*.87)
+    rig.resize(...small)
+    same(rig.freeView(),manual)
+    rig.reset(1)
+    rig.update(.15,1.15,false)
+    rig.resize(...first)
+    rig.update(2,3.15,false)
+    same(rig.view,rig.front())
+  }
+})
 
 test('背向靠近、退出和复位在远景叠化，每路镜头短弧连续，主机始终用于点选',()=>{
   for(const fps of [30,60,120])for(const size of sizes){
