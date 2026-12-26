@@ -97,13 +97,11 @@ static wstring pageUrl(const fs::path& path) {
     wstring url = escaped;
     int count = 0;
     auto args = CommandLineToArgvW(GetCommandLineW(), &count);
-    bool low = false, album = false;
+    bool album = false;
     for (int i = 1; i < count; i++) {
-        if (std::wstring_view(args[i]) == L"--low") low = true;
         if (std::wstring_view(args[i]) == L"--album") album = true;
     }
     LocalFree(args);
-    if (low) url += L"?quality=low";
     if (album) url += L"#album";
     return url;
 }

@@ -117,7 +117,7 @@ export function createFilm(canvas, camera, context) {
   const gl = renderer.getContext()
   const supported = gl.getInternalformatParameter(gl.RENDERBUFFER, hdr ? gl.RGBA16F : gl.RGBA8, gl.SAMPLES)
   const depth = gl.getInternalformatParameter(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, gl.SAMPLES)
-  let samples = Math.max(0, ...Array.from(supported || []).filter(n => n <= 4 && depth?.includes(n)))
+  const samples = Math.max(0, ...Array.from(supported || []).filter(n => n <= 4 && depth?.includes(n)))
   const limit=Math.min(renderer.capabilities.maxTextureSize,gl.getParameter(gl.MAX_RENDERBUFFER_SIZE))
   let lean=false
   const sceneBuffer = new T.WebGLRenderTarget(1, 1, {
@@ -196,10 +196,9 @@ export function createFilm(canvas, camera, context) {
     finally { renderer.setRenderTarget(last) }
   }
   function releaseBuffers() {
-    // 在旧上下文失效时解除离屏目标绑定，恢复时按单采样重新分配。
+    // 释放旧上下文的离屏目标，恢复时由 resize 按当前画质重新分配。
     for (const target of [sceneBuffer, glowA, glowB]) target.dispose()
     shadows.dispose()
-    samples=sceneBuffer.samples=0
   }
   return { renderer, render, resize, warm, releaseBuffers, shadows }
 }

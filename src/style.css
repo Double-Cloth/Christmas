@@ -173,7 +173,7 @@ button:active::after { opacity: 1; background: #e8f3ff16; }
   button:not(:active) :is(svg, span, small) { color: var(--warm); will-change: filter; transition: filter .19s; }
   button:not(:active) :is(span, small) { filter: brightness(var(--hover-light,1)); }
   button:hover:not(:active) :is(svg, span, small) { --hover-light: 1.1; }
-  #music[aria-pressed=true] svg { color: var(--gold); --hover-light: 1; }
+  #music[aria-pressed=true] svg, #quality[aria-pressed=false] svg { color: var(--gold); --hover-light: 1; }
 }
 :where(button,select,#seek):focus-visible {
   outline: 2px solid #ffe3ab; outline-offset: -2px;
@@ -189,6 +189,21 @@ button.panel:focus-visible {
 #controls svg { width: 21px; height: 21px; stroke-width: 1.86; }
 #music[aria-pressed=true] { color: var(--gold); }
 #music[aria-pressed=true] ellipse { fill: currentColor; }
+#quality[aria-pressed=false] { color: var(--gold); }
+#quality[aria-pressed=false] path:last-child,
+#quality[aria-pressed=true] path:not(:last-child) { display: none; }
+#quality::before {
+  content: attr(aria-description); position: absolute; pointer-events: none;
+  left: 50%; bottom: calc(100% + 14px + var(--lift, 0px)); transform: translateX(-50%);
+  width: max-content; max-width: min(208px, 70vw); padding: 7px 12px;
+  font: 400 13px/1.5 var(--ui); color: var(--warm); background: #0a1c33f5;
+  border: 1px solid var(--rim); border-radius: 13px; box-shadow: var(--shadow);
+  visibility: hidden;
+}
+#quality:focus-visible::before { visibility: visible; }
+@media (hover: hover) and (pointer: fine) {
+  #quality:hover::before { visibility: visible; }
+}
 #sound-off { stroke-width: 2.25; }
 #play svg, #pause path:last-child { fill: currentColor; stroke-width: .85; }
 #pause path:first-child { stroke-width: 2.5; }
@@ -203,7 +218,7 @@ button.panel:focus-visible {
   justify-content: center; flex-wrap: wrap; row-gap: 0;
 }
 #player {
-  max-width: calc(100% - 168px);
+  max-width: calc(100% - 215px);
   width: min(546px, 55vw); font-size: 14px; letter-spacing: .025em;
 }
 #player time { min-width: 38px; text-align: center; }
@@ -426,7 +441,7 @@ button.panel:focus-visible {
   .panel { font-size: 14px; letter-spacing: .025em; padding-block: 2px; }
   button.panel { padding-inline: 14px; gap: 8px; }
   #controls { gap: 1px; padding-inline: 3px; }
-  #player { width: min(510px,75vw); max-width: calc(100% - 154px); }
+  #player { width: min(510px,75vw); max-width: calc(100% - 199px); }
   #play small { padding-left: 8px; }
   #seek { margin: 0 2px 0 10px; }
   #skip { width: 48px; }
@@ -458,7 +473,7 @@ button.panel:focus-visible {
 }
 #player.stacked small { text-align: left; padding-left: 4px; }
 /* 以汉字的实际字宽给放大的时码预留空间。布局测量仍可在字库或内边距不同时补换行。 */
-@container (width <= calc(max(15ic, 258px) + 154px)) {
+@container (width <= calc(max(15ic, 258px) + 199px)) {
   #player { --wide: 1; max-width: none; width: 100%; }
 }
 @container (width < 15ic) {
@@ -494,14 +509,14 @@ button.panel:focus-visible {
   main { column-gap: 4px; }
   #play {
     display: grid; grid-template-columns: max-content minmax(0, max-content);
-    gap: 2px 6px; padding: 4px 8px; max-width: calc(100% - 154px); line-height: 1.08;
+    gap: 2px 6px; padding: 4px 8px; max-width: calc(100% - 191px); line-height: 1.08;
   }
   #play svg { grid-row: 1 / 3; }
   #play small { border: 0; padding: 0; }
-  @container (width < calc(6.25ic + 200px)) {
+  @container (width < calc(6.25ic + 245px)) {
     #play {
       display: flex; padding: 2px 5px; letter-spacing: 0; width: 168px;
-      max-width: calc(100% - 146px); row-gap: 1px;
+      max-width: calc(100% - 191px); row-gap: 1px;
     }
     #play span { order: -1; flex: 0 0 100%; word-break: keep-all; }
   }

@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { frameBudget, initialQuality, resolution } from '../src/quality.js'
+import { resolution } from '../src/quality.js'
+import { qualityControl } from '../src/controls.js'
 import { Group, PerspectiveCamera } from 'three'
 import { makeForest } from '../src/forest.js'
 import { makeClearing } from '../src/clearing.js'
@@ -21,11 +22,9 @@ test('默认设备初始化失败时尝试其他显卡，无 WebGL 2 时返回�
   assert.equal(graphicsContext({getContext:()=>null}),null)
 })
 
-test('硬件较弱时保守启动，像素同时受画质预算和硬件边长约束',()=>{
-  assert.equal(initialQuality({}),1)
-  assert.equal(initialQuality({hardwareConcurrency:4}),.7)
-  assert.equal(initialQuality({deviceMemory:2}),.7)
-  assert.equal(initialQuality({},'low'),.5)
+test('像素同时受画质预算和硬件边长约束',()=>{
+  assert.equal(resolution(1920,1080,1,1,4096),1)
+  assert.ok(resolution(1920,1080,1,.5,4096)<.51)
   for(const [w,h] of [[3840,2160],[800,600],[390,844],[8000,400]]){
     const ratio=resolution(w,h,3,.5,2048)
     assert.ok(w*h*ratio**2<=520001)
@@ -33,24 +32,26 @@ test('硬件较弱时保守启动，像素同时受画质预算和硬件边长�
   }
 })
 
-test('短暂停顿不降档，持续慢帧跨档降级，恢复需要连续空闲余量',()=>{
-  const budget=frameBudget()
-  let quality=1
-  function run(n,dt,idle=true){
-    for(let i=0;i<n;i++)quality=budget.sample(dt,quality,idle)
+test('新窗口始终为高画质，只有激活按钮才切换，图标状态与悬停说明同步',()=>{
+  class Button extends EventTarget {
+    setAttribute(name,value){this[name]=value}
   }
-  run(50,1/60)
-  run(1,.58)
-  assert.equal(quality,1)
-  run(25,1/18,false)
-  assert.equal(quality,.5)
-  run(800,1/60,false)
-  assert.equal(quality,.5)
-  run(300,1/60)
-  assert.equal(quality,.5)
-  budget.reset()
-  run(710,1/60)
-  assert.equal(quality,.7)
+  const button=new Button()
+  let actions=0
+  const quality=qualityControl(button,()=>actions++)
+  const state=()=>[quality(),button['aria-description'],button['aria-pressed']]
+  const full=[1,'当前为高画质，点击切换到低画质','false']
+  assert.equal(button.hidden,false)
+  assert.deepEqual(state(),full)
+  for(const event of ['focus','pointerenter','pointerdown'])button.dispatchEvent(new Event(event))
+  assert.deepEqual(state(),full)
+  button.dispatchEvent(new Event('click'))
+  assert.deepEqual(state(),[.5,'当前为低画质，点击切换到高画质','true'])
+  assert.equal(qualityControl(new Button(),()=>{})(),1)
+  assert.equal(quality(),.5)
+  button.dispatchEvent(new Event('click'))
+  assert.deepEqual(state(),full)
+  assert.equal(actions,2)
 })
 
 test('流畅档减少雪坡和林线三角形，切回后恢复，定镜不重复上传实例',()=>{

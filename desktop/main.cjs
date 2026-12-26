@@ -52,7 +52,6 @@ app.whenReady().then(async () => {
   win.on('restore',()=>win.webContents.send('minimize',false))
   ipcMain.once('scene-ready',()=>win.show())
   await win.loadFile(path.join(__dirname,'..','dist','index.html'),{
-    query:process.argv.includes('--low')?{quality:'low'}:{},
     hash:process.argv.includes('--album')?'album':'',
   })
 })

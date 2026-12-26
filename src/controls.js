@@ -23,7 +23,24 @@ function icon(button,second){
   two.toggleAttribute('hidden',!second)
 }
 
-export function controls(canvas,rig,tree,plan,ornaments,cast,gifts,contents,house,story) {
+// 画质只跟随本次窗口里的按钮操作，切换场景和重播都沿用当前选择。
+export function qualityControl(button,interact) {
+  let low=false
+  function sync(){
+    button.setAttribute('aria-description',low?'当前为低画质，点击切换到高画质':'当前为高画质，点击切换到低画质')
+    button.setAttribute('aria-pressed',String(low))
+  }
+  sync()
+  button.hidden=false
+  button.addEventListener('click',()=>{
+    interact()
+    low=!low
+    sync()
+  })
+  return ()=>low?.5:1
+}
+
+export function controls(canvas,rig,tree,plan,ornaments,cast,gifts,contents,house,story,review) {
   const picker=projector(rig.camera,plan,tree,ornaments,cast,gifts,contents,house,story)
   const audio=musicBox(),words=titles(rig,picker,contents)
   const {s}=story
@@ -337,6 +354,7 @@ export function controls(canvas,rig,tree,plan,ornaments,cast,gifts,contents,hous
   window.desktop?.onFullscreen(fullscreenUI)
   music.addEventListener('click',toggleMusic)
   soundUI()
+  const quality=review?()=>1:qualityControl(byId('quality'),interact)
   byId('reset').addEventListener('click',reset)
   fullscreen.addEventListener('click',toggleFullscreen)
 
@@ -623,6 +641,8 @@ export function controls(canvas,rig,tree,plan,ornaments,cast,gifts,contents,hous
     const main=!player.hidden?player:!back.hidden?back:play
     if(main!==player)main.classList.toggle('raised',main.offsetWidth>available)
     const bounds=main.getBoundingClientRect()
+    // 播放条或返回键换行时，画质提示要让出整行控件。
+    icons.style.setProperty('--lift',Math.max(0,tools.top-bounds.top)+'px')
     const lift=secondRow||!player.hidden&&(wide||player.classList.contains('raised'))
     const step=tools.height+parseFloat(frame.rowGap)
     const rail=innerHeight-tools.bottom+(lift?step:0)+Math.max(tools.height,main.offsetHeight)
@@ -766,6 +786,7 @@ export function controls(canvas,rig,tree,plan,ornaments,cast,gifts,contents,hous
       blink:blink?{id:blink.id,t:wall-blink.at}:null,feedback}
   }
   return {update,syncUI,measure,picker,audio,select,reset,clear,restart,skip,suspend,words,
+    get quality(){return quality()},
     get room(){return room},
     get actorRoom(){return actorRoom},
     get selection(){return selected},

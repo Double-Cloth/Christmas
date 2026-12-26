@@ -25,7 +25,7 @@ import { createFilm, graphicsContext } from './film.js'
 import { openAlbum } from './album.js'
 import { uniforms, smooth, wishLanding } from './shared.js'
 import { settings } from './settings.js'
-import { frameBudget, initialQuality, levels } from './quality.js'
+import { levels } from './quality.js'
 
 const canvas = document.querySelector('#night')
 const hint = document.querySelector('#hint')
@@ -100,11 +100,9 @@ async function start() {
   }
   const contents=makeContents(gifts,ctx)
   const localShadow=makeLocalShadow(film.renderer)
-  const ui=controls(canvas,rig,fir,plan,ornaments,cast,gifts,contents,house,story)
+  const ui=controls(canvas,rig,fir,plan,ornaments,cast,gifts,contents,house,story,review)
   const air=makeAtmosphere(scene,house,plan,ornaments.entries,ui.picker.banks)
-  const low=settings.quality==='low'||new URLSearchParams(location.search).get('quality')==='low'
-  const budget=frameBudget()
-  let quality=review?1:initialQuality(navigator,low?'low':'auto'),seed=null,options={},warmed=null
+  let quality=ui.quality,seed=null,options={},warmed=null
   let stillVersion=-1,stillHover,stillMotion,resizePending=false
   let viewWidth=0,viewHeight=0
   function fitProjection() {
@@ -115,11 +113,11 @@ async function start() {
   function aimGift(g,entry,reduced) {
     rig.direct(giftView(g,gifts.boxes[g.slot],contents.models[g.slot],entry,camera.aspect,reduced,entry,innerHeight))
   }
-  function resize() {
+  function resize(project=true) {
     if(innerWidth<1||innerHeight<1)return
     resizePending=false
     stillVersion=-1
-    fitProjection()
+    if(project)fitProjection()
     clearing.detail(quality)
     film.resize(innerWidth,innerHeight,quality)
   }
@@ -272,18 +270,16 @@ async function start() {
     const dt=(now-last)*.001
     last=now
     // 改写画布像素尺寸会清空上一帧，必须与新画面的绘制放在同一个回调里。
-    if(resizePending)resize()
+    // 单独切换画质只重建绘制缓冲和细节，保持当前镜头。暂停画面也要重画一次。
+    if(quality!==ui.quality){
+      quality=ui.quality
+      invalidate()
+      resize(resizePending)
+    }else if(resizePending)resize()
     if(!paint(Math.max(0,dt)))return
     if(warmed!==s.round&&(warmed===null||s.mode==='free')) {
       contents.warm(warmed===null)
       warmed=s.round
-    }
-    if(low||s.time<.42||resizing||s.paused||s.scrubbing)return
-    const next=budget.sample(dt,quality,s.mode==='free'&&!rig.moving)
-    if(next!==quality){
-      quality=next
-      resizePending=true
-      invalidate()
     }
   }
   let minimized=false, lost=false, resizing=0, warning=0, started=false
@@ -294,7 +290,6 @@ async function start() {
     ui.suspend(hidden)
     cancelAnimationFrame(pending)
     last=due=0
-    budget.reset()
     if(!hidden&&started){
       stillVersion=-1
       pending=requestAnimationFrame(frame)
@@ -315,7 +310,6 @@ async function start() {
     clearTimeout(warning)
     message.hidden=true
     lost=false
-    quality=Math.min(quality,.7)
     if(started) {
       resize()
       invalidate()
