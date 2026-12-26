@@ -8,7 +8,7 @@ import { setTimeout as delay } from 'node:timers/promises'
 import { Script } from 'node:vm'
 
 const marker='starfall-build.json'
-const licenses=['licenses/说明.txt','licenses/three.txt','licenses/OFL.txt','licenses/electron.txt']
+const licenses=['licenses/MIT.txt','licenses/说明.txt','licenses/three.txt','licenses/OFL.txt','licenses/electron.txt']
 const fonts=['serif','sans','ink','ink-text','wen','wen-text','round','round-text'].map(face=>'fonts/'+face+'.woff2')
 const digest=data=>createHash('sha256').update(data).digest('hex')
 const pathOf=name=>name.split('/').map(encodeURIComponent).join('/')

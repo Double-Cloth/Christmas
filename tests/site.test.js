@@ -25,7 +25,7 @@ async function fixture(t,embedded=false) {
     'assets/main.js':embedded?inline:'(()=>{})()',
     'fonts/serif.woff2':'wOF2甲','fonts/sans.woff2':'wOF2乙',
     ...Object.fromEntries(additional.map(file=>[file,'wOF2'+file])),
-    'licenses/OFL.txt':'许可','licenses/说明.txt':'说明',
+    'licenses/MIT.txt':'许可','licenses/OFL.txt':'许可','licenses/说明.txt':'说明',
     'licenses/electron.txt':'许可','licenses/three.txt':'许可',
   }
   if(!embedded)files['assets/s.css']=style
@@ -67,7 +67,7 @@ test('本机发布检查只使用动态端口，被占用或被系统保留时�
   })
   const hash=await assemble(root,commit,'Christmas')
   assert.ok(calls>=3)
-  assert.equal((await verifySite(root,commit,hash)).files.size,17)
+  assert.equal((await verifySite(root,commit,hash)).files.size,18)
 })
 
 test('端口重试有上限，非冲突错误直接上报，每次失败释放监听器',async t=>{

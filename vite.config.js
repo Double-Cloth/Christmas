@@ -1,4 +1,5 @@
 import { defineConfig } from 'vite'
+import { readFileSync } from 'node:fs'
 
 export default defineConfig({
   base: './',
@@ -13,6 +14,9 @@ export default defineConfig({
   plugins: [{
     name: 'starfall-offline',
     apply: 'build',
+    generateBundle(){
+      this.emitFile({type:'asset',fileName:'licenses/MIT.txt',source:readFileSync('LICENSE')})
+    },
     // 构建成单个普通脚本。双击本地 HTML 时无需跨源加载模块。
     transformIndexHtml(html) {
       return html

@@ -1,8 +1,8 @@
 星落圣诞夜
 
 冷杉、雪林、玻璃球、木屋、装饰物、纹理、效果着色器和八音盒旋律均为本项目创作。
-Three.js 的 MIT 许可见 three.txt。桌面应用使用 Electron，许可见 electron.txt。
-桌面版的 Chromium 第三方许可随运行时一起解压。
+本项目的 MIT 许可见构建产物中的 MIT.txt。Three.js 的 MIT 许可见 three.txt。
+分享版使用设备上的浏览器。完整版内置 Electron，许可见 electron.txt，Chromium 第三方许可随运行时一起解压。
 
 随附字体为下列字体的中文子集，使用 SIL Open Font License 1.1，完整许可见 OFL.txt。
 三组新字库分别将原稿用字、补充用字提取为 WOFF2，改用独立字族名。

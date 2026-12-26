@@ -5,6 +5,7 @@
   "type": "module",
   "description": "星落圣诞夜 · 一棵冷杉、六份礼物和一盏等你回家的灯",
   "author": "Double-Cloth",
+  "license": "MIT",
   "main": "desktop/main.cjs",
   "scripts": {
     "dev": "vite",
