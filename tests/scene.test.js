@@ -149,7 +149,17 @@ test('推镜中途拖动与放大不穿枝，退出后恢复原方位和距离',
       const eye = rig.camera.position
       assert.ok(Math.hypot(eye.x, eye.z) > span(eye.y) + .45)
       rig.leave(2)
-      rig.update(0, 3.9, false)
+      // 回程方位由手势决定。背向时须沿最短弧逐帧转回，不能在 1.9 秒内跨过半圈。
+      const arc = Math.abs(Math.atan2(Math.sin(rig.state.yaw + .396), Math.cos(rig.state.yaw + .396)))
+      const swing = Math.hypot(arc, rig.state.pitch + .047)
+      const end = 2 + (swing <= .545 ? 1.9 : swing / .207 + .7)
+      for (let t = 2; t < end && rig.moving; t += 1 / 60) {
+        rig.update(1 / 60, t, false)
+        const p = rig.camera.position
+        assert.ok(Math.hypot(p.x, p.z) > span(p.y) + .45)
+        assert.ok(p.y > terrain(p.x, p.z) + .4)
+      }
+      assert.ok(!rig.moving)
       assert.ok(Math.abs(rig.state.yaw + .396) < 1e-6)
       assert.ok(Math.abs(rig.state.radius - rig.distance) < 1e-6)
     }
@@ -178,7 +188,12 @@ test('巡游降速不影响直接拖动，松手余量与帧率无关，短途�
     rig.reset(3)
     rig.update(0, 4.6, false)
     assert.ok(rig.moving)
-    rig.update(0, 4.9, false)
+    // 约 132° 的转角按每秒至多 12° 走完整条短弧。
+    const minimum = 2.3 * 180 / Math.PI / 12
+    rig.update(0, 3 + minimum, false)
+    assert.ok(rig.moving)
+    rig.update(0, 4 + minimum, false)
+    assert.ok(!rig.moving)
     assert.deepEqual(rig.freeView(), rig.front())
   }
 })
