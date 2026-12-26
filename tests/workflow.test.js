@@ -75,14 +75,15 @@ test('检查、打包、部署、上网核验逐级成功，依赖 SHA 固定且
   const pack=jobs['package-windows']
   assert.equal(pack.needs,'ci')
   assert.equal(pack['runs-on'],'windows-latest')
-  assert.deepEqual(pack.steps.map(s=>s.run).filter(Boolean).slice(0,4),[install,
-    'node scripts/site.mjs verify "$env:SITE_HASH"','npm run package:win','node scripts/portable.mjs "$env:SITE_HASH"'])
+  assert.deepEqual(pack.steps.map(s=>s.run).filter(Boolean).slice(0,6),[install,
+    'node scripts/site.mjs verify "$env:SITE_HASH"','npm run package:win','node scripts/portable.mjs "$env:SITE_HASH"',
+    'npm run package:win:full','node scripts/portable.mjs "$env:SITE_HASH" --full'])
   const web=pack.steps.find(s=>s.uses?.includes('download-artifact@'))
   assert.equal(web.with.name,'${{ needs.ci.outputs.web_name }}')
   assert.equal(web.with.path,'dist/')
   assert.equal(web.with['digest-mismatch'],'error')
   assert.match(step('package-windows','checksum').run,/Get-FileHash -Algorithm SHA256/)
-  assert.equal(pack.steps.at(-1).with.path.trim(),'release/publish/starfall-noel-windows-x64.exe\nrelease/publish/SHA256SUMS.txt')
+  assert.equal(pack.steps.at(-1).with.path.trim(),assets.map(name=>'release/publish/'+name).join('\n'))
   assert.deepEqual(jobs['deploy-pages'].needs,['ci','package-windows'])
   assert.equal(jobs['deploy-pages'].environment.name,'github-pages')
   assert.equal(step('deploy-pages','config').with.enablement,false)
@@ -98,7 +99,7 @@ const repo='owner/SubFolder'
 // 直接取出 YAML 中的原始步骤。没有真实网络、凭据、磁盘写入或 gh 进程。
 async function execute(job,id,env,modules,fetch){
   const source=step(job,id).run.trim().match(/^node <<'NODE'\n([\s\S]+)\nNODE$/)[1]
-  const process={env:{GITHUB_SHA:current,GITHUB_REPOSITORY:repo,GITHUB_STEP_SUMMARY:'summary',...env}}
+  const process={env:{...workflow.env,GITHUB_SHA:current,GITHUB_REPOSITORY:repo,GITHUB_STEP_SUMMARY:'summary',...env}}
   const errors=[]
   await runInNewContext(source,{process,URL,Buffer,AbortSignal,fetch,
     require:name=>{assert.ok(Object.hasOwn(modules,name),'未授权依赖 '+name);return modules[name]},
@@ -119,7 +120,7 @@ async function guard({deployed=old,latest=old,online=old,status=200}={}){
     if(path.startsWith('releases?'))return latest?[[{draft:false,prerelease:false}]]:[[]]
     if(path==='git/ref/tags/v1')return {object:{type:'tag',sha:'tag'}}
     if(path==='git/tags/tag')return {object:{type:'commit',sha:latest}}
-    for(const [sha,result] of [[old,'ahead'],[newer,'behind'],['d'.repeat(40),'diverged']]){
+    for(const [sha,result] of [[old,'ahead'],[workflow.env.REWRITTEN_MAIN,'ahead'],[newer,'behind'],['d'.repeat(40),'diverged']]){
       if(path==='compare/'+sha+'...'+current+'?per_page=1')return {status:result}
     }
     throw new Error('意外的 API '+path)
@@ -147,6 +148,8 @@ async function guard({deployed=old,latest=old,online=old,status=200}={}){
 test('部署按成功环境记录而非分支最新提交排序，兼容首次开通与同轮重试',async()=>{
   await guard({deployed:null,latest:null,status:404})
   await guard()
+  const prior=workflow.env.ORIGINAL_MAIN
+  await guard({deployed:prior,latest:prior,online:prior})
   await guard({deployed:current,latest:current,online:current})
   await assert.rejects(guard({deployed:newer}),/拒绝回退/)
   await assert.rejects(guard({latest:newer}),/拒绝回退/)
@@ -172,6 +175,8 @@ test('发布仅在站点核验之后，不检出、不安装、不运行下载�
 
 const digest=bytes=>createHash('sha256').update(bytes).digest('hex')
 const file='starfall-noel-windows-x64.exe',sums='SHA256SUMS.txt'
+const full='starfall-noel-windows-x64-full.exe',zip='starfall-noel-offline.zip'
+const products=[file,full,zip],assets=[...products,sums]
 const expectedTag='v2.0.0-build.32-'+current.slice(0,12)
 const marker=Buffer.from(JSON.stringify({commit:current}))
 function portable(stamp){
@@ -207,9 +212,10 @@ function repository(){
       const sha=name==='v1'?state.latest:state.target
       return sha?[{ref:'refs/tags/'+name,object:{type:'commit',sha}}]:[]
     }
-    if(path==='compare/'+state.latest+'...'+current+'?per_page=1')return {status:state.latest===old?'ahead':'behind'}
+    const base=state.latest===workflow.env.ORIGINAL_MAIN?workflow.env.REWRITTEN_MAIN:state.latest
+    if(path==='compare/'+base+'...'+current+'?per_page=1')return {status:[old,workflow.env.REWRITTEN_MAIN].includes(base)?'ahead':'behind'}
     if(path==='releases/8/assets?per_page=100'){
-      if(state.assets.length===2&&state.lag>0){state.lag--;return [[]]}
+      if(state.assets.length===assets.length&&state.lag>0){state.lag--;return [[]]}
       return [state.assets.map(({bytes,...meta})=>meta)]
     }
     throw new Error('未预期的 API '+path)
@@ -249,14 +255,14 @@ function repository(){
         digest:'sha256:'+digest(bytes),browser_download_url:origin+'/releases/download/'+expectedTag+'/'+name})
     }else if(args[1]==='edit'&&args.includes('--notes-file')){
       assert.equal(state.release.draft,true)
-      assert.equal(state.assets.length,0)
-      state.writes.push('更新空草稿')
+      assert.ok(!state.assets.some(a=>a.name===sums))
+      state.writes.push('更新草稿')
       state.release.body=options.input
     }else if(args[1]==='edit'){
       assert.ok(args.includes('--draft=false')&&args.includes('--latest'))
       assert.equal(state.release.draft,true)
-      assert.equal(state.assets.length,2)
-      assert.ok(state.downloads>=2)
+      assert.equal(state.assets.length,assets.length)
+      assert.ok(state.downloads>=assets.length)
       if(state.stop==='发布')throw new Error('中断发布')
       state.writes.push('发布')
       state.target=current
@@ -265,13 +271,19 @@ function repository(){
     }else throw new Error('未预期的 CLI '+args.join(' '))
   }
   state.run=async(stamp=1)=>{
-    const exe=portable(stamp)
+    const archive=Buffer.alloc(64)
+    archive.writeUInt32LE(0x04034b50)
+    archive.writeUInt32LE(state.archiveStamp??1,16)
     let checks=0
-    files=new Map([[file,exe],[sums,Buffer.from(digest(exe)+'  '+file+'\n')]])
+    files=new Map([[file,portable(stamp)],[full,portable(stamp+100)],[zip,archive]])
+    const list=Buffer.from(products.map(name=>digest(files.get(name))+'  '+name+'\n').join(''))
+    files.set(sums,list)
+    if(state.corrupt)files.get(state.corrupt)[20]++
+    if(state.omit)files.delete(state.omit)
     if(state.badLocal)files.set(sums,Buffer.from('错误摘要'))
     await execute('release-windows','publish',{
       GITHUB_RUN_NUMBER:'32',GITHUB_RUN_ID:'105',GITHUB_SERVER_URL:'https://example.invalid',PACKAGE_DIR:'/artifact',
-      EXE_HASH:digest(exe),SITE_HASH:digest(marker),PAGE_URL:page,VERSION:'2.0.0'
+      SUMS_HASH:digest(list),SITE_HASH:digest(marker),PAGE_URL:page,VERSION:'2.0.0'
     },{
       'node:timers/promises':{setTimeout:async ms=>(state.waits??=[]).push(ms)},
       'node:path':posix,'node:crypto':{createHash},'node:child_process':{execFileSync},
@@ -291,24 +303,24 @@ function repository(){
   return state
 }
 
-test('先建同 SHA 的草稿，回读两份附件才发布，成品时间戳改变仍复用已发布版本',async()=>{
+test('先建同 SHA 的草稿，回读三种产物和清单才发布，成品时间戳改变仍复用已发布版本',async()=>{
   const state=repository()
   await state.run()
-  assert.deepEqual(state.writes,['草稿',file,sums,'发布'])
-  assert.equal(state.downloads,2)
+  assert.deepEqual(state.writes,['草稿',...assets,'发布'])
+  assert.equal(state.downloads,assets.length)
   const {body}=state.release
-  assert.ok([page,current,'未做代码签名','Get-FileHash',file].every(value=>body.includes(value)))
+  assert.ok([page,current,'未做代码签名','Get-FileHash',...assets].every(value=>body.includes(value)))
   await state.run(2)
-  assert.deepEqual(state.writes,['草稿',file,sums,'发布'])
-  assert.equal(state.downloads,4)
+  assert.deepEqual(state.writes,['草稿',...assets,'发布'])
+  assert.equal(state.downloads,2*assets.length)
   assert.ok(state.notes.join('').includes(state.assets[0].browser_download_url))
 })
 
 test('新草稿或上传的附件暂未列出时只重读，超时保留草稿且不重复创建',async()=>{
   const state=Object.assign(repository(),{unlisted:3,lag:2})
   await state.run()
-  assert.deepEqual(state.writes,['草稿',file,sums,'发布'])
-  assert.equal(state.downloads,2)
+  assert.deepEqual(state.writes,['草稿',...assets,'发布'])
+  assert.equal(state.downloads,assets.length)
   assert.deepEqual(state.waits,[500,1000,2000,500,1000])
 
   const stuck=Object.assign(repository(),{unlisted:100})
@@ -318,7 +330,7 @@ test('新草稿或上传的附件暂未列出时只重读，超时保留草稿�
   assert.equal(stuck.release.draft,true)
   stuck.unlisted=0
   await stuck.run()
-  assert.deepEqual(stuck.writes,['草稿',file,sums,'发布'])
+  assert.deepEqual(stuck.writes,['草稿',...assets,'发布'])
 })
 
 test('重跑已发布版本也要确认 Latest，等待更新时提供既有链接且不重传或改标签',async()=>{
@@ -347,7 +359,7 @@ test('单独重跑发布时即使缓存命中旧网页也必须匹配最近一�
   const state=repository()
   state.beforePublish=()=>{state.deployed=newer}
   await assert.rejects(state.run(),/最近成功的 Pages 部署/)
-  assert.deepEqual(state.writes,['草稿',file,sums])
+  assert.deepEqual(state.writes,['草稿',...assets])
   assert.equal(state.release.draft,true)
   assert.equal(state.latest,old)
   assert.ok(state.notes.join('').includes(newer))
@@ -364,14 +376,14 @@ test('最后核对站点期间草稿标记、目标或附件被修改时保留�
     const state=repository()
     state.beforePublish=()=>change(state)
     await assert.rejects(state.run(),reason)
-    assert.deepEqual(state.writes,['草稿',file,sums])
+    assert.deepEqual(state.writes,['草稿',...assets])
     assert.equal(state.release.draft,true)
     assert.equal(state.latest,old)
   }
 })
 
-test('草稿为空、仅有 EXE 或两份附件齐全时均可从中断处恢复，不覆盖原件',async()=>{
-  for(const stop of [file,sums,'发布']){
+test('任一产物或校验清单上传中断时均可恢复，保留已上传版本并重新计算清单',async()=>{
+  for(const stop of [...assets,'发布']){
     const state=repository()
     state.stop=stop
     await assert.rejects(state.run(),/中断/)
@@ -380,12 +392,39 @@ test('草稿为空、仅有 EXE 或两份附件齐全时均可从中断处恢复
     assert.equal(state.release.draft,true)
     state.stop=null
     await state.run(2)
-    const expected=stop===file?['草稿','更新空草稿',file,sums,'发布']:['草稿',file,sums,'发布']
+    const index=[...assets,'发布'].indexOf(stop)
+    const expected=['草稿',...assets,'发布']
+    if(index<2)expected.splice(index+1,0,'更新草稿')
     assert.deepEqual(state.writes,expected)
-    const [exe,checksum]=state.assets
-    assert.ok(exe.bytes.equals(portable(stop===file?2:1)))
-    assert.equal(checksum.bytes.toString(),digest(exe.bytes)+'  '+file+'\n')
+    const [light,bundled,,checksum]=state.assets
+    assert.ok(light.bytes.equals(portable(index===0?2:1)))
+    assert.ok(bundled.bytes.equals(portable(index<2?102:101)))
+    assert.equal(checksum.bytes.toString(),state.assets.slice(0,-1).map(a=>digest(a.bytes)+'  '+a.name+'\n').join(''))
   }
+})
+
+test('从重写前的最后一个正式版升级时，按对应的同树提交检查先后关系',async()=>{
+  const state=repository()
+  state.latest=workflow.env.ORIGINAL_MAIN
+  await state.run()
+  assert.equal(state.latest,current)
+  assert.deepEqual(state.writes,['草稿',...assets,'发布'])
+})
+
+test('任一产物缺失或被篡改均阻止创建草稿，续传拒绝混用不同的网页压缩包',async()=>{
+  for(const name of products){
+    for(const change of [{omit:name},{corrupt:name}]){
+      const state=Object.assign(repository(),change)
+      await assert.rejects(state.run(),/临时产物数量|校验清单损坏/)
+      assert.deepEqual(state.writes,[])
+    }
+  }
+  const state=Object.assign(repository(),{stop:zip})
+  await assert.rejects(state.run(),/中断上传/)
+  state.stop=null
+  state.archiveStamp=2
+  await assert.rejects(state.run(2),/同一份压缩包/)
+  assert.deepEqual(state.writes,['草稿',file,full])
 })
 
 test('阻止旧站点、更新的 Latest、错误标签、损坏附件和不完整正式版，失败时不做写入',async()=>{
@@ -400,10 +439,12 @@ test('阻止旧站点、更新的 Latest、错误标签、损坏附件和不完�
   const state=repository()
   await state.run()
   state.writes=[]
-  const [exe,checksum]=state.assets
-  exe.bytes[170]++
-  await assert.rejects(state.run(),/远端下载内容损坏/)
-  exe.bytes[170]--
+  const [exe,,,checksum]=state.assets
+  for(const asset of state.assets){
+    asset.bytes[20]^=1
+    await assert.rejects(state.run(),/远端下载内容损坏/)
+    asset.bytes[20]^=1
+  }
   state.assets.push(checksum)
   await assert.rejects(state.run(),/多余或重名/)
   state.assets=[exe]

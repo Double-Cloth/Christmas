@@ -14,6 +14,9 @@ concurrency:
 
 env:
   NODE_VERSION: '26.13.0'
+  # 历史重写前后，以下两个提交具有完全相同的文件树。只映射这一个旧发布点。
+  ORIGINAL_MAIN: '28c9c2177159fd646ddf334b18693826236a06fa'
+  REWRITTEN_MAIN: '6088744d65ffad1d57767d381f8f4e12f7807bb1'
 
 jobs:
   ci:
@@ -81,7 +84,7 @@ jobs:
           retention-days: 7
 
   package-windows:
-    name: 打包并拆验 Windows x64 便携版
+    name: 打包并拆验分享版、完整版和离线网页
     needs: ci
     if: >-
       github.event_name == 'push' && !github.event.deleted && !github.event.forced && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && needs.ci.outputs.production == 'true'
@@ -93,7 +96,7 @@ jobs:
       SITE_HASH: ${{ needs.ci.outputs.site_hash }}
     outputs:
       windows_name: ${{ steps.checksum.outputs.windows_name }}
-      exe_hash: ${{ steps.checksum.outputs.exe_hash }}
+      sums_hash: ${{ steps.checksum.outputs.sums_hash }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -113,26 +116,39 @@ jobs:
       - run: node scripts/site.mjs verify "$env:SITE_HASH"
       - run: npm run package:win
       - run: node scripts/portable.mjs "$env:SITE_HASH"
+      - run: npm run package:win:full
+      - run: node scripts/portable.mjs "$env:SITE_HASH" --full
       - name: 为实际下载文件名生成 SHA256 校验清单
         id: checksum
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $name = 'starfall-noel-windows-x64.exe'
-          $source = Get-Item -LiteralPath 'release/星落圣诞夜.exe'
-          if ($source.Length -le 0) { throw '便携版为空' }
+          $names = [ordered]@{
+            'starfall-noel-windows-x64.exe' = '星落圣诞夜.exe'
+            'starfall-noel-windows-x64-full.exe' = '星落圣诞夜-完整版.exe'
+            'starfall-noel-offline.zip' = '星落圣诞夜-离线网页.zip'
+          }
           $folder = New-Item -ItemType Directory -Path 'release/publish'
-          $digest = (Get-FileHash -Algorithm SHA256 -LiteralPath $source.FullName).Hash.ToLowerInvariant()
-          Copy-Item -LiteralPath $source.FullName -Destination (Join-Path $folder.FullName $name)
-          [System.IO.File]::WriteAllText((Join-Path $folder.FullName 'SHA256SUMS.txt'), "$digest  $name`n", [System.Text.Encoding]::ASCII)
+          $lines = foreach ($name in $names.Keys) {
+            $source = Get-Item -LiteralPath (Join-Path 'release' $names[$name])
+            if ($source.Length -le 0) { throw "空文件 $name" }
+            $digest = (Get-FileHash -Algorithm SHA256 -LiteralPath $source.FullName).Hash.ToLowerInvariant()
+            Copy-Item -LiteralPath $source.FullName -Destination (Join-Path $folder.FullName $name)
+            "$digest  $name`n"
+          }
+          $sums = Join-Path $folder.FullName 'SHA256SUMS.txt'
+          [System.IO.File]::WriteAllText($sums, ($lines -join ''), [System.Text.Encoding]::ASCII)
+          $hash = (Get-FileHash -Algorithm SHA256 -LiteralPath $sums).Hash.ToLowerInvariant()
           "windows_name=windows-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT" >> $env:GITHUB_OUTPUT
-          "exe_hash=$digest" >> $env:GITHUB_OUTPUT
-          Write-Output "已核实 Windows x64 便携版，长度 $($source.Length)，SHA256 $digest"
+          "sums_hash=$hash" >> $env:GITHUB_OUTPUT
+          Write-Output $lines
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ${{ steps.checksum.outputs.windows_name }}
           path: |
             release/publish/starfall-noel-windows-x64.exe
+            release/publish/starfall-noel-windows-x64-full.exe
+            release/publish/starfall-noel-offline.zip
             release/publish/SHA256SUMS.txt
           if-no-files-found: error
           compression-level: 0
@@ -181,7 +197,8 @@ jobs:
             if(!/^[0-9a-f]{40}$/.test(previous))throw new Error(label+' 缺少有效提交')
             console.log(label,previous)
             if(previous===sha)return
-            const status=api('compare/'+previous+'...'+sha+'?per_page=1').status
+            const base=previous===process.env.ORIGINAL_MAIN?process.env.REWRITTEN_MAIN:previous
+            const status=api('compare/'+base+'...'+sha+'?per_page=1').status
             if(status!=='ahead')throw new Error('拒绝回退或分叉部署，'+label+' '+previous+'，本次 '+sha+' '+status)
           }
           // 历史中会有本次进行中的记录，也可能有已经变为 inactive 的成功部署。
@@ -204,7 +221,7 @@ jobs:
             check(ref.sha,'当前 Latest')
             latest=release.html_url+'（'+ref.sha+'）'
           }
-          appendFileSync(summary,'\n部署前的 Windows 最新版为 '+latest+'。\n')
+          appendFileSync(summary,'\n部署前的正式版为 '+latest+'。\n')
           async function inspect(){
             const url=new URL('starfall-build.json',BASE_URL.replace(/\/?$/,'/'))
             if(url.protocol!=='https:')throw new Error('站点必须启用 HTTPS')
@@ -227,7 +244,7 @@ jobs:
       - name: 标明部署阻塞及可用的打包结果
         if: failure()
         run: |
-          echo "部署未完成。请核查套餐、Pages 来源、环境规则和版本顺序。检查与 Windows 打包已通过，临时产物保留 7 天，正式发布已阻止。" >> "$GITHUB_STEP_SUMMARY"
+          echo "部署未完成。请核查套餐、Pages 来源、环境规则和版本顺序。检查与三种产物打包已通过，临时产物保留 7 天，正式发布已阻止。" >> "$GITHUB_STEP_SUMMARY"
 
   verify-pages:
     name: 核查实际站点与原始构建的每个文件
@@ -255,10 +272,10 @@ jobs:
         run: echo "已逐文件核实 $PAGE_URL 对应提交 $GITHUB_SHA。" >> "$GITHUB_STEP_SUMMARY"
       - name: 标明线上校验失败的版本
         if: failure()
-        run: echo "$PAGE_URL 的部署已完成，尚未确认线上文件对应 $GITHUB_SHA，Windows 正式版维持原状。" >> "$GITHUB_STEP_SUMMARY"
+        run: echo "$PAGE_URL 的部署已完成，尚未确认线上文件对应 $GITHUB_SHA，正式版维持原状。" >> "$GITHUB_STEP_SUMMARY"
 
   release-windows:
-    name: 核验并发布同一提交的 Windows 便携版
+    name: 核验并发布分享版、完整版和离线网页
     needs: [ci, package-windows, deploy-pages, verify-pages]
     if: >-
       github.event_name == 'push' && !github.event.deleted && !github.event.forced && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && needs.ci.outputs.production == 'true'
@@ -281,7 +298,7 @@ jobs:
           PACKAGE_DIR: ${{ runner.temp }}/publish
           VERSION: ${{ needs.ci.outputs.version }}
           SITE_HASH: ${{ needs.ci.outputs.site_hash }}
-          EXE_HASH: ${{ needs.package-windows.outputs.exe_hash }}
+          SUMS_HASH: ${{ needs.package-windows.outputs.sums_hash }}
           PAGE_URL: ${{ needs.deploy-pages.outputs.page_url }}
         run: |
           node <<'NODE'
@@ -290,13 +307,15 @@ jobs:
           const {createHash}=require('node:crypto')
           const {join}=require('node:path')
           const {GITHUB_REPOSITORY:repo,GITHUB_SHA:sha,GITHUB_RUN_NUMBER:number,GITHUB_RUN_ID:run,
-            GITHUB_STEP_SUMMARY:summary,GITHUB_SERVER_URL:server,PACKAGE_DIR:dir,EXE_HASH,SITE_HASH,
+            GITHUB_STEP_SUMMARY:summary,GITHUB_SERVER_URL:server,PACKAGE_DIR:dir,SUMS_HASH,SITE_HASH,
             PAGE_URL:page,VERSION:version}=process.env
-          const exe='starfall-noel-windows-x64.exe',sums='SHA256SUMS.txt'
+          const share='starfall-noel-windows-x64.exe',full='starfall-noel-windows-x64-full.exe'
+          const zip='starfall-noel-offline.zip',sums='SHA256SUMS.txt'
+          const products=[share,full,zip],names=[...products,sums]
           const tag='v'+version+'-build.'+number+'-'+sha.slice(0,12)
           const root='repos/'+repo+'/'
           const hash=data=>createHash('sha256').update(data).digest('hex')
-          const checksum=digest=>Buffer.from(digest+'  '+exe+'\n','ascii')
+          const checksum=meta=>Buffer.from(products.map(name=>meta[name].digest+'  '+name+'\n').join(''),'ascii')
           const note=line=>{console.log(line);appendFileSync(summary,line+'\n\n')}
           function check(ok,message){if(!ok)throw new Error(message)}
           function gh(args,input){
@@ -356,19 +375,29 @@ jobs:
             check(deployed===sha,'最近成功的 Pages 部署为 '+(deployed||'未知')+'，与本次提交不符，停止发布')
             const prior=latest()
             if(prior&&prior.commit!==sha){
-              const comparison=api('compare/'+prior.commit+'...'+sha+'?per_page=1')
+              const base=prior.commit===process.env.ORIGINAL_MAIN?process.env.REWRITTEN_MAIN:prior.commit
+              const comparison=api('compare/'+base+'...'+sha+'?per_page=1')
               check(comparison.status==='ahead','Latest 已更新或历史分叉，停止发布')
             }
           }
-          function localFile(){
+          function localFiles(){
             const entries=readdirSync(dir,{withFileTypes:true})
-            check(entries.length===2&&entries.every(e=>e.isFile()&&[exe,sums].includes(e.name)),'临时产物数量或类型异常')
-            const data=readFileSync(join(dir,exe))
-            check(data.length>=64&&data.readUInt16LE()===0x5a4d,'便携版缺少 Windows 文件头')
-            const pe=data.readUInt32LE(60)
-            check(pe>=64&&pe+26<=data.length&&data.readUInt32LE(pe)===0x4550,'便携版缺少 PE 头')
-            check(hash(data)===EXE_HASH&&readFileSync(join(dir,sums)).equals(checksum(EXE_HASH)),'便携版或校验清单损坏')
-            return data.length
+            check(entries.length===names.length&&entries.every(e=>e.isFile()&&names.includes(e.name)),'临时产物数量或类型异常')
+            const meta={}
+            for(const name of products){
+              const data=readFileSync(join(dir,name))
+              if(name===zip){
+                check(data.length>22&&data.readUInt32LE()===0x04034b50,'离线网页缺少 ZIP 头')
+              }else{
+                check(data.length>=64&&data.readUInt16LE()===0x5a4d,'缺少 Windows 文件头 '+name)
+                const pe=data.readUInt32LE(60)
+                check(pe>=64&&pe+26<=data.length&&data.readUInt32LE(pe)===0x4550,'缺少 PE 头 '+name)
+              }
+              meta[name]={size:data.length,digest:hash(data)}
+            }
+            const list=readFileSync(join(dir,sums))
+            check(hash(list)===SUMS_HASH&&list.equals(checksum(meta)),'产物或校验清单损坏')
+            return meta
           }
           const verified=new Set()
           // 写入只执行一次。列表、附件和 Latest 索引可能比创建响应晚，等只读结果追上。
@@ -382,13 +411,13 @@ jobs:
             }
             return value
           }
-          function inspect(release,size,digest){
+          function inspect(release,meta){
+            const list=checksum(meta)
             const assets=api('releases/'+release.id+'/assets?per_page=100',true)
             const present=new Map()
             for(const asset of assets){
-              check([exe,sums].includes(asset.name)&&!present.has(asset.name),'远端附件多余或重名')
-              const length=asset.name===exe?size:checksum(digest).length
-              const expected=asset.name===exe?digest:hash(checksum(digest))
+              check(names.includes(asset.name)&&!present.has(asset.name),'远端附件多余或重名')
+              const {size:length,digest:expected}=asset.name===sums?{size:list.length,digest:hash(list)}:meta[asset.name]
               check(asset.state==='uploaded'&&asset.size===length,'远端附件状态或长度异常 '+asset.name)
               check(!asset.digest||asset.digest==='sha256:'+expected,'远端附件摘要异常 '+asset.name)
               const key=asset.id+'-'+expected
@@ -403,63 +432,68 @@ jobs:
           }
           async function publish(){
             check(/^\d+\.\d+\.\d+([+-][A-Za-z0-9.-]+)?$/.test(version)&&/^[a-f0-9]{40}$/.test(sha),'版本或提交格式不符')
-            const length=localFile()
+            const local=localFiles()
             await guard()
             const link=server+'/'+repo+'/commit/'+sha
-            const mark=(bytes,hash)=>'<!-- starfall:'+run+':'+sha+':'+bytes+':'+hash+' -->'
-            const stamp=mark(length,EXE_HASH)
+            // 每份产物各自记录长度和摘要，绑定本轮同一份网页清单。
+            const mark=meta=>'<!-- starfall:'+run+':'+sha+':'+SITE_HASH+':'+JSON.stringify(meta)+' -->'
             const body=['《星落圣诞夜》 '+tag,'[提交 '+sha+']('+link+') · [打开网页版]('+page+')',
-              '下载 '+exe+' 和 '+sums+' 到同一目录。Windows x64 分享版使用已安装的 Edge 或 Chrome，当前未做代码签名。',
-              '先在该目录打开 PowerShell，运行下列命令，将 Hash 与校验清单中同名文件的 SHA256 逐字比对。相符后再双击运行。',
-              '    Get-FileHash -Algorithm SHA256 .\\'+exe,stamp].join('\n\n')
+              '按运行环境选择一个文件即可。两款 Windows 程序均未做代码签名。',
+              '- **分享版** `'+share+'` 适用于 Windows 10/11 x64，使用系统 tar.exe 和已安装的浏览器，无需 .NET。\n'+
+              '- **完整版** `'+full+'` 适用于 Windows x64，内置 Electron，无需另装浏览器。\n'+
+              '- **离线网页** `'+zip+'` 完整解压后，使用浏览器打开 `index.html`。',
+              '下载 `'+sums+'` 后，在 PowerShell 中运行以下命令，核对所下载文件的 SHA256。',
+              '    Get-FileHash -Algorithm SHA256 .\\starfall-noel-*',mark(local)].join('\n\n')
             let release=findRelease()
             if(!release){
               gh(['release','create',tag,'--repo',repo,'--target',sha,'--draft','--title','星落圣诞夜 '+tag,'--notes-file','-'],body)
               release=await confirm(findRelease,r=>!!r)
               check(release?.draft,'未找到刚创建的草稿，请核对草稿读取权限和版本列表，不要重复创建')
             }
-            const marker=release.body?.match(/<!-- starfall:(\d+):([0-9a-f]{40}):(\d+):([0-9a-f]{64}) -->/)
-            check(marker&&marker[1]===run&&marker[2]===sha,'同名草稿或版本缺少本次运行标记')
-            let size=Number(marker[3]),digest=marker[4]
-            check(Number.isSafeInteger(size)&&size>0,'已有版本长度异常')
-            let assets=inspect(release,size,digest)
+            const marker=release.body?.match(/<!-- starfall:(\d+):([0-9a-f]{40}):([0-9a-f]{64}):(.+) -->/)
+            check(marker&&marker[1]===run&&marker[2]===sha&&marker[3]===SITE_HASH,'同名草稿或版本缺少本次运行标记')
+            const meta=JSON.parse(marker[4])
+            check(Object.keys(meta).length===products.length&&products.every(name=>
+              Number.isSafeInteger(meta[name]?.size)&&meta[name].size>0&&/^[a-f0-9]{64}$/.test(meta[name].digest)),
+              '已有版本的产物清单异常')
+            let assets=inspect(release,meta)
             if(release.draft){
-              // 整轮重跑可能只改变打包时间。已有 EXE 以经过下载核验的原摘要为准。
-              if(!assets.has(exe)){
-                if(digest!==EXE_HASH||size!==length){
-                  check(!assets.size,'草稿只有校验清单且与本次成品不符')
-                  gh(['release','edit',tag,'--repo',repo,'--notes-file','-'],release.body.replace(marker[0],stamp))
-                  const edited=await confirm(findRelease,r=>r?.body?.includes(stamp))
-                  check(edited?.draft&&edited.id===release.id&&edited.body.includes(stamp),'空草稿标记更新失败')
-                  size=length
-                  digest=EXE_HASH
-                }
-                gh(['release','upload',tag,join(dir,exe),'--repo',repo])
+              // 重跑时 EXE 的构建时间可能变化，只更新尚未上传的部分，保留已验证的原件。
+              if(assets.has(share)!==assets.has(zip))check(meta[zip].digest===local[zip].digest,'分享版和离线 ZIP 不属于同一份压缩包')
+              for(const name of products)if(!assets.has(name))meta[name]=local[name]
+              const stamp=mark(meta)
+              if(marker[0]!==stamp){
+                check(!assets.has(sums),'草稿已有不同的校验清单')
+                gh(['release','edit',tag,'--repo',repo,'--notes-file','-'],release.body.replace(marker[0],stamp))
+                const edited=await confirm(findRelease,r=>r?.body?.includes(stamp))
+                check(edited?.draft&&edited.id===release.id&&edited.body.includes(stamp),'草稿标记更新失败')
               }
-              if(!assets.has(sums)){
-                writeFileSync(join(dir,sums),checksum(digest))
-                gh(['release','upload',tag,join(dir,sums),'--repo',repo])
+              for(const name of names){
+                if(assets.has(name))continue
+                if(name===sums)writeFileSync(join(dir,sums),checksum(meta))
+                gh(['release','upload',tag,join(dir,name),'--repo',repo])
               }
-              assets=await confirm(()=>inspect(release,size,digest),files=>files.size===2)
-              check(assets.size===2,'草稿附件尚未完整')
+              assets=await confirm(()=>inspect(release,meta),files=>files.size===names.length)
+              check(assets.size===names.length,'草稿附件尚未完整')
               await guard()
               const ready=findRelease()
               check(ready?.draft&&ready.id===release.id,'草稿身份发生变化')
-              // 站点和版本复核期间，维护者也可能编辑草稿。只发布刚刚验过的那两份附件。
-              check(ready.body?.includes(mark(size,digest)),'草稿的运行标记已变化')
-              const confirmed=inspect(ready,size,digest)
-              check(confirmed.size===2&&[exe,sums].every(name=>confirmed.get(name).id===assets.get(name).id),
+              check(ready.body?.includes(stamp),'草稿的运行标记已变化')
+              const confirmed=inspect(ready,meta)
+              check(confirmed.size===names.length&&names.every(name=>confirmed.get(name).id===assets.get(name).id),
                 '草稿附件发生变化，停止发布')
               gh(['release','edit',tag,'--repo',repo,'--draft=false','--latest'])
               release=await confirm(findRelease,r=>r&&!r.draft)
               check(release&&!release.draft&&release.id===ready.id,'发布后未确认正式版状态')
-              assets=inspect(release,size,digest)
+              assets=inspect(release,meta)
             }
-            check(assets.size===2,'正式版附件不完整，禁止覆盖')
-            const download=assets.get(exe).browser_download_url
-            check(download?.endsWith('/'+exe)&&release.html_url,'无法取得发布或下载地址')
-            note('已核实提交 '+sha+'，Windows x64 便携版 SHA256 为 '+digest+'。')
-            note('[网页版]('+page+') · [正式版 '+tag+']('+release.html_url+') · [下载 EXE]('+download+')')
+            check(assets.size===names.length,'正式版附件不完整，禁止覆盖')
+            note('[网页版]('+page+') · [正式版 '+tag+']('+release.html_url+')')
+            for(const name of names){
+              const download=assets.get(name).browser_download_url
+              check(download?.endsWith('/'+name)&&release.html_url,'无法取得发布或下载地址')
+              note('['+name+']('+download+')'+(name===sums?'':' · SHA256 '+meta[name].digest))
+            }
             // 如果上次发布已成功写入但 Latest 尚未更新，重试也不能忽略这一步。
             const top=await confirm(latest,r=>r?.release.id===release.id)
             check(top?.release.id===release.id,'未确认 Latest 指向本次正式版，请复核发布列表。已保留原附件和标签')
@@ -472,7 +506,7 @@ jobs:
             }catch{note('无法确认最近的 Pages 部署，请查看环境记录。')}
             try{
               const now=latest()
-              note(now?'当前 Latest 为 '+now.release.html_url+'，提交 '+now.commit+'。':'当前没有已发布的 Windows 正式版。')
+              note(now?'当前 Latest 为 '+now.release.html_url+'，提交 '+now.commit+'。':'当前没有已发布的正式版。')
             }catch{note('无法确认当前 Latest，请查看仓库的发布列表。')}
             process.exitCode=1
           })
@@ -481,4 +515,4 @@ jobs:
         if: failure() && steps.publish.outcome == 'skipped'
         env:
           PAGE_URL: ${{ needs.deploy-pages.outputs.page_url }}
-        run: echo "$PAGE_URL 已上线 $GITHUB_SHA，Windows 产物下载失败，正式版未变。若产物已过期请重跑整轮。" >> "$GITHUB_STEP_SUMMARY"
+        run: echo "$PAGE_URL 已上线 $GITHUB_SHA，发布产物下载失败，正式版未变。若产物已过期请重跑整轮。" >> "$GITHUB_STEP_SUMMARY"
