@@ -2,7 +2,7 @@ import { after, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { Group } from 'three'
 import { makeCamera } from '../src/camera.js'
-import { actorView, eyeOf, giftView, storyView, veilAt, wishView } from '../src/cinematography.js'
+import { actorView, entryTime, storyEntry, eyeOf, giftView, storyView, veilAt, wishView } from '../src/cinematography.js'
 import { growFir, trunkHeight, trunkPoint, trunkTime } from '../src/branches.js'
 import { gifts, planTree, stringLights } from '../src/layout.js'
 import { along, blocking } from '../src/cast/blocking.js'
@@ -52,7 +52,7 @@ test('生长逆函数、树梢与积雪的绝对时序，父枝在承重前长�
   assert(snow.every(bank=>bank.begin>18))
 })
 
-test('横竖四档、两侧和背面入镜。九幕定位可逆，遮挡剪接与终点全景一致',()=>{
+test('横竖四档、两侧和背面入镜。九幕定位可逆，单镜头连续抵达终点全景',()=>{
   const rig=makeCamera()
   for(const [w,h] of sizes) {
     rig.resize(w,h)
@@ -64,95 +64,77 @@ test('横竖四档、两侧和背面入镜。九幕定位可逆，遮挡剪接�
       for(let i=0;i<=80*24;i++)verify(view(i/24))
       assert.deepEqual(view(41.747),a)
       assert.deepEqual(view(80),front)
-      assert.deepEqual(view(0),base)
-      assert(Math.abs(veilAt(5,angle))>.99&&Math.abs(veilAt(54.2,angle))>.99)
-      if(angle===Math.PI)assert(Math.abs(veilAt(1.17,angle))>.99)
-      let soft=0
+      assert.deepEqual(storyView(0,base,front,w/h,false,h,78,0),base)
+      assert.deepEqual(view(0),storyEntry(base,front))
       for(let i=0;i<=80*8;i++){
-        const shot=storyView(i/8,base,front,w/h,true)
-        verify(shot)
-        if(shot.dissolve) {
-          soft++
-          verify(shot.dissolve.view)
+        const t=i/8
+        assert.equal(veilAt(t,angle),0)
+        for(const reduced of [true,false]){
+          const shot=storyView(t,base,front,w/h,reduced,h)
+          verify(shot)
+          assert.ok(!shot.dissolve)
+          assert.equal(shot.roll??0,0)
         }
       }
-      assert(soft>30)
     }
   }
 })
 
-test('减少动态时每个机位锁定视场、移轴和视线，叠化两路均不漂移',()=>{
+test('常规和减动从同一视角出发，不遮挡、不叠化，减动保留更多视野与接管空间',()=>{
   const rig=makeCamera()
-  function check(a,b,t){
-    for(const key of ['fov','radius','pitch','yaw','macro','focus','roll','shift']){
-      if((a[key]??0)!==(b[key]??0))assert.fail(`第 ${t} 秒的 ${key} 改变 ${a[key]} → ${b[key]}`)
-    }
-    assert.ok(a.aim.equals(b.aim))
-  }
-  for(const [width,height,room] of [[568,320,64],[568,320,77],[844,390,77],[390,844,149],[1366,768,78]]){
-    rig.resize(width,height,room)
-    rig.frame(Math.PI)
-    const base=rig.freeView(),front=rig.front()
-    const sample=t=>storyView(t,base,front,width/height,true,height,room)
-    for(const hz of [30,60,120]){
-      let previous=sample(0),edits=0
-      assert.deepEqual(previous,base)
-      for(let i=1;i<=100*hz;i++){
-        const t=.8*i/hz,current=sample(t)
-        if(current.dissolve&&!previous.dissolve){
-          edits++
-          check(current.dissolve.view,previous,t)
-        }else{
-          check(current,previous,t)
-          if(current.dissolve){
-            check(current.dissolve.view,previous.dissolve.view,t)
-            assert.ok(current.dissolve.weight<previous.dissolve.weight)
-          }
-        }
-        previous=current
+  for(const [w,h,room]of storySizes){
+    rig.resize(w,h,room)
+    for(const angle of [0,1.38,Math.PI,-1.227]){
+      rig.frame(angle)
+      const base=rig.freeView(),front=rig.front()
+      const sample=(t,reduced)=>storyView(t,base,front,w/h,reduced,h,room)
+      for(const t of [0,1.17,3.4,5,7,10.7,15,23.9,24.26,26.4,29.31,33.85,39.89,41.747,46.1,52.17,54.2,64,72.2,76.19,80]){
+        const full=sample(t,false),quiet=sample(t,true)
+        verify(full)
+        verify(quiet)
+        assert.ok(!full.dissolve&&!quiet.dissolve)
+        assert.equal(veilAt(t,angle),0)
+        assert.equal(veilAt(t,angle,true),0)
+        assert.ok(quiet.fov>=full.fov-1e-6)
+        assert.ok((quiet.macro??0)<=(full.macro??0))
+        assert.ok(quiet.aim.equals(full.aim))
+        assert.deepEqual(sample(t,true),quiet)
       }
-      assert.ok(edits>30)
-      assert.deepEqual(previous,front)
+      assert.deepEqual(sample(0,true),storyEntry(base,front))
+      assert.deepEqual(sample(80,true),front)
     }
   }
 })
 
-test('主片按实际秒检查角速度和机位连续性，剪接两端停稳，星签落定后再退',()=>{
+test('主片按实际秒逐帧检查单机轨迹，跨场帧也满足原有四项速度上限',()=>{
   const rig=makeCamera()
   for(const [w,h] of [[1366,768],[390,844],[320,960],[568,320]]){
     rig.resize(w,h)
-    for(const [rate,angle] of [[30,Math.PI],[60,0],[120,1.38]]){
+    for(const [rate,angle] of [[30,Math.PI],[60,0],[120,1.38]])for(const reduced of [false,true]){
       rig.frame(angle)
       const base=rig.freeView(),front=rig.front()
-      const sample=t=>storyView(t,base,front,w/h,false,h)
-      let previous=sample(0)
-      let fades=0
-      for(let i=1;i<=100*rate;i++){
-        const t=.8*i/rate,view=sample(t)
-        const cut=!!view.dissolve
-        if(cut&&!previous.dissolve)fades++
-        if(cut){
-          assert.ok(!view.dissolve.view.dissolve)
-          if(previous.dissolve)assert.ok(previous.dissolve.weight>view.dissolve.weight)
-        }else if(!previous.dissolve&&Math.abs(veilAt(t,angle))<.999) {
-          const turn=Math.hypot(view.yaw-previous.yaw,view.pitch-previous.pitch)*rate
-          assert.ok(turn<.355,`${w}×${h} 第 ${t} 秒角速度 ${turn}`)
-          assert.ok(view.aim.distanceTo(previous.aim)*rate<3.85,`目标点突变 ${t}`)
-          assert.ok(Math.abs(view.radius-previous.radius)*rate<9.8,`镜头突变 ${t}`)
-          assert.ok(Math.abs(view.fov-previous.fov)*rate<28,`视场突变 ${t}`)
+      const sample=t=>storyView(t,base,front,w/h,reduced,h)
+      const length=entryTime(base,storyEntry(base,front),reduced)
+      const frames=Math.ceil(length*rate)
+      let previous=base
+      for(let i=-frames;i<=100*rate;i++){
+        const t=.8*Math.max(0,i)/rate
+        const view=i>=0?sample(t):storyView(0,base,front,w/h,reduced,h,undefined,1+i/frames)
+        if(t<=5){
+          const eye=eyeOf(view)
+          assert.ok(Math.hypot(eye.x,eye.z)>3.62,'开场进入树冠 '+angle+' / '+t)
         }
+        assert.ok(!view.dissolve&&!veilAt(t,angle,reduced))
+        const delta=view.yaw-previous.yaw
+        const turn=Math.hypot(Math.atan2(Math.sin(delta),Math.cos(delta)),view.pitch-previous.pitch)*rate
+        assert.ok(turn<.355,w+'×'+h+' 第 '+t+' 秒角速度 '+turn)
+        assert.ok(view.aim.distanceTo(previous.aim)*rate<3.85,'目标点突变 '+t)
+        assert.ok(Math.abs(view.radius-previous.radius)*rate<9.8,'镜头突变 '+t)
+        assert.ok(Math.abs(view.fov-previous.fov)*rate<28,'视场突变 '+t)
+        assert.ok(Math.abs((view.shift??0)-(previous.shift??0))*rate<.36,'移轴突变 '+t)
         previous=view
       }
-      assert.equal(fades,6)
-      // 起吊至登顶改为连续机位，余下六次交接逐一查验两侧的取景。
-      for(const [a,b]of [[24.05,24.53],[29.117,29.46],[33.701,34.078],[39.722,40.088],[51.979,52.436],[72.1,72.302]]){
-        const mid=sample((a+b)*.5),{dissolve,...current}=mid
-        near(dissolve.weight,.5)
-        assert.deepEqual(dissolve.view,sample(a))
-        assert.deepEqual(current,sample(b))
-      }
-      for(let i=0;i<=12*rate;i++)assert.ok(!sample(40.1+i*.98/rate).dissolve)
-      for(const [a,b]of [[22.75,24.05],[51.381,51.979],[72.302,72.792]]) {
+      for(const [a,b]of [[22.75,24.05],[51.381,51.979],[72.302,72.792],[72.792,73.156]]) {
         assert.deepEqual(sample(a),sample(b))
         assert.deepEqual(sample(a),sample((a+b)/2))
       }
@@ -161,7 +143,7 @@ test('主片按实际秒检查角速度和机位连续性，剪接两端停稳�
   }
 })
 
-test('减动叠化两侧都能容纳继续拔高的树梢，底部按横屏和竖屏安全区留地',()=>{
+test('常规与减动都能容纳继续拔高的树梢，底部按横屏和竖屏安全区留地',()=>{
   const plan=planTree(),rig=makeCamera()
   for(const [w,h,room] of storySizes){
     rig.resize(w,h,room)
@@ -417,7 +399,7 @@ test('从提耳转出到星亮，知更鸟抓环、拔销与越枝时保留展�
   }
 })
 
-test('连续跟住吊架起跳和扶星落脚，减动交接的两幅机位均保留承重点',()=>{
+test('连续跟住吊架起跳和扶星落脚，常规与减动均保留承重点',()=>{
   const rig=makeCamera(),plan=planTree()
   for(const [w,h,room] of storySizes){
     rig.resize(w,h,room)

@@ -1,6 +1,7 @@
 import { clamp, smooth } from './shared.js'
 import { centerGift, takeGiftOrbit, updateGiftOrbit } from './camera.js'
 import { projector } from './picking.js'
+import { entryTime, storyEntry } from './cinematography.js'
 import { musicBox } from './music.js'
 import { actors, storyDuration } from './story.js'
 import { playSeconds, sampleSeconds, untying } from './beats.js'
@@ -36,6 +37,7 @@ export function controls(canvas,rig,tree,plan,ornaments,cast,gifts,contents,hous
   const choiceLabel=choices.querySelector('label'),choiceName=choiceLabel.textContent
   let idle=0,nextOrbit=5,selected=null,hover=null,blink=null,feedback=null
   let hidden=false,manual=false,enterView=null,previousSeed=null,resetAfter=false
+  let approach=null
   let model='',tabOrder=[],lastSecond=-1,current='',lastPaused=null,watched=false
   let dragged=false,velocityX=0,velocityY=0,lastMove=0,multi=false,pressed=null
   let wall=0,homeLight=0,windup=false
@@ -77,6 +79,7 @@ export function controls(canvas,rig,tree,plan,ornaments,cast,gifts,contents,hous
   }
   function forget(){
     selected=hover=feedback=blink=null
+    approach=null
     s.tip=null
     manual=false
     words.read(false)
@@ -92,8 +95,11 @@ export function controls(canvas,rig,tree,plan,ornaments,cast,gifts,contents,hous
     forget()
     if(s.mode!=='story'){
       previousSeed=s.round.treeSeed
-      enterView=rig.depart()
+      enterView=rig.depart()??rig.freeView()
     }
+    const target=storyEntry(enterView,rig.front())
+    const length=entryTime(enterView,target,rig.reducedMotion)
+    if(length)approach={age:0,length}
     story.start()
     mute(event)
     focusCanvas()
@@ -223,6 +229,7 @@ export function controls(canvas,rig,tree,plan,ornaments,cast,gifts,contents,hous
   })
   seek.addEventListener('input',()=>{
     interact()
+    approach=null
     story.seek(sampleSeconds('story',seek.valueAsNumber))
     audio.seek?.()
     // 键盘的 End 没有指针松开事件，暂停中定位到片尾也要回到可探索状态。
@@ -638,7 +645,13 @@ export function controls(canvas,rig,tree,plan,ornaments,cast,gifts,contents,hous
     wall+=dt
     s.reduced=rig.reducedMotion
     const oldMode=s.mode
-    story.tick(audio.sceneStep(dt))
+    const step=audio.sceneStep(dt)
+    if(approach){
+      if(!s.paused&&!s.scrubbing){
+        approach.age+=step
+        if(approach.age>=approach.length)approach=null
+      }
+    }else story.tick(step)
     if(oldMode!==s.mode){
       nextOrbit=s.time+8
       if(oldMode==='story'){
@@ -665,8 +678,9 @@ export function controls(canvas,rig,tree,plan,ornaments,cast,gifts,contents,hous
     if(blink&&wall-blink.at>.29)blink=null
     if(feedback&&s.time-feedback.at>3.38)feedback=null
     if(s.gift?.startOrbit)updateGiftOrbit(s.gift)
-    audio.update(s,feedback)
-    return {entry:enterView??rig.freeView(),manual,previousSeed,hover,homeLight,
+    // 入场沿用自由观赏的背景音。到达起点再排第一拍，暂停和定位都不会补放。
+    audio.update(approach?{...s,mode:'return'}:s,feedback)
+    return {entry:enterView??rig.freeView(),manual,previousSeed,hover,homeLight,progress:approach?approach.age/approach.length:1,
       blink:blink?{id:blink.id,t:wall-blink.at}:null,feedback}
   }
   return {update,syncUI,measure,picker,audio,select,reset,clear,restart,skip,suspend,words,

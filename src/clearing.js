@@ -225,7 +225,9 @@ const snowFragment = common + /* glsl */ `
     l=pow(l,1.71);
     float ripple=fbm(p.xz*.47);
     float high=smoothstep(.14,.88,ripple);
-    float canopy=smoothstep(15.12,21.66,uGrowth);
+    // 光点离开树下，先让雪面的灯影和树冠投影渐退，月光在前后两段里保持一致。
+    float shade=uStory<5.?1.-smoothstep(4.316,4.991,uStory):1.;
+    float canopy=smoothstep(15.12,21.66,uGrowth)*shade;
     float moonShadow=1.-.88*canopy*exp(-dot(p.xz-vec2(1.6,.8),p.xz-vec2(1.6,.8))*.076);
     float sky=.5+.5*n.y;
     vec3 c=vec3(.008,.019,.045)*sky*uSky;
@@ -274,7 +276,7 @@ const snowFragment = common + /* glsl */ `
     warm+=.15*exp(-sq((d-.66)/.68))+.09*exp(-sq((p.z-2.14)/.7)-sq(p.x*.233));
     warm*=.28+1.62*sat(dot(n,normalize(vec3(-p.x,1.15,1.4-p.z))));
     warm*=.19+.69*ripple+.82*snow;
-    warm*=bulbPower(.032,.78);
+    warm*=bulbPower(.032,.78)*shade;
     warm+=.97*landing(p);
     if(uStory>5.&&uStory<18.&&d<1.62) {
       float r=length(p.xz-vec2(-.155,.13));
