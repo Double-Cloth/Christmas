@@ -533,12 +533,26 @@ export function actorView(act,work,entry,aspect,reduced=false,exit=entry,height=
 export function endingView(t,entry,front,aspect,globe,reduced=false) {
   const b=homeBeat
   const table=frame(aspect,v(0,.89,1.914),6.753,-.033,.259,35,6.658,.37)
-  if(t<=b.steps)return dissolve(table,entry,1-smooth(0,.653,t))
+  if(t<=b.steps)return approachView(entry,table,t/1.851)
   const close=frame(aspect,globe.clone().add(v(-.013,-.025,.034)),.965,-.605,.084,32.4,.79,.89,.859)
   if(reduced){
-    if(t<b.return)return dissolve(close,table,1-smooth(5.764,b.glass+.23,t))
-    return dissolve(front,close,1-smooth(b.return,b.return+.831,t))
+    close.fov=2*Math.atan(1.178*Math.tan(close.fov*rad*.5))/rad
+    close.macro=.387
   }
+  if(t>b.return){
+    if(t>=b.end)return front
+    // 从门灯退回整棵树。近处留出辨认挂环的距离，沿同一视线逐渐加大步幅。
+    const q=glide(b.return,b.end,t,.12)
+    const pull=mix(close.radius**.2,front.radius**.2,q)**5
+    const u=(pull-close.radius)/(front.radius-close.radius)
+    const view=blendViews(close,front,u)
+    view.aim.lerpVectors(close.aim,front.aim,mix(u,q,.4))
+    view.yaw=mix(close.yaw,front.yaw,q)
+    view.pitch=mix(close.pitch,front.pitch,q)
+    view.fov=mix(close.fov,front.fov,q)
+    return view
+  }
+  if(reduced)return approachView(table,close,(t-b.lift)/(b.arrive-b.lift))
   const snow=frame(aspect,v(-.019,.43,2.638),3.92,-.161,.427,35,3.774,.54)
   if(t<=b.lift)return blendViews(table,snow,smooth(b.steps,b.lift,t))
   // 摄影机稍晚于星星抬头。靠近球壁时先停在能辨认吊环、枝条的距离，再向门灯推近。
@@ -550,8 +564,5 @@ export function endingView(t,entry,front,aspect,globe,reduced=false) {
       [5.969,-1.207,2.418,2.683],[stop,...ball.aim])
     return move
   }
-  if(t<=b.return)return blendViews(ball,close,smooth(stop,b.open,t))
-  const pull=blendViews(close,ball,smooth(b.return,b.return+1.15,t))
-  const wide=blendViews({...front,radius:front.radius*.916,focus:front.focus*.916},front,smooth(11.635,b.end,t))
-  return dissolve(wide,pull,1-smooth(11.672,12.374,t))
+  return blendViews(ball,close,smooth(stop,b.open,t))
 }

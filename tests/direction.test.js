@@ -2,7 +2,7 @@ import { after, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { Group } from 'three'
 import { makeCamera } from '../src/camera.js'
-import { actorView, entryTime, storyEntry, eyeOf, giftView, storyView, veilAt, wishView } from '../src/cinematography.js'
+import { actorView, endingView, entryTime, storyEntry, eyeOf, giftView, storyView, veilAt, wishView } from '../src/cinematography.js'
 import { growFir, trunkHeight, trunkPoint, trunkTime } from '../src/branches.js'
 import { gifts, planTree, stringLights } from '../src/layout.js'
 import { along, blocking } from '../src/cast/blocking.js'
@@ -13,7 +13,7 @@ import { v, wishLanding } from '../src/shared.js'
 import { makePaths, starTips } from '../src/magic.js'
 import { terrain } from '../src/clearing.js'
 import { windPhase } from '../src/snow.js'
-import { wishBeat, ascentProgress, playSeconds } from '../src/beats.js'
+import { homeBeat, wishBeat, ascentProgress, playSeconds } from '../src/beats.js'
 import { actors, makeStory, untying } from '../src/story.js'
 import { giftIds, slots } from '../src/selection.js'
 import { makeGifts } from '../src/gifts.js'
@@ -34,6 +34,31 @@ function verify(view){
   assert([view.radius,view.focus,view.fov,view.yaw,view.pitch,...eye,...view.aim].every(Number.isFinite))
   assert(eye.y>.39&&view.radius>0&&view.focus>.05&&view.fov>0&&view.fov<146)
 }
+
+test('归家跟随实体星光到门口，全程单机，开门停稳后沿视线退到可操控的全景',()=>{
+  const b=homeBeat,rig=makeCamera(),globe=v(-1.49,3,2.39)
+  for(const [w,h,room]of storySizes)for(const reduced of [false,true]){
+    rig.resize(w,h,room)
+    const front=rig.front()
+    const sample=t=>endingView(t,front,front,w/h,globe,reduced)
+    assert.deepEqual(sample(0),front)
+    let prev=front
+    const close=sample(b.open)
+    for(let i=1;i<=b.end*120;i++){
+      const t=i/120,view=sample(t)
+      verify(view)
+      assert.ok(!view.dissolve&&!view.roll)
+      assert.ok(Math.hypot(view.pitch-prev.pitch,view.yaw-prev.yaw)*120<.444,'转向突变 '+t)
+      assert.ok(view.aim.distanceTo(prev.aim)*120<3.8,'焦点突变 '+t)
+      assert.ok(Math.abs(view.fov-prev.fov)*120<28,'视场突变 '+t)
+      assert.ok(Math.abs(Math.log(view.radius/prev.radius))*120<2.72,'推拉突变 '+t)
+      if(t>=b.open&&t<=b.return)assert.deepEqual(view,close)
+      if(t>b.return)assert.ok(view.radius>=prev.radius)
+      prev=view
+    }
+    assert.deepEqual(prev,front)
+  }
+})
 test('生长逆函数、树梢与积雪的绝对时序，父枝在承重前长到连接处',()=>{
   for(const [h,at] of [[.4,11],[1.8,14],[5.5,18],[8.4,20.76]])near(trunkTime(h),at)
   const plan=planTree(),{wood,twigs,snow}=growFir(plan)
