@@ -20,7 +20,7 @@ const { lights, cord, ascent } = stringLights(plan, twigs)
 const balls = plan.ornaments.filter(o => !['ice', 'bow'].includes(o.type))
 const globe = balls.find(o => o.type === 'glass')
 
-test('四档成年顶针计入最大风偏后仍留在金星下沿以下，木芽刚好抵住内肩', () => {
+test('五种成年顶针模型计入最大风偏后仍留在金星下沿以下，木芽刚好抵住内肩', () => {
   const tree = planTree()
   const fir = makeFir(new Group(), tree)
   const mats = materials()
@@ -38,7 +38,7 @@ test('四档成年顶针计入最大风偏后仍留在金星下沿以下，木�
   const leader = fir.twigs.reduce((a, b) => a.b.y > b.b.y ? a : b)
   const patch = fir.leaves.patches.find(p => p.parts.includes(leader))
   const j = patch.parts.indexOf(leader)
-  assert.deepEqual(patch.variants.map(g => g.index.count / 3), [33, 137, 611, 104])
+  assert.deepEqual(patch.variants.map(g => g.index.count / 3), [33, 137, 611, 104, 20])
   for (const mesh of patch.variants) {
     // 从实际实例属性重建每片针叶。两个风项都取最大正向值，涵盖换种与任意停留时间。
     const { origin, axis, traits, position, detail, bearing, daylight } = mesh.attributes
