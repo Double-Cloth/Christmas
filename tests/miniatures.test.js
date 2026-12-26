@@ -42,6 +42,39 @@ function compare(a,b,hz,id,t) {
     assert.fail(`${id} 第 ${t} 秒 转向 ${degrees} 视场 ${lens} 相对推拉 ${speed}`)
 }
 
+test('减动从完整盒沿到唯一的操作机位逐帧限速，此后不再随机关漂移',()=>{
+  const {gifts,contents,rig}=studio()
+  for(const [id,spec]of Object.entries(performances)){
+    const story=makeStory({pool:[id],seed:777},7177),{s}=story
+    contents.prepare(s.round)
+    for(const slot of slots){
+      story.free()
+      story.open(slot)
+      const gift=s.gift,pack=gifts.boxes[slot],item=contents.models[slot]
+      gift.age=untying
+      gift.show=0
+      const frame={story:null,time:0,round:s.round,gift,reduced:true}
+      gifts.update(frame)
+      contents.update(frame)
+      for(const [w,h]of sizes){
+        rig.resize(w,h)
+        const base=rig.freeView(),hz=120
+        let last,still
+        for(let i=0;i<=Math.ceil(playSeconds('gift',spec.show)*hz);i++){
+          gift.show=i/150
+          gift.age=untying+gift.show
+          const shot=giftView(gift,pack,item,base,w/h,true,base,h)
+          assert.ok(!shot.dissolve)
+          if(last)compare(last,shot,hz,id+slot+'减动',gift.show)
+          if(still)assert.deepEqual(shot,still)
+          if(gift.show>=1.35)still=shot
+          last=shot
+        }
+      }
+    }
+  }
+})
+
 test('火车、球鞋与鲸跃的展示、动作、复玩及左右脚回看保持取景连续',()=>{
   const {gifts,contents,rig}=studio()
   for(const id of ['cleats','train','whale']){
@@ -81,7 +114,7 @@ test('火车、球鞋与鲸跃的展示、动作、复玩及左右脚回看保�
             last=view
             if(i%12===0||i===count){
               const stable=giftView(gift,pack,item,base,w/h,true)
-              if(still)assert.deepEqual(stable,still)
+              if((action||gift.show>=1.43)&&still)assert.deepEqual(stable,still)
               still=stable
             }
             if(!action||i%3)continue
@@ -209,7 +242,7 @@ test('三座车站从雪地起跳、踩实观车板到发车和到站，雪兔�
   }
 })
 
-test('三盒相机从初展到重拍、翻片与复开逐帧检查两路机位，提前收纳不叠第三路',()=>{
+test('三盒相机从初展到重拍、翻片与复开逐帧检查唯一机位，侧观中随时平稳收纳',()=>{
   let reads=0
   const {gifts,contents,rig}=studio({
     getRenderTarget:()=>null,setRenderTarget(){},render(){},readRenderTargetPixels(){reads++},
@@ -222,13 +255,13 @@ test('三盒相机从初展到重拍、翻片与复开逐帧检查两路机位�
     const screens=sizes.map(([w,h])=>{
       rig.resize(w,h)
       rig.frame(-2.988)
-      return {aspect:w/h,base:rig.freeView(),last:{}}
+      return {aspect:w/h,height:h,base:rig.freeView(),last:null}
     })
     for(const reopen of [false,true]){
       story.free()
       story.open(slot)
       const g=s.gift
-      for(const screen of screens)screen.last={}
+      for(const screen of screens)screen.last=null
       for(const action of reopen?[null]:[null,'shutter','flip','shutter','previous','flip']){
         if(action)assert.ok(story.operate(action))
         const duration=action?g.locked:performances.camera.show
@@ -244,36 +277,26 @@ test('三盒相机从初展到重拍、翻片与复开逐帧检查两路机位�
           contents.expose(g)
           const insert=item.view(g).insert
           for(const screen of screens){
-            const {aspect,base,last}=screen
-            const shot=giftView(g,pack,item,base,aspect)
-            const views={}
-            if(!insert||insert.weight<1)views.main=shot
-            if(insert){
-              views.side=insert.weight===1?shot:shot.dissolve.view
-              if(insert.weight<1)assert.equal(shot.dissolve.weight,insert.weight)
-              if(i%7===0)for(const close of [.00001,.117,.548,.926]){
-                const out=giftView({...g,before:g.age,close},pack,item,base,aspect)
-                assert.ok(!out.dissolve?.view.dissolve)
-                if(close===.00001){
-                  const local=out.dissolve?.weight??0
-                  assert.ok(Math.abs(local-Math.min(insert.weight,1-insert.weight))<.0001)
-                }
-              }
+            const {aspect,base,height,last}=screen
+            const shot=giftView(g,pack,item,base,aspect,false,base,height)
+            assert.ok(!shot.dissolve)
+            if(insert&&i%7===0)for(const close of [.00001,.117,.548,.926]){
+              const out=giftView({...g,before:g.age,close},pack,item,base,aspect,false,base,height)
+              assert.ok(!out.dissolve)
+              if(close===.00001)assert.ok(eyeOf(out).distanceTo(eyeOf(shot))<1e-6)
             }
-            for(const [id,view] of Object.entries(views)){
-              if(last[id])compare(last[id],view,hz,'相机'+slot+id+(action??'展示'),t)
-            }
-            screen.last=views
-            if(i%10&&i!==count)continue
+            if(last)compare(last,shot,hz,'相机'+slot+(action??'展示'),t)
+            screen.last=shot
+            if(i%10&&i!==count&&Math.abs(t-5.6)>.00001)continue
             const stable=giftView(g,pack,item,base,aspect,true)
-            if(screen.still)assert.deepEqual(stable,screen.still)
+            if((action||t>=1.43)&&screen.still)assert.deepEqual(stable,screen.still)
             screen.still=stable
             rig.camera.aspect=aspect
             rig.camera.updateProjectionMatrix()
             const points=[]
-            if(views.side&&!views.main){
+            if(!action&&t>=2.688&&t<=5.037){
               points.push(g.photoEye,...Object.values(g.portrait.heads))
-            }else if(g.show>=5.6){
+            }else if(g.show>=performances.camera.show||!action&&Math.abs(t-5.6)<.001){
               for(const {node,surface} of item.targets){
                 if(!shown(node))continue
                 points.push(node.getWorldPosition(v()))
@@ -283,7 +306,7 @@ test('三盒相机从初展到重拍、翻片与复开逐帧检查两路机位�
                   points.push(surface.localToWorld(v().fromBufferAttribute(attr,k)))
               }
             }
-            for(const view of g.show>=5.6?[shot,stable]:[shot]){
+            for(const view of g.show>=performances.camera.show?[shot,stable]:[shot]){
               rig.direct(view)
               for(const point of points){
                 const p=point.clone().project(rig.camera)
@@ -329,7 +352,7 @@ test('纸雕从封蜡到开门、热茶和阅读全程连贯，减少动态时�
           if(screen.last)compare(screen.last,shot,hz,'回信'+slot,t)
           screen.last=shot
           const stable=giftView(gift,pack,item,base,aspect,true)
-          if(screen.still)assert.deepEqual(stable,screen.still)
+          if((action||t>=1.43)&&screen.still)assert.deepEqual(stable,screen.still)
           screen.still=stable
           if(!action||action==='door'&&t<2.127||i%7&&i<count)continue
           const [w,h]=item.paperSize
@@ -349,7 +372,7 @@ test('纸雕从封蜡到开门、热茶和阅读全程连贯，减少动态时�
   }
 })
 
-test('从盒侧开始六件动作都可在叠化的前后半段接管，缩放与转向不会被下一帧覆盖',()=>{
+test('从盒侧开始六件动作都可在回正的前后半段接管，缩放与转向不会被下一帧覆盖',()=>{
   const {gifts,contents,rig}=studio()
   const close=(a,b)=>{
     assert.ok(eyeOf(a).distanceTo(eyeOf(b))<1e-6)
@@ -390,15 +413,16 @@ test('从盒侧开始六件动作都可在叠化的前后半段接管，缩放�
         assert.ok(!active.dissolve)
         continue
       }
-      const weight=active.dissolve?.weight??1
-      const main=active.dissolve&&weight>.5?active.dissolve.view:active
+      assert.ok(!active.dissolve)
+      const main=active
       for(const close of [.001,.099,.387,.762]){
         const back=giftView({...g,close,before:g.age},pack,item,entry,aspect,reduced)
-        assert.ok(!back.dissolve?.view.dissolve)
+        assert.ok(!back.dissolve)
+        if(close===.001)assert.ok(eyeOf(back).distanceTo(eyeOf(active))<.0001)
       }
       takeGiftOrbit(g)
       close(main,shot())
-      assert.ok(Math.abs((shot().dissolve?.weight??0)-Math.min(weight,1-weight))<1e-6)
+      assert.ok(!shot().dissolve&&g.startOrbit===null)
       g.orbit.x-=.027*Math.sign(g.orbit.x||1)
       g.orbit.zoom*=1.12
       const keep={...g.orbit}
@@ -410,6 +434,68 @@ test('从盒侧开始六件动作都可在叠化的前后半段接管，缩放�
         assert.deepEqual(g.orbit,keep)
       }
       assert.ok(!shot().dissolve)
+    }
+  }
+})
+
+test('最靠近盒侧的两端回正全程只有一个机位，车头、足球、快门和双环留在画内',()=>{
+  const {gifts,contents,rig}=studio()
+  for(const [id,spec]of Object.entries(performances)){
+    const story=makeStory({pool:[id],seed:777},7177),{s}=story
+    contents.prepare(s.round)
+    for(const slot of slots)for(const reduced of [false,true])for(const x of [-1.69,1.69])for(const y of [-.398,.762]){
+      story.free()
+      story.open(slot)
+      const gift=s.gift,pack=gifts.boxes[slot],item=contents.models[slot]
+      gift.age=untying+spec.show
+      gift.show=spec.show
+      gift.orbit={x,y,zoom:.654}
+      const frame={story:null,time:0,round:s.round,gift,reduced}
+      gifts.update(frame)
+      contents.update(frame)
+      assert.ok(story.operate(spec.core[0]))
+      centerGift(gift,reduced)
+      const screens=[[1366,768],[390,844],[320,960]].map(([w,h])=>({w,h}))
+      const hz=120,count=Math.ceil(playSeconds('gift',gift.startOrbit.span)*hz)
+      for(let i=0;i<=count;i++){
+        const t=gift.elapsed=i/150
+        gift.show=spec.show+t
+        gift.age=untying+gift.show
+        updateGiftOrbit(gift)
+        let marker
+        if(i%12===0){
+          frame.time=playSeconds('gift',gift.age)
+          contents.update(frame)
+          if(id==='cleats'){
+            marker=ballMotion(1,t).point
+            marker.y+=turfY
+          }else if(id==='train')marker=trainHead(gift)
+          else if(id==='whale'){
+            const point=whalePose(gift)
+            marker=v(point.x,point.y,point.z)
+          }
+          if(marker)pack.root.localToWorld(marker)
+          else if(id==='musicBox'||id==='camera')marker=item.targets.find(k=>k.action===spec.core[0]).node.getWorldPosition(v())
+        }
+        for(const screen of screens){
+          const {w,h,last}=screen
+          const shot=giftView(gift,pack,item,null,w/h,reduced,null,h)
+          assert.ok(!shot.dissolve)
+          if(last){
+            const cos=Math.cos(last.pitch)*Math.cos(shot.pitch)*Math.cos(last.yaw-shot.yaw)+Math.sin(last.pitch)*Math.sin(shot.pitch)
+            // 全部手势行程近一百度，叠加礼物原本的跟拍。再快也不可在一帧内急转。
+            const turn=Math.acos(Math.min(1,cos))*180/Math.PI*hz
+            assert.ok(turn<30&&Math.abs(Math.log(span(shot)/span(last)))*hz<1.1,`${id} ${slot} ${t} ${turn}`)
+          }
+          screen.last=shot
+          if(!marker)continue
+          rig.resize(w,h)
+          rig.direct(shot)
+          const p=marker.clone().project(rig.camera)
+          assert.ok(Math.max(Math.abs(p.x),Math.abs(p.y))<.97&&Math.abs(p.z)<1,`${id} ${slot} ${t} 出画 ${p.toArray()}`)
+        }
+      }
+      assert.deepEqual(gift.orbit,{x:0,y:0,zoom:1})
     }
   }
 })
@@ -428,13 +514,14 @@ test('小角度回正保持缓动，手势中断后不再拉回',()=>{
   assert.equal(g.startOrbit,null)
 })
 
-test('扳杆等短动作接管后的余像在解锁前消退，下一次操作不带入旧视角',()=>{
+test('扳杆等短动作不强行回正，解锁和再次操作均不打断当前视角',()=>{
   const g={action:'lever',locked:.32,elapsed:0,orbit:{x:-1.14,y:.26,zoom:1.41}}
   centerGift(g)
   g.elapsed=.216
   updateGiftOrbit(g)
   takeGiftOrbit(g)
-  assert.ok(g.startOrbit.held&&g.startOrbit.weight>0)
+  assert.equal(g.startOrbit,null)
+  assert.deepEqual(g.orbit,{x:-1.14,y:.26,zoom:1.41})
   g.elapsed=g.locked
   updateGiftOrbit(g)
   assert.equal(g.startOrbit,null)
@@ -531,7 +618,7 @@ test('听琴时先看清落脚与触窗，再看上弦全行程，三盒的双�
     const grip=item.targets.find(target=>target.action==='wind').node
     const screens=[...sizes,[675,632],[1080,1000]].map(([w,h])=>{
       rig.resize(w,h)
-      return {aspect:w/h,base:rig.freeView(),last:{}}
+      return {aspect:w/h,height:h,base:rig.freeView(),last:null}
     })
     for(const action of [null,'wind','wind']){
       if(action)assert.ok(story.operate(action))
@@ -552,24 +639,26 @@ test('听琴时先看清落脚与触窗，再看上弦全行程，三盒的双�
           grip.updateWorldMatrix(true,true)
         }
         const detail=item.view(g).insert
-        if(action&&t>=.227&&t<2.38)assert.equal(detail?.weight,1)
+        if(action&&t>=.227&&t<2.38)assert.ok(detail.weight>0)
+        if(action&&t>=1.618&&t<2.38)assert.equal(detail.weight,1)
         for(const screen of screens){
-          const {aspect,base,last}=screen
-          const shot=giftView(g,pack,item,base,aspect)
-          const views={}
-          if(!detail||detail.weight<1)views.main=shot
-          if(detail)views.micro=detail.weight===1?shot:shot.dissolve.view
-          for(const [id,view]of Object.entries(views)){
-            if(last[id])compare(last[id],view,hz,'听琴'+id,t)
+          const {aspect,base,height,last}=screen
+          const shot=giftView(g,pack,item,base,aspect,false,base,height)
+          assert.ok(!shot.dissolve)
+          if(last)compare(last,shot,hz,'听琴'+slot,t)
+          screen.last=shot
+          if(action&&t===0)screen.overview=span(shot)
+          if(action&&t>=.227&&t<2.38){
+            assert.ok(span(shot)<screen.overview*.976,'首段上弦未推近')
+            if(t>=1.618)assert.ok(span(shot)<screen.overview*.61,'双环特写不足')
           }
-          screen.last=views
           if(!check)continue
           const stable=giftView(g,pack,item,base,aspect,true)
-          if(screen.still)assert.deepEqual(stable,screen.still)
+          if((action||t>=1.43)&&screen.still)assert.deepEqual(stable,screen.still)
           screen.still=stable
           rig.camera.aspect=aspect
           rig.camera.updateProjectionMatrix()
-          for(const view of [...Object.values(views),stable]){
+          for(const view of [shot,stable]){
             rig.direct(view)
             if(landing){
               const bound=extent(cast.actors.squirrel,rig.camera)

@@ -468,7 +468,7 @@ test('空球对准远窗期间横竖共用眼点和视线，窗口宽度只改�
   }
 })
 
-test('六款三盒从侧后方开盖时容纳完整盖板与止口，减少动态时固定看整条雪道',()=>{
+test('六款三盒从侧后方开盖时容纳完整盖板与止口，减动同样从完整雪道连到盒沿',()=>{
   const scene=new Group(),mats=materials(),clearing={contact(){},value:1}
   const gifts=makeGifts(scene,mats,clearing)
   const contents=makeContents(gifts,{scene,mats,clearing})
@@ -492,13 +492,8 @@ test('六款三盒从侧后方开盖时容纳完整盖板与止口，减少动�
           for(const reduced of [false,true]){
             const view=giftView(gift,pack,item,base,width/height,reduced)
             verify(view)
-            // 叠化后第二个机位已经看盒内舞台，封套仍在前一个机位检查。
-            const shot=reduced&&gift.age>2.157?view.dissolve?.view:view
-            if(!shot){
-              assert.equal(i,144)
-              continue
-            }
-            rig.direct(shot)
+            assert.ok(!view.dissolve)
+            rig.direct(view)
             for(const a of [-1,1])for(const b of [-1,1])for(const y of [0,.136]){
               const x=a*(w*.5+.011),z=b*(d*.5+.01)
               const points=[pack.body.localToWorld(v(x,y,z)),pack.hinge.localToWorld(v(x,y,z+d*.5+.014))]
@@ -517,7 +512,7 @@ test('六款三盒从侧后方开盖时容纳完整盖板与止口，减少动�
   }
 })
 
-test('从特写立刻取消、半开返回及绕到盒侧后收起，叠化不跳回树前',()=>{
+test('从特写立刻取消、半开返回及绕到盒侧后收起，单镜头不跳回树前',()=>{
   const rig=makeCamera(),story=makeStory({pool:['whale'],seed:777},7177)
   const pack={body:new Group(),scale:1,root:new Group(),rim:new Group(),spec:{w:1.4}}
   pack.rim.position.set(0,.8,0)
@@ -538,10 +533,8 @@ test('从特写立刻取消、半开返回及绕到盒侧后收起，叠化不�
       const draw=()=>{
         const view=giftView(g,pack,item,entry,w/h,reduced,exit)
         verify(view)
-        if(view.dissolve)verify(view.dissolve.view)
-        // 对两幅画面按实际曝光权重取样。切换主副机位时权重互补，视线不能跳转。
-        const a=eyeOf(view)
-        return view.dissolve?a.lerp(eyeOf(view.dissolve.view),view.dissolve.weight):a
+        assert.ok(!view.dissolve)
+        return eyeOf(view)
       }
       let last=draw()
       story.close()

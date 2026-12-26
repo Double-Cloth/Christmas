@@ -6,7 +6,7 @@ import { materials } from '../src/materials.js'
 import { makeGifts } from '../src/gifts.js'
 import { makeContents } from '../src/contents.js'
 import { makeCast } from '../src/cast/index.js'
-import { makeRound } from '../src/selection.js'
+import { makeRound, performances } from '../src/selection.js'
 import { planTree } from '../src/layout.js'
 import { untying } from '../src/story.js'
 import { playSeconds } from '../src/beats.js'
@@ -93,7 +93,7 @@ test('桌面和窄屏的三只相机均从镜片透过盒口瞄准五张脸，�
       const gift={slot,id:'camera',show:4.1,age:4.1+untying,action:null,elapsed:0,serial:0,close:0,operation:0,state:{}}
       const model=contents.models[slot]
       assert.ok(model.targets.filter(t=>t.action==='shutter').length===2)
-      for(const show of [4.1,5.6]){
+      for(const show of [4.1,5.6,performances.camera.show]){
         Object.assign(gift,{show,age:show+untying})
         sample(gift,aspect,show)
         checkOptics(pack,gifts,cast)
@@ -102,7 +102,7 @@ test('桌面和窄屏的三只相机均从镜片透过盒口瞄准五张脸，�
         const start=captures.length
         Object.assign(gift,{action:'shutter',serial,operation:serial})
         for(const elapsed of [.599,.6,.796,1.9,4.8]){
-          Object.assign(gift,{elapsed,show:5.6+elapsed,age:5.6+untying+elapsed})
+          Object.assign(gift,{elapsed,show:performances.camera.show+elapsed,age:untying+performances.camera.show+elapsed})
           sample(gift,aspect,elapsed+serial*11)
           assert.equal(captures.length,start+Number(elapsed>=.6))
           if(elapsed===.6)checkOptics(pack,gifts,cast,captures.at(-1))
@@ -175,11 +175,12 @@ test('三盒合影侧拍保留整只礼盒和五位伙伴，复开出片也不�
         assert.equal(g.hasPhoto,saved)
         for(const [w,h]of screens){
           const view=giftView(g,pack,model,null,w/h,false,null,h)
-          check(pack,view.dissolve?.view??view,w,h,`${slot} ${w}×${h} ${show} 秒`)
+          assert.ok(!view.dissolve)
+          check(pack,view,w,h,`${slot} ${w}×${h} ${show} 秒`)
           assert.ok(!giftView(g,pack,model,null,w/h,true,null,h).dissolve)
         }
       }
-      // 每秒取 120 个样本。以实际秒计算焦段变化率和移机加速度，包含叠化中两侧的弱机位。
+      // 每秒取 120 个样本。以实际秒计算焦段变化率和移机加速度，始终取观众实际看到的唯一机位。
       const dt=playSeconds('gift',2.347),count=Math.ceil(dt*120),hz=count/dt
       for(const [w,h]of screens){
         let last,velocity
@@ -187,7 +188,8 @@ test('三盒合影侧拍保留整只礼盒和五位伙伴，复开出片也不�
           const show=2.689+2.347*i/count
           const frame={...g,show,age:untying+show,portrait:null}
           const view=giftView(frame,pack,model,null,w/h,false,null,h)
-          const shot=view.dissolve?.view??view
+          assert.ok(!view.dissolve)
+          const shot=view
           if(last){
             const speed=eyeOf(shot).sub(eyeOf(last)).multiplyScalar(hz)
             assert.ok(Math.abs(shot.fov-last.fov)*hz<12,`${slot} ${show} 秒视场变化过快`)
@@ -200,7 +202,7 @@ test('三盒合影侧拍保留整只礼盒和五位伙伴，复开出片也不�
       if(saved)continue
       Object.assign(g,{action:'shutter',operation:1,serial:1})
       for(const elapsed of [.6,4.8]){
-        Object.assign(g,{elapsed,show:5.6+elapsed,age:untying+5.6+elapsed})
+        Object.assign(g,{elapsed,show:performances.camera.show+elapsed,age:untying+performances.camera.show+elapsed})
         sample(g,390/844,playSeconds('gift',g.age))
       }
     }
@@ -234,7 +236,7 @@ test('翻面送出题字仍可点快门与旧片，窄屏近看留住墨迹，�
     const shutter=model.targets.find(t=>t.action==='shutter').node
     const corner=model.targets.find(t=>t.action==='previous').node
     function shoot(t){
-      Object.assign(gift,{elapsed:t,show:5.6+t,age:untying+5.6+t})
+      Object.assign(gift,{elapsed:t,show:performances.camera.show+t,age:untying+performances.camera.show+t})
       sample(gift,1.33,t)
     }
     for(const action of ['shutter','flip','shutter','flip','previous','flip','shutter']){

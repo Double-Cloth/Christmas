@@ -2,6 +2,7 @@ import * as T from 'three'
 import { clamp, group, mesh, mix, shader, smooth, surface, TAU, v } from '../shared.js'
 import { etching, joinParts, ring } from '../craft.js'
 import { reflection, worldVertex } from '../materials.js'
+import { performances } from '../selection.js'
 import { portrait } from '../cast/staging.js'
 import {
   block, cylinder, finishMat, halo, line, pulse, range, shade, shot, tissue, weave,
@@ -349,11 +350,7 @@ function mount(root,body,m,floor) {
   }
 }
 
-const setupShots=[
-  [0,0,.06,0,2.71,.26,.59,33],
-  [1.3,0,.24,.08,2.13,.35,.343,30],
-  [2.47,.003,.262,.185,1.729,.097,.18,29,1.552],
-]
+const setupEnd=performances.camera.show
 const printShots=[
   [0,-.036,.301,.103,2.306,-.147,.365,30],
   [.64,-.065,.32,.128,2.149,-.187,.403,30],
@@ -424,7 +421,11 @@ export function makeCameraGift(ctx) {
     const angle=Math.atan2(heading.x,heading.z)-Math.atan2(axis.origin.x,axis.origin.z)
     const c=Math.cos(angle),s=Math.sin(angle)
     if(frame.reduced){
-      return {aim:v(.269*c-.354*s,.362+height*.69,.354*c+.269*s),
+      // 从高处绕到机身侧面时，瞄点向后背轴心靠拢，同时留住纸夹与实体快门。
+      const {x:turn=0,y:lift=0,zoom=1}=frame.orbit??{}
+      const top=smooth(.991,.692,zoom)*smooth(0,.216,Math.hypot(lift,turn))*(.655+.345*smooth(.142,.566,lift))
+      const x=.269-.133*top,z=.354-.166*top
+      return {aim:v(x*c-z*s,.362+height*.69,z*c+x*s),
         radius:2.635,yaw:-.127-angle,pitch:.244,fov:32,wide:1.673,focus:2.183}
     }
     const retake=action==='shutter'&&frame.state.retake
@@ -432,12 +433,11 @@ export function makeCameraGift(ctx) {
       [t,x*c-z*s,y+height-.076,z*c+x*s,r,yaw-angle,pitch,fov])
     const done=printing.at(-1)
     const wide=1.428
-    if(show<5.6){
-      const observed=[...setupShots,[5.6,...(prints.count?done:printing[0]).slice(1)]]
-      const out={...shot(show,observed),wide}
-      // 转向与升程在侧机位里连续发生，避免沿镜筒急退出几米、随即又俯冲到取景窗。
-      const weight=pulse(show,2.688,3.241,4.446,5.037)
-      if(weight){
+    if(!action&&show<setupEnd){
+      const [,x,y,z,radius,yaw,pitch,fov]=prints.count?done:printing[0]
+      const out={aim:v(x,y,z),radius,yaw,pitch,fov,wide}
+      // 从盒沿缓退到队伍侧面，再沿背带推向快门，和就绪后的操作机位在同一点相接。
+      {
         const aim=root.worldToLocal(axis.center.clone().lerp(axis.origin,.48))
         const turn=smooth(2.688,5.037,show)
         const yaw=.51+.08*turn
@@ -445,7 +445,7 @@ export function makeCameraGift(ctx) {
         // 红盒比另外两盒窄，复开时鹿又向外让路。沿画面右轴平移，留足盒底和尾尖的余量。
         const high=1-smooth(2.688,4.56,show)
         const spread=axis.waiting
-        const shift=((frame.slot==='red'?.305:.165)+.31*high+.4*spread)/root.scale.x
+        const shift=((frame.slot==='red'?.305:.165)+.31*high+.4*spread-.49*smooth(5.037,5.82,show))/root.scale.x
         aim.x+=shift*Math.cos(yaw)
         aim.z-=shift*Math.sin(yaw)
         // 横屏底栏占比越高，越从低处平视。窄竖屏本来就有足够的地面留白。
@@ -454,7 +454,7 @@ export function makeCameraGift(ctx) {
         const pitch=mix(.206,.16,rail)+.03*turn
         const fov=mix(37.8,45.4,rail)+mix(15.95,17.14,rail)*high
         out.insert={aim,radius:6.5/root.scale.x,yaw,pitch,fov,
-          wide:(6+2.1*high+.91*spread)/root.scale.x,weight}
+          wide:(6+2.1*high+.91*spread)/root.scale.x,start:5.037}
       }
       return out
     }

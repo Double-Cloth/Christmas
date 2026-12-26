@@ -793,7 +793,7 @@ export function makeMusicBox(ctx) {
     b.light()
     lidLight(sweep,smooth(5.05,5.86,t)*(.116+.247*power)*settle)
   }
-  function view({show,reduced=false,action,elapsed=0,orbitEnd=0}) {
+  function view({show,reduced=false,action,elapsed=0}) {
     // 收起时的机芯、托盘上的小树和右侧的听众依次进入画面。以真实盒径给尾尖留空。
     const small=ctx.slot==='red'
     const side=small?.261:.186,level=small?.385:.293
@@ -830,8 +830,8 @@ export function makeMusicBox(ctx) {
       o.fov=mix(o.fov,24.6,seat)
     }
     if(action==='wind'){
-      // 正面操作在第一段扭动时看清双环；刚从侧面回正时等交接结束才进微距。
-      const weight=smooth(orbitEnd,orbitEnd+.218,elapsed)*(1-smooth(2.384,2.961,elapsed))
+      // 顺着双环向琴齿推近，再随舞台转动拉回两位听众和提灯。
+      const weight=smooth(0,1.618,elapsed)*(1-smooth(2.384,3.988,elapsed))
       if(weight){
         const sweep=smooth(.473,2.961,elapsed)
         o.insert={aim:v(-.341+.219*sweep,.136,.288),radius:1.021+.221*sweep,

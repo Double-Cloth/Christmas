@@ -6,7 +6,7 @@ export const slotNames = { green:'松绿长盒', ivory:'象牙白礼盒', red:'�
 
 // 展示时间从盒盖停稳后算。记录完成的时刻可以早于机构复位。
 export const performances = {
-  camera:   { show:5.6, core:['shutter'], finish:4.8,  duration:4.8, hint:settings.hints.camera },
+  camera:   { show:8.18, core:['shutter'], finish:4.8,  duration:4.8, hint:settings.hints.camera },
   cleats:   { show:7.6, core:['kick','left','right'], finish:2.65, duration:3.6, hint:settings.hints.cleats },
   train:    { show:6.4, core:['engine'],  finish:7.6,  duration:7.6, hint:settings.hints.train },
   musicBox: { show:6.8, core:['wind'],    finish:8,    duration:8,   hint:settings.hints.musicBox },
