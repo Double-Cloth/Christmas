@@ -10,11 +10,13 @@
 
 | 版本 | 本地构建产物 | 运行条件 |
 | --- | --- | --- |
-| Windows 分享版 | `release/星落圣诞夜.exe` | Windows x64，.NET Framework 4.8，已安装 Edge 或 Chrome |
-| Windows 完整版 | `release/星落圣诞夜-完整版.exe` | Windows x64，随包提供 Electron 运行时 |
-| 离线网页 | `dist/` | 解压完整目录后用现代浏览器打开 `index.html`，也可部署到静态服务器 |
+| [Windows 分享版](https://github.com/Double-Cloth/Christmas/releases/latest/download/starfall-noel-windows-x64.exe) | `release/星落圣诞夜.exe` | Windows 10/11 x64，系统自带 `tar.exe`，已安装现代浏览器 |
+| [Windows 完整版](https://github.com/Double-Cloth/Christmas/releases/latest/download/starfall-noel-windows-x64-full.exe) | `release/星落圣诞夜-完整版.exe` | Windows x64，随包提供 Electron 运行时 |
+| [离线网页](https://github.com/Double-Cloth/Christmas/releases/latest/download/starfall-noel-offline.zip) | `release/星落圣诞夜-离线网页.zip` | 解压完整目录后用现代浏览器打开 `index.html`，也可部署到静态服务器 |
 
-**日常分享优先选分享版。** 只需发送一个 EXE，收件人无需安装 Node.js。分享版把网页和字体解压至独立临时目录，以应用窗口运行，关闭后清理。完整版适用于缺少上述浏览器的设备。两个版本均未签名，请从可信来源获取。已发布版本的功能以对应发布说明为准。
+**日常分享优先选分享版。** 只需发送一个约 9.3 MB 的 EXE，收件人无需安装 .NET、VC++ 运行库或 Node.js。分享版优先用 Edge 或 Chrome 的独立窗口播放，正常退出后清理临时文件。找不到这两个浏览器时尝试用默认浏览器打开，在这种情况下会保留临时网页，方便继续播放。
+
+设备缺少浏览器或系统解压工具时请选择完整版。两个 EXE 均未签名，请通过同一版本的 [SHA256SUMS.txt](https://github.com/Double-Cloth/Christmas/releases/latest/download/SHA256SUMS.txt) 核对下载文件。
 
 完整三维体验需要 WebGL 2。图形设备初始化失败时自动打开离线图册，保留分镜播放、声音、祝福与三盒选礼。图册以静帧展示礼物，不提供自由运镜和三维机关操作。
 
@@ -96,12 +98,12 @@ giftSelection: { pool: null, fixed: { green: 'train', ivory: 'musicBox', red: 'l
 | `node --test tests/story.test.js` | 单独检查选礼、播放与轮次 |
 | `npm run build` | 生成离线网页和许可证文件 |
 | `npm run preview` | 通过本机 HTTP 服务预览已构建网页 |
-| `npm run dist:win` | 先构建网页，再生成轻量分享版 |
+| `npm run dist:win` | 先构建网页，再生成分享版与离线 ZIP |
 | `npm run dist:win:full` | 先构建网页，再生成 Electron 完整版 |
-| `npm run package:win` | 只打包现有 `dist/` 为分享版 |
+| `npm run package:win` | 将现有 `dist/` 打包为分享版与离线 ZIP |
 | `npm run package:win:full` | 只打包现有 `dist/` 为完整版 |
 
-分享版打包使用 Windows PowerShell 与 .NET Framework 自带的 `csc.exe`。若要同时构建两个版本，可运行 `npm run dist:win` 后接 `npm run package:win:full`，让两个版本共用同一份网页。
+编译分享版需要 Windows PowerShell 和 Visual Studio 或 Build Tools 的「使用 C++ 的桌面开发」组件，包含 MSVC x64 与 Windows SDK。要生成全部三种产物，依次运行 `npm run dist:win` 和 `npm run package:win:full`，共用同一份网页。
 
 ## 性能与兼容性
 
