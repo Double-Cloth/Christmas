@@ -49,7 +49,7 @@ npm run dev
 
 ## 个性化
 
-修改 [src/settings.js](src/settings.js) 后重新构建。若要更新赠送用的 EXE，请运行 `npm run dist:win`。
+修改 [src/settings.js](../../../src/settings.js) 后重新构建。若要更新赠送用的 EXE，请运行 `npm run dist:win`。
 
 | 字段 | 用途 |
 | --- | --- |
@@ -62,10 +62,10 @@ npm run dev
 
 ## 场景结构
 
-- [layout.js](src/layout.js)、[branches.js](src/branches.js) 和 [fir.js](src/fir.js) 生成 13 组错位主枝、细枝、几何针叶与枝面碎雪。挂点、避让、树梢受光和交互拾取取自同一组空间数据。
-- [materials.js](src/materials.js)、[ornaments.js](src/ornaments.js) 和 [keepsake.js](src/keepsake.js) 区分金属、漆面、绒布、玻璃和冰晶。[cabin.js](src/cabin.js) 用相同的建模函数搭出远屋与球内小屋。
-- [clearing.js](src/clearing.js)、[forest.js](src/forest.js)、[gifts.js](src/gifts.js) 和 [snow.js](src/snow.js) 管理地形、远林、礼物、落针与风雪。[illumination.js](src/illumination.js) 按弧长驱动星愿，以局部受光和三维光照网格代替大量动态点光。
-- [shadows.js](src/shadows.js) 预计算两组遮挡。[film.js](src/film.js) 在线性空间处理光照、景深和高亮部分的柔光，再做色调映射和屏幕输出。弱设备降低远景、阴影、后期采样和像素比，保留球内模型。
-- [camera.js](src/camera.js)、[picking.js](src/picking.js)、[controls.js](src/controls.js) 和 [music.js](src/music.js) 协调轨道镜头、三维拾取、字幕和 Web Audio。桌面窗口通过 [desktop/main.cjs](desktop/main.cjs) 从本地加载同一个构建结果。
+- [layout.js](../../../src/layout.js)、[branches.js](../../../src/branches.js) 和 [fir.js](../../../src/fir.js) 生成 13 组错位主枝、细枝、几何针叶与枝面碎雪。挂点、避让、树梢受光和交互拾取取自同一组空间数据。
+- [materials.js](../../../src/materials.js)、[ornaments.js](../../../src/ornaments.js) 和 [keepsake.js](../../../src/keepsake.js) 区分金属、漆面、绒布、玻璃和冰晶。[cabin.js](../../../src/cabin.js) 用相同的建模函数搭出远屋与球内小屋。
+- [clearing.js](../../../src/clearing.js)、[forest.js](../../../src/forest.js)、[gifts.js](../../../src/gifts.js) 和 [snow.js](../../../src/snow.js) 管理地形、远林、礼物、落针与风雪。[illumination.js](../../../src/illumination.js) 按弧长驱动星愿，以局部受光和三维光照网格代替大量动态点光。
+- [shadows.js](../../../src/shadows.js) 预计算两组遮挡。[film.js](../../../src/film.js) 在线性空间处理光照、景深和高亮部分的柔光，再做色调映射和屏幕输出。弱设备降低远景、阴影、后期采样和像素比，保留球内模型。
+- [camera.js](../../../src/camera.js)、[picking.js](../../../src/picking.js)、[controls.js](../../../src/controls.js) 和 [music.js](../../../src/music.js) 协调轨道镜头、三维拾取、字幕和 Web Audio。桌面窗口通过 [desktop/main.cjs](../../../desktop/main.cjs) 从本地加载同一个构建结果。
 
-模型、程序纹理、反射、旋律和音效由项目生成。离线字体使用 Noto Serif SC 和 Noto Sans SC 的子集。字体、Three.js 和 Electron 的来源与许可见 [授权说明](public/licenses/说明.txt) 及同目录下的许可证。
+模型、程序纹理、反射、旋律和音效由项目生成。离线字体使用 Noto Serif SC 和 Noto Sans SC 的子集。字体、Three.js 和 Electron 的来源与许可见 [授权说明](../../../public/licenses/说明.txt) 及同目录下的许可证。
