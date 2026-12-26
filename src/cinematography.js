@@ -182,14 +182,43 @@ function glide(start,end,t,ramp=.226) {
   return u<.5?d:1-d
 }
 
+// 靠树很近或已经绕到角色背后时，先绕树心插值真实眼位，避免两侧的瞄准点把摄影机拉进枝叶。
+function rim(view) {
+  const {aim,yaw,pitch,radius}=view
+  const lateral=aim.x*Math.cos(yaw)-aim.z*Math.sin(yaw)
+  const forward=aim.x*Math.sin(yaw)+aim.z*Math.cos(yaw)+radius*Math.cos(pitch)
+  return {angle:Math.atan2(lateral,forward),radius:Math.hypot(lateral,forward)}
+}
+function orbit(a,b,turn){
+  const far=Math.max(a.radius,b.radius)
+  const exposed=p=>p.aim.x*Math.sin(p.yaw)+p.aim.z*Math.cos(p.yaw)<-.71||
+    p.radius>22&&Math.hypot(p.aim.x,p.aim.z)>.72
+  return exposed(a)||exposed(b)||far<14&&(Math.abs(turn)>.64||a.aim.distanceTo(b.aim)>3.16)
+}
 // 以实际秒限制相邻机位的移动。大角度在外圈走短弧，正面开始无需额外等待。
 export function entryTime(a,b,reduced=false) {
   const yaw=Math.atan2(Math.sin(b.yaw-a.yaw),Math.cos(b.yaw-a.yaw))
   const swing=Math.hypot(yaw,b.pitch-a.pitch)
-  const span=Math.max(swing/.344,a.aim.distanceTo(b.aim)/3.8,Math.abs(a.radius-b.radius)/8.98,
+  const outside=orbit(a,b,yaw)
+  const far=Math.sqrt(Math.max(a.radius,b.radius)),near=Math.sqrt(Math.min(a.radius,b.radius))
+  const walk=2*far*(far-near)
+  let span=Math.max(walk/9.62,swing/.344,a.aim.distanceTo(b.aim)*2*far/(far+near)/3.8,
     Math.abs(Math.log(a.radius/b.radius))/1.02,
     Math.abs(b.fov-a.fov)/27,Math.abs((b.shift??0)-(a.shift??0))/.339)
-  return span<1e-5?0:Math.max(.32,span*(reduced?1.47:1.229))
+  if(span<1e-5)return 0
+  // 低机位越过积雪时会额外抬头。只在开始操作时采样，按实际最快的一小段给足移动时间。
+  if(outside||a.pitch-minimumPitch(a.radius,a.aim)<.091||b.pitch-minimumPitch(b.radius,b.aim)<.091){
+    let prev=a
+    const n=96
+    for(let i=1;i<=n;i++){
+      const view=approachView(a,b,i/n)
+      const turn=Math.atan2(Math.sin(view.yaw-prev.yaw),Math.cos(view.yaw-prev.yaw))
+      span=Math.max(span,n*Math.hypot(turn,view.pitch-prev.pitch)/.393,
+        n*Math.abs(Math.log(view.radius/prev.radius))/2.326,n*view.aim.distanceTo(prev.aim)/4.56)
+      prev=view
+    }
+  }
+  return Math.max(.32,span*(reduced?1.47:1.229))
 }
 export function approachView(a,b,f) {
   if(f<=0)return a
@@ -199,8 +228,29 @@ export function approachView(a,b,f) {
   const r=mix(Math.sqrt(a.radius),Math.sqrt(b.radius),q)**2
   const u=Math.abs(b.radius-a.radius)<1e-5?q:(r-a.radius)/(b.radius-a.radius)
   const move=blendViews(a,b,clamp(u))
-  move.yaw=a.yaw+Math.atan2(Math.sin(b.yaw-a.yaw),Math.cos(b.yaw-a.yaw))*q
-  move.pitch=mix(a.pitch,b.pitch,q)
+  const turn=Math.atan2(Math.sin(b.yaw-a.yaw),Math.cos(b.yaw-a.yaw))
+  move.yaw=a.yaw+turn*q
+  const pitch=mix(a.pitch,b.pitch,q)
+  move.pitch=pitch
+  const outside=orbit(a,b,turn)
+  let x,z
+  if(outside){
+    const start=rim(a),end=rim(b)
+    const theta=move.yaw+mix(start.angle,end.angle,q)
+    const rho=mix(start.radius,end.radius,u)+2.35*q*(1-q)*(1-smooth(12,20,Math.max(start.radius,end.radius)))
+    x=Math.sin(theta)*rho
+    z=Math.cos(theta)*rho
+  }
+  for(let i=0;i<(outside?3:1);i++){
+    if(outside){
+      const range=r*Math.cos(move.pitch)
+      move.aim.x=x-range*Math.sin(move.yaw)
+      move.aim.z=z-range*Math.cos(move.yaw)
+    }
+    const floor=minimumPitch(r,move.aim)
+    const margin=Math.min(.2,Math.abs(a.pitch-b.pitch)+.02*Math.abs(a.radius-b.radius))*q*(1-q),edge=margin?Math.max(0,1-Math.abs(pitch-floor)/margin):0
+    move.pitch=Math.max(pitch,floor)+.25*margin*edge*edge
+  }
   move.fov=mix(a.fov,b.fov,q)
   move.shift=mix(a.shift??0,b.shift??0,q)
   return move

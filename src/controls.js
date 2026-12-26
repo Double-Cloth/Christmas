@@ -39,7 +39,8 @@ export function controls(canvas,rig,tree,plan,ornaments,cast,gifts,contents,hous
   let idle=0,nextOrbit=5,selected=null,hover=null,blink=null,feedback=null
   let hidden=false,manual=false,enterView=null,previousSeed=null,resetAfter=false
   let retreat=null,frontSeat=false
-  let approach=null
+  let approach=null,retarget=false
+  let lastWidth=0,lastHeight=0
   let model='',tabOrder=[],lastSecond=-1,current='',lastPaused=null,watched=false
   let dragged=false,velocityX=0,velocityY=0,lastMove=0,multi=false,pressed=null
   let wall=0,homeLight=0,windup=false
@@ -80,6 +81,7 @@ export function controls(canvas,rig,tree,plan,ornaments,cast,gifts,contents,hous
     mute()
   }
   function forget(){
+    retarget=false
     selected=hover=feedback=blink=null
     approach=null
     retreat=null
@@ -180,6 +182,17 @@ export function controls(canvas,rig,tree,plan,ornaments,cast,gifts,contents,hous
       hover=null
     }
   }
+  function departFrom(from,to) {
+    const length=entryTime(from,to,rig.reducedMotion)
+    return length?{from,length,age:0}:null
+  }
+  function greet(from) {
+    const aspect=rig.camera.aspect,reduced=rig.reducedMotion
+    const work=stage(plan,{action:s.action,story:null,time:s.time,aspect,reduced})
+    const target=actorView(s.action,work,from,aspect,reduced,reduced?rig.front():rig.freeView(),innerHeight,actorRoom,1)
+    enterView=from
+    approach=departFrom(from,target)
+  }
   function select(key) {
     interact()
     if(s.mode==='story'){
@@ -202,11 +215,7 @@ export function controls(canvas,rig,tree,plan,ornaments,cast,gifts,contents,hous
       forget()
       enterView=rig.depart()??rig.freeView()
       story.character(key)
-      const aspect=rig.camera.aspect,reduced=rig.reducedMotion
-      const work=stage(plan,{action:s.action,story:null,time:s.time,aspect,reduced})
-      const target=actorView(s.action,work,enterView,aspect,reduced,reduced?rig.front():rig.freeView(),innerHeight,actorRoom,1)
-      const length=entryTime(enterView,target,reduced)
-      if(length)approach={age:0,length,from:enterView}
+      greet(enterView)
       return
     }
     if(retreat||s.mode==='wish'||s.mode==='character')rig.take()
@@ -334,10 +343,12 @@ export function controls(canvas,rig,tree,plan,ornaments,cast,gifts,contents,hous
     if(s.mode==='story'||s.mode==='ending'||s.mode==='closing'||words.expanded)return false
     if(retreat){
       rig.take()
+      retarget=false
       retreat=null
     }
     if((s.mode==='wish'||s.mode==='character')&&!manual){
       rig.take()
+      retarget=false
       manual=true
       approach=null
     }
@@ -582,6 +593,12 @@ export function controls(canvas,rig,tree,plan,ornaments,cast,gifts,contents,hous
   if(!window.PointerEvent)window.addEventListener('touchend',activateSound,{passive:true})
   let room=0,actorRoom=0
   function measure() {
+    // 转屏后的目标可能从兔子左肩换到右肩。用旧画幅最后一帧作起点，不沿用上段进度。
+    if((retreat||approach&&(s.gift||s.action))&&(innerWidth!==lastWidth||innerHeight!==lastHeight)){
+      retarget=true
+    }
+    lastWidth=innerWidth
+    lastHeight=innerHeight
     // 仅在视口或按钮组变化时读布局。以安全边距内的实际可用宽度决定是否换行。
     const tools=icons.getBoundingClientRect()
     const edge=getComputedStyle(byId('read'))
@@ -665,7 +682,15 @@ export function controls(canvas,rig,tree,plan,ornaments,cast,gifts,contents,hous
   function update(dt){
     idle+=dt
     wall+=dt
+    const change=s.reduced!==rig.reducedMotion
     s.reduced=rig.reducedMotion
+    if(retarget||change&&(approach||retreat)){
+      const from=rig.view
+      retarget=false
+      if(retreat)retreat=departFrom(from,rig.freeView())
+      else if(approach&&s.action)greet(from)
+      else if(approach&&s.gift)approach=departFrom(from,rig.front())
+    }
     const oldMode=s.mode
     const step=audio.sceneStep(dt)
     if(retreat){
