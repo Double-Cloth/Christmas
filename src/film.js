@@ -95,8 +95,22 @@ const finish = common + shading + /* glsl */ `
   }
 `
 
-export function createFilm(canvas, camera) {
-  const renderer = new T.WebGLRenderer({ canvas, powerPreference: 'high-performance' })
+export function graphicsContext(canvas) {
+  // 先让驱动选择可用显卡，再尝试其他适配器。保留运行时的安全限制和软件渲染策略。
+  for(const powerPreference of ['default','low-power','high-performance']){
+    try{
+      const gl=canvas.getContext('webgl2',{powerPreference,alpha:false,antialias:false,
+        failIfMajorPerformanceCaveat:false})
+      if(gl&&!gl.isContextLost())return gl
+    }catch{
+      // 旧驱动在初始化失败时也可能抛出异常。
+    }
+  }
+  return null
+}
+
+export function createFilm(canvas, camera, context) {
+  const renderer = new T.WebGLRenderer({ canvas, context })
   renderer.info.autoReset = false
   const hdr = renderer.extensions.has('EXT_color_buffer_float')
   const type = hdr ? T.HalfFloatType : T.UnsignedByteType

@@ -4,6 +4,22 @@ import { frameBudget, initialQuality, resolution } from '../src/quality.js'
 import { Group, PerspectiveCamera } from 'three'
 import { makeForest } from '../src/forest.js'
 import { makeClearing } from '../src/clearing.js'
+import { graphicsContext } from '../src/film.js'
+
+test('默认设备初始化失败时尝试其他显卡，无 WebGL 2 时返回图册信号',()=>{
+  const tried=[]
+  const valid={isContextLost:()=>false}
+  const canvas={
+    getContext(type,options){
+      tried.push([type,options.powerPreference])
+      if(tried.length===1)throw new Error('模拟首选设备初始化失败')
+      return tried.length===2?{isContextLost:()=>true}:valid
+    },
+  }
+  assert.equal(graphicsContext(canvas),valid)
+  assert.deepEqual(tried,['default','low-power','high-performance'].map(pref=>['webgl2',pref]))
+  assert.equal(graphicsContext({getContext:()=>null}),null)
+})
 
 test('硬件较弱时保守启动，像素同时受画质预算和硬件边长约束',()=>{
   assert.equal(initialQuality({}),1)

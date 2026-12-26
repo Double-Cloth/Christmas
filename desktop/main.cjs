@@ -1,7 +1,6 @@
 const { app, BrowserWindow, ipcMain, Menu, screen, session } = require('electron')
 const path = require('node:path')
 
-app.commandLine.appendSwitch('force-high-performance-gpu')
 app.commandLine.appendSwitch('disable-background-networking')
 
 app.whenReady().then(async () => {
@@ -52,6 +51,9 @@ app.whenReady().then(async () => {
   win.on('minimize',()=>win.webContents.send('minimize',true))
   win.on('restore',()=>win.webContents.send('minimize',false))
   ipcMain.once('scene-ready',()=>win.show())
-  await win.loadFile(path.join(__dirname,'..','dist','index.html'))
+  await win.loadFile(path.join(__dirname,'..','dist','index.html'),{
+    query:process.argv.includes('--low')?{quality:'low'}:{},
+    hash:process.argv.includes('--album')?'album':'',
+  })
 })
 app.on('window-all-closed',()=>app.quit())

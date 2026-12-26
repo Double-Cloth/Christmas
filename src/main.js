@@ -21,7 +21,8 @@ import { makeOrnaments } from './ornaments.js'
 import { planTree } from './layout.js'
 import { makeClearing } from './clearing.js'
 import { makeForest } from './forest.js'
-import { createFilm } from './film.js'
+import { createFilm, graphicsContext } from './film.js'
+import { openAlbum } from './album.js'
 import { uniforms, smooth, wishLanding } from './shared.js'
 import { settings } from './settings.js'
 import { frameBudget, initialQuality, levels } from './quality.js'
@@ -48,11 +49,25 @@ async function prepareFonts() {
   await document.fonts.ready
 }
 
+const message=document.querySelector('#error')
+function switchToAlbum(){
+  // 彻底释放旧场景与输入监听。显卡重置后若能自然恢复，用户仍可选择留在原来的轮次。
+  location.hash='album'
+  location.reload()
+}
+document.querySelector('#album').addEventListener('click',switchToAlbum)
+
 async function start() {
+  const context=location.hash==='#album'?null:graphicsContext(canvas)
+  if(!context)return openAlbum(canvas)
   const fonts=prepareFonts()
   const rig = makeCamera()
   const { camera } = rig
-  const film = createFilm(canvas, camera)
+  const film = createFilm(canvas, camera, context)
+  // 部分旧驱动能创建设备却无法链接场景着色器，这类故障也需要可操作的退路。
+  film.renderer.debug.onShaderError=()=>{
+    if(!context.isContextLost())message.hidden=false
+  }
   const scene = new T.Scene()
   const clearing=makeClearing(scene)
   const forest = makeForest(scene)
@@ -272,7 +287,6 @@ async function start() {
     }
   }
   let minimized=false, lost=false, resizing=0, warning=0, started=false
-  const message=document.querySelector('#error')
   function pause() {
     const hidden=document.hidden||minimized||lost
     if(suspended===hidden||review)return
@@ -295,10 +309,7 @@ async function start() {
     film.releaseBuffers()
     localShadow.reset()
     contents.releaseBuffers()
-    warning=setTimeout(()=>{
-      message.textContent='图形设备暂时不可用，请稍候或重新打开。'
-      message.hidden=false
-    },5500)
+    warning=setTimeout(()=>{message.hidden=false},5500)
   })
   canvas.addEventListener('webglcontextrestored',()=>{
     clearTimeout(warning)
@@ -378,6 +389,8 @@ async function start() {
 }
 start().catch(error=>{
   console.error(error)
-  document.querySelector('#error').hidden=false
+  if(location.hash!=='#album')return switchToAlbum()
+  message.querySelector('p').textContent='图册未能加载，请确认程序或网页资源完整后重试。'
+  message.hidden=false
   window.desktop?.ready()
 })
