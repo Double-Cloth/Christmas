@@ -7,6 +7,7 @@ import { materials } from '../src/materials.js'
 import { smooth, v } from '../src/shared.js'
 import { makeWrapping, wrapBounce } from '../src/wrapping.js'
 import { makeCast } from '../src/cast/index.js'
+import { tagAdjustment } from '../src/cast/carry.js'
 import { hoofOffset, trot } from '../src/cast/riders.js'
 
 const cast=makeCast(new Group(),{},planTree())
@@ -38,6 +39,27 @@ test('老人移步提盒时髋先转、靴底锁雪，两膝和双靴均不交�
       }
       last[k]={knee,ankle}
     }
+  }
+})
+
+test('红盒星签被指尖拨正后才回摆，左右手掌分别跟随星签和提耳',()=>{
+  const spec=gifts[2]
+  const locate=palm=>palm.grip.getWorldPosition(v())
+  for(const aspect of aspects){
+    const run=t=>cast.update({story:t,time:t,seed:7177,quality:1,aspect})
+    for(const t of [0,5,72.12,72.301,72.338,73.912,80])assert.equal(tagAdjustment(t),0)
+    for(let i=0;i<=80;i++){
+      const t=72.34+i/365
+      const {boxes}=run(t)
+      const p=locate(santa.arms[0]).sub(boxes[2]).applyAxisAngle(v(0,1,0),-spec.yaw)
+      const target=v(.217+.022*tagAdjustment(t),.456,.5419)
+      assert.ok(p.distanceTo(target)<1e-7,'指尖与星签脱节 '+t)
+    }
+    const b=run(72.12)
+    const hand=locate(santa.arms[1]).sub(b.boxes[2]).applyAxisAngle(v(0,1,0),-spec.yaw)
+    assert.ok(Math.abs(hand.x+.5496)<1e-7&&Math.abs(hand.z+.218)<1e-7)
+    run(72.438)
+    assert.deepEqual(run(72.12).boxes,b.boxes)
   }
 })
 
