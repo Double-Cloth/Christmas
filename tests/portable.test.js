@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
-import { architecture, payload } from '../scripts/portable.mjs'
+import { architecture, embeddedSite, payload } from '../scripts/portable.mjs'
 
 function sample(){
   const data=Buffer.alloc(256)
@@ -38,11 +38,29 @@ test('只读取单文件内唯一完整的应用负载，拒绝截断、重复�
   assert.throws(()=>payload(data),/唯一/)
 })
 
-test('一键打包仍会构建网页，流水线只封装下载的网页并显式关闭自动发布',async()=>{
+test('分享版只接受 x64 程序内边界一致的 ZIP 资源',()=>{
+  const data=sample()
+  data.writeUInt16LE(0x8664,132)
+  data.writeUInt16LE(0x20b,152)
+  data.writeUInt32LE(72,176)
+  data.write('504b0304',180,'hex')
+  data.writeUInt32LE(0x06054b50,230)
+  data.writeUInt32LE(10,242)
+  data.writeUInt32LE(40,246)
+  assert.deepEqual(embeddedSite(data),data.subarray(180,252))
+  assert.throws(()=>embeddedSite(data.subarray(0,251)),/长度/)
+  data.writeUInt32LE(41,246)
+  assert.throws(()=>embeddedSite(data),/目录/)
+  data.write('!',180)
+  assert.throws(()=>embeddedSite(data),/缺少/)
+})
+
+test('分享版与完整版使用独立文件名，流水线只封装下载的网页',async()=>{
   const {scripts,build}=JSON.parse(await readFile('package.json','utf8'))
   assert.equal(scripts['dist:win'],'npm run build && npm run package:win')
-  assert.equal(scripts['package:win'],'electron-builder --win portable --x64 --publish never')
-  assert.equal(build.portable.artifactName,'星落圣诞夜.exe')
+  assert.equal(scripts['package:win'],'node scripts/share.mjs')
+  assert.equal(scripts['package:win:full'],'electron-builder --win portable --x64 --publish never')
+  assert.equal(build.portable.artifactName,'星落圣诞夜-完整版.exe')
   assert.equal(build.appId,'studio.doublecloth.starfall')
   assert.equal(build.win.icon,'desktop/star.ico')
 })

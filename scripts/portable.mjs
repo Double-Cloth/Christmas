@@ -1,4 +1,4 @@
-// NSIS 可以用 32 位引导程序。必须打开单文件本身检查它真正携带的程序和网页。
+// 分享版拆验程序集内嵌的 ZIP，完整版拆验 NSIS 和 ASAR。两条路径都不运行待验程序。
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { createReadStream } from 'node:fs'
@@ -8,6 +8,7 @@ import { verifySite } from './site.mjs'
 
 const product='星落圣诞夜.exe'
 const magic=Buffer.from([0x37,0x7a,0xbc,0xaf,0x27,0x1c])
+const zipMagic=Buffer.from('504b0304','hex')
 
 export function architecture(data) {
   if(data.length<64||data.readUInt16LE()!==0x5a4d)throw new Error('缺少 Windows 可执行文件头')
@@ -30,6 +31,35 @@ export function payload(data) {
   return data.subarray(start,end)
 }
 
+export function embeddedSite(data) {
+  if(architecture(data)!=='x64')throw new Error('分享版必须为 x64')
+  // 托管资源前有四字节长度。只接受完整、无注释且目录边界一致的标准 ZIP。
+  const start=data.indexOf(zipMagic)
+  if(start<4)throw new Error('缺少内嵌网页包')
+  const end=start+data.readUInt32LE(start-4)
+  if(end<=start+22||end>data.length||data.readUInt32LE(end-22)!==0x06054b50||
+    data.readUInt16LE(end-2)!==0||start+data.readUInt32LE(end-10)+data.readUInt32LE(end-6)!==end-22)
+    throw new Error('内嵌网页包长度或目录异常')
+  return data.subarray(start,end)
+}
+
+async function checkShare(commit,hash){
+  const {files}=await verifySite('dist',commit,hash)
+  const {default:unzipper}=await import('unzipper')
+  const data=await readFile(join('release',product))
+  const archive=await unzipper.Open.buffer(embeddedSite(data))
+  const seen=new Set()
+  for(const entry of archive.files){
+    const name=entry.path.replaceAll('\\','/')
+    const expected=files.get(name)
+    if(!expected||seen.has(name)||entry.uncompressedSize!==expected.length||
+      !expected.equals(await entry.buffer()))throw new Error('分享版网页与 CI 不符 '+name)
+    seen.add(name)
+  }
+  if(seen.size!==files.size)throw new Error('分享版缺少网页文件')
+  console.log('已拆验 x64 分享版，核对 '+seen.size+' 个网页文件，共 '+data.length+' 字节')
+}
+
 async function fileHashes(root) {
   const entries=await readdir(root,{recursive:true,withFileTypes:true})
   const result=new Map()
@@ -49,7 +79,7 @@ async function checkPortable(commit,hash) {
   // 复用锁文件中 electron-builder 的工具和 ASAR 读取器，不运行刚打出的程序。
   const {getPath7za}=await import('app-builder-lib/out/toolsets/7zip.js')
   const {extractFile,listPackage}=await import('@electron/asar')
-  const portable=await readFile(join('release',product))
+  const portable=await readFile(join('release','星落圣诞夜-完整版.exe'))
   const launcher=architecture(portable)
   const tmp=await mkdtemp(join('release','check-'))
   try {
@@ -85,4 +115,7 @@ async function checkPortable(commit,hash) {
   }
 }
 
-if(import.meta.main)await checkPortable(process.env.GITHUB_SHA,process.argv[2])
+if(import.meta.main){
+  const check=process.argv.includes('--full')?checkPortable:checkShare
+  await check(process.env.GITHUB_SHA,process.argv[2])
+}

@@ -12,7 +12,9 @@
     "test": "node --test \"tests/*.test.js\"",
     "preview": "vite preview",
     "dist:win": "npm run build && npm run package:win",
-    "package:win": "electron-builder --win portable --x64 --publish never"
+    "package:win": "node scripts/share.mjs",
+    "dist:win:full": "npm run build && npm run package:win:full",
+    "package:win:full": "electron-builder --win portable --x64 --publish never"
   },
   "devDependencies": {
     "electron": "44.12.2",
@@ -21,6 +23,8 @@
     "vite": "8.4.4"
   },
   "build": {
+    "compression": "maximum",
+    "electronLanguages": ["zh-CN", "zh-TW", "en-US"],
     "appId": "studio.doublecloth.starfall",
     "productName": "星落圣诞夜",
     "directories": {
@@ -28,7 +32,8 @@
     },
     "files": [
       "dist/**/*",
-      "desktop/**/*",
+      "desktop/*.cjs",
+      "desktop/star.ico",
       "package.json"
     ],
     "win": {
@@ -36,7 +41,7 @@
       "icon": "desktop/star.ico"
     },
     "portable": {
-      "artifactName": "星落圣诞夜.exe"
+      "artifactName": "星落圣诞夜-完整版.exe"
     }
   }
 }

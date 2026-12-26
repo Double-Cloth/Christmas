@@ -409,7 +409,7 @@ jobs:
             const mark=(bytes,hash)=>'<!-- starfall:'+run+':'+sha+':'+bytes+':'+hash+' -->'
             const stamp=mark(length,EXE_HASH)
             const body=['《星落圣诞夜》 '+tag,'[提交 '+sha+']('+link+') · [打开网页版]('+page+')',
-              '下载 '+exe+' 和 '+sums+' 到同一目录，Windows x64 便携版无需安装，当前未做代码签名。',
+              '下载 '+exe+' 和 '+sums+' 到同一目录。Windows x64 分享版使用已安装的 Edge 或 Chrome，当前未做代码签名。',
               '先在该目录打开 PowerShell，运行下列命令，将 Hash 与校验清单中同名文件的 SHA256 逐字比对。相符后再双击运行。',
               '    Get-FileHash -Algorithm SHA256 .\\'+exe,stamp].join('\n\n')
             let release=findRelease()
