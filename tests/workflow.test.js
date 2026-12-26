@@ -177,7 +177,8 @@ const digest=bytes=>createHash('sha256').update(bytes).digest('hex')
 const file='starfall-noel-windows-x64.exe',sums='SHA256SUMS.txt'
 const full='starfall-noel-windows-x64-full.exe',zip='starfall-noel-offline.zip'
 const products=[file,full,zip],assets=[...products,sums]
-const expectedTag='v2.0.0-build.32-'+current.slice(0,12)
+const {version}=JSON.parse(readFileSync('package.json','utf8'))
+const expectedTag='v'+version+'-build.32-'+current.slice(0,12)
 const marker=Buffer.from(JSON.stringify({commit:current}))
 function portable(stamp){
   const data=Buffer.alloc(180)
@@ -283,7 +284,7 @@ function repository(){
     if(state.badLocal)files.set(sums,Buffer.from('错误摘要'))
     await execute('release-windows','publish',{
       GITHUB_RUN_NUMBER:'32',GITHUB_RUN_ID:'105',GITHUB_SERVER_URL:'https://example.invalid',PACKAGE_DIR:'/artifact',
-      SUMS_HASH:digest(list),SITE_HASH:digest(marker),PAGE_URL:page,VERSION:'2.0.0'
+      SUMS_HASH:digest(list),SITE_HASH:digest(marker),PAGE_URL:page,VERSION:version
     },{
       'node:timers/promises':{setTimeout:async ms=>(state.waits??=[]).push(ms)},
       'node:path':posix,'node:crypto':{createHash},'node:child_process':{execFileSync},

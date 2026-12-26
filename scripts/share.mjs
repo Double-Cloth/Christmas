@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process'
 import { access, copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import pkg from '../package.json' with { type: 'json' }
 
 // 只在构建机上使用 PowerShell 和 MSVC。收件人的电脑无需 .NET 或 VC++ 可再发行组件。
 if(process.platform!=='win32'||process.arch!=='x64')throw new Error('请在 Windows x64 上打包分享版')
@@ -41,7 +42,35 @@ try{
     '-property','installationPath','-utf8'],{windowsHide:true,encoding:'utf8'}).trim()
   if(!vs)throw new Error('请安装 Visual Studio 的 C++ 桌面开发工具和 Windows SDK')
   const setup=join(vs,'VC','Auxiliary','Build','vcvars64.bat')
-  await writeFile(join(temp,'site.rc'),'1 ICON "../../desktop/star.ico"\n101 RCDATA "site.zip"\n')
+  // 文件属性和发布标签共用项目版本号。Windows 的数值版本还需要第四段修订号。
+  const {version}=pkg
+  if(!/^\d+\.\d+\.\d+([+-][\w.-]+)?$/.test(version))throw new Error('无效的项目版本号')
+  const numeric=version.split(/[+-]/)[0].replaceAll('.',',')+',0'
+  await writeFile(join(temp,'site.rc'),`#pragma code_page(65001)
+1 ICON "../../desktop/star.ico"
+101 RCDATA "site.zip"
+1 VERSIONINFO
+FILEVERSION ${numeric}
+PRODUCTVERSION ${numeric}
+FILEOS 0x40004
+FILETYPE 1
+BEGIN
+  BLOCK "StringFileInfo"
+  BEGIN
+    BLOCK "080404B0"
+    BEGIN
+      VALUE "FileDescription", "${pkg.build.productName} 分享版"
+      VALUE "FileVersion", "${version}"
+      VALUE "ProductName", "${pkg.build.productName}"
+      VALUE "ProductVersion", "${version}"
+    END
+  END
+  BLOCK "VarFileInfo"
+  BEGIN
+    VALUE "Translation", 0x0804, 1200
+  END
+END
+`)
   execFileSync(process.env.ComSpec,['/d','/c',
     'call "%STARFALL_SETUP%" && rc /nologo site.rc && '+
     'cl /nologo /utf-8 /std:c++17 /EHsc /O1 /MT /W4 /Fe:share.exe ../../desktop/Launcher.cpp site.res '+
