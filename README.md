@@ -80,7 +80,7 @@ giftSelection: { pool: null, fixed: { green: 'train', ivory: 'musicBox', red: 'l
 ### 其他常用设置
 
 - `captions` 管理祝福、提示和署名。发送前请检查 `letter`、`photo`、`finale` 和 `welcome`。`hints` 管理开盒后的操作提示。
-- `quality` 默认为 `'auto'`，按持续帧耗时调整细节。低端设备可设为 `'low'`。
+- 三维模式默认使用完整高画质。点击右下角音符旁的山景图标可切换画质，悬停查看当前档位和切换说明。
 - `music.enabled` 控制默认开关，`music.volume` 控制音量，默认值为 `0.33`。首次用户操作后申请播放权限。
 - `playback` 控制不同演出的速度。默认主片约 112 秒，星愿 18 秒，归家尾声 14.5 秒。入场运镜另计。
 
@@ -107,15 +107,15 @@ giftSelection: { pool: null, fixed: { green: 'train', ivory: 'musicBox', red: 'l
 
 ## 性能与兼容性
 
-```powershell
-# 固定流畅档
-& ".\release\星落圣诞夜.exe" --low
+从 2.1.0 起，画质由观看者在窗口内切换。金色星光山景表示高画质，像素山景表示低画质。切换时保留镜头、进度和本轮礼物。设备性能和帧率不会改变所选档位，刷新页面或重新打开程序后恢复高画质。旧版的 `settings.quality`、`--low` 和 `?quality=low` 已停用。
 
-# 直接打开不需要 WebGL 的图册
+三维画面无法正常显示时，两款 EXE 都支持直接打开图册。
+
+```powershell
 & ".\release\星落圣诞夜.exe" --album
 ```
 
-完整版支持相同参数。网页可在地址末尾添加 `?quality=low` 或 `#album`。如果播放时显卡重置，程序会暂停等待恢复，长时间未恢复时可以选择重新进入图册。
+网页可在地址末尾添加 `#album`。如果播放时显卡重置，程序会暂停等待恢复，长时间未恢复时可以选择重新进入图册。
 
 ## 维护与许可
 
