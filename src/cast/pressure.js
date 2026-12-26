@@ -7,6 +7,7 @@ import { forks } from './climb.js'
 // 同一处细枝、针簇和托雪按世界坐标共同抬起。挂钩旁与树干保持原位。
 export const pressureUniforms={
   uHatContact:{value:new Vector4(0,0,0,0)},
+  uCrownContact:{value:new Vector4(0,0,0,0)},
   uEarContact:{value:new Vector4(0,0,0,0)},
   uBagContact:{value:new Vector4(0,0,0,0)},
   uGoldHook:{value:new Vector4(0,0,0,0)},
@@ -16,13 +17,20 @@ export const pressureUniforms={
 }
 
 export const pressureGLSL=/* glsl */ `
-  uniform vec4 uHatContact, uEarContact, uBagContact;
+  uniform vec4 uHatContact, uCrownContact, uEarContact, uBagContact;
   uniform vec4 uGoldHook, uGlobeHook;
   uniform vec3 uFixedHook[3];
   uniform vec3 uHomeFork;
   float branchLift(vec3 p,vec4 touch){
     vec3 d=(p-touch.xyz)*vec3(1.,.842,1.);
     return touch.w*(1.-smoothstep(.022,.355,dot(d,d)));
+  }
+  // 由下方顶过软枝时，帽檐和弯向一侧的帽顶是两块接触面。越低的枝头越早碰到、抬得越高。
+  float crownLift(vec3 p){
+    vec3 d=p-uCrownContact.xyz;
+    float a=.443-.813*d.y;
+    float reach=1.-smoothstep(.135,.467,dot(d.xz,d.xz));
+    return uCrownContact.w*reach*.5*(a+sqrt(a*a+.017))*(1.-smoothstep(.565,.898,d.y));
   }
   vec3 giveWay(vec3 p){
     // 月光、天光的正交烘焙相机不记录这一刻的临时接触。
@@ -42,7 +50,7 @@ export const pressureGLSL=/* glsl */ `
     if(uStory<0.) {
       vec3 d=(p-uHatContact.xyz)*vec3(1.,.687,1.);
       lift=uHatContact.w*(1.-smoothstep(.105,.574,dot(d,d)));
-    }
+    }else if(uCrownContact.w>0.)lift=max(lift,crownLift(p));
     lift=max(lift,branchLift(p,uBagContact));
     if(lift>.0001) {
       float holdFast=1.;
@@ -73,15 +81,19 @@ export function capLift(p) {
 // 递盒时让叉枝的根跟随母枝。松鼠回到该处时，和挂钩一样保留承重区。
 export function parcelLift(p,t) {
   if(t<64.6||t>74.8||p.y>2.61||p.y<.76||p.z<.57)return 0
-  const {uHatContact,uEarContact,uBagContact,uFixedHook,uHomeFork}=pressureUniforms
+  const {uHatContact,uCrownContact,uEarContact,uBagContact,uFixedHook,uHomeFork}=pressureUniforms
   const lift=({value:c})=>c.w*(1-smooth(.022,.355,(p.x-c.x)**2+(.842*(p.y-c.y))**2+(p.z-c.z)**2))
+  const cap=uCrownContact.value,dy=p.y-cap.y,a=.443-.813*dy
+  const reach=1-smooth(.135,.467,(p.x-cap.x)**2+(p.z-cap.z)**2)
+  const crown=cap.w*reach*.5*(a+Math.sqrt(a*a+.017))*(1-smooth(.565,.898,dy))
   let weight=1-smooth(70.864,71.414,t)*(1-smooth(.067,.18,p.distanceToSquared(uHomeFork.value)))
   for(const hook of uFixedHook.value)weight=Math.min(weight,smooth(.009,.082,p.distanceToSquared(hook)))
-  return weight*Math.max(lift(uHatContact),lift(uEarContact),lift(uBagContact))
+  return weight*Math.max(lift(uHatContact),lift(uEarContact),lift(uBagContact),crown)
 }
 
 export function makePressure(plan) {
   const hat=pressureUniforms.uHatContact.value
+  const crown=pressureUniforms.uCrownContact.value
   const ear=pressureUniforms.uEarContact.value
   const bag=pressureUniforms.uBagContact.value
   const hook=pressureUniforms.uGoldHook.value
@@ -95,6 +107,7 @@ export function makePressure(plan) {
     hook.set(...plan.ornaments[GOLD].anchor,goldLoad(t))
     globe.set(...plan.ornaments[0].anchor,globeLoad(t))
     hat.set(0,0,0,0)
+    crown.set(0,0,0,0)
     ear.set(0,0,0,0)
     bag.set(0,0,0,0)
     const {action}=f
@@ -117,6 +130,10 @@ export function makePressure(plan) {
     cap.set(0,.143,.015).applyMatrix4(actors.santa.hat.matrixWorld)
     tuft.set(0,.058,.013).applyMatrix4(actors.squirrel.head.matrixWorld)
     hat.set(cap.x,cap.y,cap.z,.214*lower+rebound)
+    const arch=hold(64.725,65.035,66.588,66.941,t)+hold(68.075,68.493,70.193,70.583,t)
+      +hold(71.254,71.521,74.248,74.694,t)
+    cap.set(.083,.089,-.009).applyMatrix4(actors.santa.crown.matrixWorld)
+    crown.set(cap.x,cap.y,cap.z,arch)
     ear.set(tuft.x,tuft.y,tuft.z,.218*inside)
     loop.set(0,.436,.025).applyMatrix4(actors.santa.sack.matrixWorld)
     bag.set(loop.x,loop.y,loop.z,.226*pack)

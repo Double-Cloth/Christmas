@@ -13,6 +13,34 @@ const cast=makeCast(new Group(),{},planTree())
 const {santa,deer}=cast.actors
 const aspects=[16/9,390/844]
 
+test('老人移步提盒时髋先转、靴底锁雪，两膝和双靴均不交叉',()=>{
+  const last=[],prev=[]
+  const axis=v(),q=new Quaternion()
+  for(let j=0;j<=1740;j++){
+    const t=62.35+j/120
+    const b=cast.update({story:t,time:t,seed:7177,quality:1,aspect:16/9})
+    axis.set(1,0,0).applyQuaternion(santa.hip.getWorldQuaternion(q))
+    const [left,right]=santa.legs
+    const width=joint=>right[joint].getWorldPosition(v()).sub(left[joint].getWorldPosition(v())).dot(axis)
+    assert.ok(width('end')>.231&&width('lower')>.32,'跨步过窄 '+t)
+    assert.ok(b.santaFeet.some(mark=>mark.weight))
+    for(const [k,leg] of santa.legs.entries()){
+      const ankle=leg.end.getWorldPosition(v()),knee=leg.lower.getWorldPosition(v())
+      const pad=leg.end.localToWorld(leg.pad.clone()),mark=b.santaFeet[k]
+      assert.ok(ankle.distanceTo(leg.upper.getWorldPosition(v()))<.596)
+      assert.ok(knee.y-terrain(knee.x,knee.z)>.165,'膝盖入雪 '+t)
+      assert.ok(pad.distanceTo(mark.point)<1e-7)
+      if(mark.weight&&prev[k])assert.ok(pad.distanceTo(prev[k])<1e-7,'承重靴滑移 '+t)
+      prev[k]=mark.weight?pad:null
+      if(last[k]){
+        assert.ok(ankle.distanceTo(last[k].ankle)<.142,'迈步过急 '+t)
+        assert.ok(knee.distanceTo(last[k].knee)<.113,'膝盖翻转 '+t)
+      }
+      last[k]={knee,ankle}
+    }
+  }
+})
+
 test('接盒和松手时腕、肘连续，最后一只手托住红盒直到落雪',()=>{
   const run=story=>cast.update({story,time:story,seed:7177,quality:1,aspect:16/9})
   for(const [start,end] of [[62.811,62.877],[66.529,66.792],[69.991,70.147],[70.753,70.872],[72.332,72.455]]){

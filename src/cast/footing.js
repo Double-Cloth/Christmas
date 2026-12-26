@@ -24,7 +24,7 @@ export function footTarget(leg,origin,yaw,side,kind,offset,angle=0) {
   return {point,normal,heading,angle,kind,weight:1}
 }
 
-export function plant(leg,side,mark,brace=1) {
+export function plant(leg,side,mark,brace=1,bend=0) {
   const {point,normal,heading,angle}=mark
   const q=new Quaternion().setFromUnitVectors(up,normal)
   q.multiply(new Quaternion().setFromAxisAngle(up,heading))
@@ -36,7 +36,14 @@ export function plant(leg,side,mark,brace=1) {
     mark.weight=brace
   }
   const end=point.clone().sub(leg.pad.clone().applyQuaternion(q))
-  const ankle=leg.reach(end,v(side*.23,.04,1),true,1)
+  const pole=v(side*.23,.04,1)
+  if(bend){
+    // 把直立时膝盖的朝向沿腿轴转到当前弯曲平面。脚踝经过髋下时，屈膝方向仍然连续。
+    const axis=leg.parent.worldToLocal(end.clone()).sub(leg.upper.position).normalize()
+    const turn=new Quaternion().setFromUnitVectors(v(0,-1,0),axis)
+    pole.lerp(v(side*.17,0,1).applyQuaternion(turn),bend)
+  }
+  const ankle=leg.reach(end,pole,true,1)
   ankle.quaternion.copy(ankle.parent.getWorldQuaternion(new Quaternion()).invert()).multiply(q)
   return mark
 }

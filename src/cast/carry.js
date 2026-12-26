@@ -140,6 +140,9 @@ export function drawBag(a,b,t) {
   const direction=Math.atan2(sack.position.x,sack.position.z-.023)
   reel.rotation.y=direction
   reel.position.set(.463*Math.sin(direction),.153,.023+.417*Math.cos(direction))
+  a.waist.updateMatrix()
+  reel.position.applyMatrix4(a.waist.matrix)
+  reel.quaternion.premultiply(a.waist.quaternion)
   const axis=reel.position.clone().applyMatrix4(sack.matrix.clone().invert())
   const around=Math.atan2(axis.x/.383,axis.z/.286)/TAU
   eyelet.position.copy(slider(around)).multiply(drawstring.scale).applyMatrix4(sack.matrix)
