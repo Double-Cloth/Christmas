@@ -1282,6 +1282,49 @@ function stageGift(id) {
   return {packs,round,contents}
 }
 
+test('松鼠换爪、系结、托球和扶星时头颈连续，回跳时控制头部转速',()=>{
+  const {head}=squirrel,rest=v(0,.317,.049)
+  const rad=Math.PI/180
+  for(const [start,end] of [[29.013,40.32],[47.57,48.43],[50.752,52.476],[57,58.2]]){
+    let previous,last
+    for(let i=0;i<=Math.ceil((end-start)*120);i++){
+      const t=start+i/120
+      run(t)
+      const neck=head.quaternion,worldHead=head.getWorldQuaternion(new Quaternion())
+      assert.ok(head.position.distanceTo(rest)<.08,'缩颈过深 '+t)
+      assert.ok(Math.abs(head.rotation.y)<45*rad,'转头越过肩膀 '+t)
+      if(previous){
+        assert.ok(previous.angleTo(neck)*120<325*rad,'换爪时甩头 '+t)
+        assert.ok(last.angleTo(worldHead)*120<620*rad,'跟随身体转向过急 '+t)
+      }
+      previous=neck.clone()
+      last=worldHead
+    }
+  }
+  // 松爪和转头的收尾时间不同。倒放跨过松爪那一刻，也不能突然截断转头。
+  run(52.3241)
+  const released=head.quaternion.clone()
+  run(52.3239)
+  assert.ok(head.quaternion.angleTo(released)<.001)
+})
+
+test('帮老人送白盒时眼睛先跟住绒结，落稳后才抬头看老人，肩颈不脱节',()=>{
+  const {head}=squirrel,rest=v(0,.317,.049)
+  for(const reverse of [false,true]){
+    let prev
+    for(let i=0;i<=420;i++){
+      const t=67.5+(reverse?420-i:i)/120
+      const b=run(t,reverse?390/844:16/9,{reduced:reverse})
+      assert.ok(head.position.distanceTo(rest)<.052,'下巴退到肩后 '+t)
+      assert.ok(Math.abs(head.rotation.y)<.4,'朝错了方向 '+t)
+      if(prev)assert.ok(prev.angleTo(head.quaternion)*120<1.83,'盒盖下落时甩头 '+t)
+      if(t>=68.12&&t<69.32)assert.ok(sight(squirrel,b.parcel.on(0,.108,0))<.29,'视线离开绒结 '+t)
+      if(t>=69.979&&t<=70.25)assert.ok(sight(squirrel,world(santa.head))<.15,'没抬眼看老人 '+t)
+      prev=head.quaternion.clone()
+    }
+  }
+})
+
 test('正反 60 Hz 松鼠先抓白盒盖再踩稳，指腹跟住结翼回弹，落雪后再回树杈',()=>{
   const {packs,round}=stageGift('train')
   const box=packs.boxes.ivory,lid=box.lid.parent,fold=box.body.getObjectByName('结翼3')
