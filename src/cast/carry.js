@@ -7,6 +7,7 @@ import { along, hold, path } from './track.js'
 
 export const uncover=[63.15,67.15,70.55]
 export const handoff=[.417,.432,.365]
+export const tagAdjustment=t=>hold(72.338,72.536,72.713,73.912,t)
 const length=.103
 const angle=2.178
 
@@ -71,8 +72,10 @@ export function supportBox(a,arm,index,b,t,i) {
 export function straighten(a,b,t,aim,rx,ry,rz) {
   const p=path(t,[72.061,-.55,.409,.218],[72.113,-.652,.344,.346],
     [72.156,-.611,.358,.498],[72.201,-.457,.392,.627],[72.262,-.133,.41,.648],
-    [72.329,.239,.456,.5429],[72.562,.239,.456,.5429],[72.688,.12,.414,.676],
+    [72.335,.217,.456,.5419],[72.562,.217,.456,.5419],[72.688,.12,.414,.676],
     [72.766,-.167,.413,.829],[72.872,-.317,.551,.911])
+  // 拨动悬在绳端的星签，指尖随下端向右推，离开后沿手腕原来的弧线收回。
+  p.x+=.022*tagAdjustment(t)*(1-smooth(72.562,72.706,t))
   const reach=along(b.boxes[2],gifts[2].yaw,p.x,p.y,p.z)
   const seat=smooth(72.059,72.079,t)
   if(aim)reach.lerp(aim,1-seat)

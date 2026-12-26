@@ -8,7 +8,7 @@ import { reflection, worldVertex } from './materials.js'
 import { fallenNeedles, terrain } from './clearing.js'
 import { gifts } from './layout.js'
 import { lidTap } from './cast/track.js'
-import { handles, uncover } from './cast/carry.js'
+import { handles, tagAdjustment, uncover } from './cast/carry.js'
 
 const paperFragment=reflection+/* glsl */`
   uniform vec3 dye;
@@ -229,7 +229,7 @@ function parcel(parent,spec,index,m,clearing) {
       lining=box.id
       liner.uniforms.dye.value.set(cloth[lining])
     }
-    wrapping(age,shake,box.done,smooth(72.143,72.401,t)*(1-smooth(72.713,73.912,t)))
+    wrapping(age,shake,box.done,tagAdjustment(t))
     sweep.value=age>0?mix(-.186,1.51,smooth(.05,.61,age)):press?.55+.72*Math.sin(frame.time*3.1):-1
     const lift=.089*smooth(1.538,1.79,age)
     const open=smooth(1.834,2.375,age)
