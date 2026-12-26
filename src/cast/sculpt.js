@@ -470,7 +470,7 @@ export function hinge(studio,parent,origin,length,distal) {
       return [stem,root,smooth(base,length*1.223,p.y)]
     }
   }
-  function reach(destination,hint,world=false,stretch=1.035) {
+  function reach(destination,hint,world=false,stretch=1.035,axis=null) {
     if(world)parent.worldToLocal(point.copy(destination))
     else point.copy(destination)
     dir.subVectors(point,upper.position)
@@ -482,7 +482,11 @@ export function hinge(studio,parent,origin,length,distal) {
     const run=(span*span+a*a-b*b)/(2*span)
     const side=Math.sqrt(Math.max(0,a*a-run*run))
     point.copy(dir).multiplyScalar(run).addScaledVector(pole,side)
-    q.setFromUnitVectors(down,point.clone().normalize())
+    const direction=point.clone().normalize()
+    if(axis){
+      // 膝盖抬到髋部以上时先绕正前方取向，避开起点正对面的半圈突转。
+      q.setFromUnitVectors(axis,direction).multiply(r.setFromUnitVectors(down,axis))
+    }else q.setFromUnitVectors(down,direction)
     r.setFromUnitVectors(down,dir.multiplyScalar(span).sub(point).normalize())
     upper.userData.stretch=lower.userData.stretch=factor
     upper.quaternion.copy(q)

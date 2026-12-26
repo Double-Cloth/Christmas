@@ -7,11 +7,11 @@ export const forks={
   low:rest(1.233,2.632,3.008,2.185),
   climb1:rest(1.418,3.014,2.876,2.347),
   climb2:rest(1.594,3.398,2.704,2.536),
-  climb3:rest(1.721,3.786,2.515,2.697),
-  climb4:rest(1.798,4.173,2.305,3.242),
-  climb5:rest(1.712,4.568,2.112,4.081),
+  climb3:rest(1.647,3.786,2.501,2.974),
+  climb4:rest(1.807,4.173,2.282,3.209),
+  climb5:rest(1.69,4.568,2.112,3.704),
   bow:rest(1.521,4.951,2.083,4.11,.031),
-  red3:rest(1.912,3.796,2.52,3.658),
+  red3:rest(1.991,3.796,2.5,3.366),
   red:rest(1.9988,3.322,1.878,3.659,.027),
   rebound:rest(2.222,3.764,2.867,4.394),
   ice1:rest(.819,4.658,2.611,4.784),
@@ -38,6 +38,8 @@ export const forks={
 }
 export const perchWidth=.067, perchRadius=.032
 export const handhold={back:-.077,below:-.041,radius:.023,palm:.027}
+export const ladderHold={width:.196,back:-.084,below:-.021,radius:.022,palm:.027}
+export const gripAt=id=>id.startsWith('climb')||id==='bow'?ladderHold:handhold
 export const loaded=(id,weight=1)=>{
   const {at,sag}=forks[id]
   const p=at.clone()
@@ -49,7 +51,7 @@ export const loaded=(id,weight=1)=>{
 const route=[
   [29.014,29.338,'climb1'],[29.359,29.669,'climb2'],[29.684,30.007,'climb3'],
   [30.034,30.353,'climb4'],[30.386,30.708,'climb5'],[30.747,31.112,'bow'],
-  [33.827,34.209,'climb5'],[34.241,34.601,'climb4'],[34.636,34.987,'red3'],[35.021,35.461,'red',.155,.292,.234],
+  [33.827,34.209,'climb5'],[34.241,34.601,'climb4'],[34.636,34.987,'red3'],[35.021,35.461,'red',.155,.387,.234],
   [37.16,37.337,'rebound',.197,.311,.067],[37.387,37.61,'ice1',.264,.019,.134],[37.853,38.237,'ice2',.293,0,.116],
   [38.344,38.713,'ice3',.275,0,.391],[38.815,39.157,'ice',.249],
   [39.643,40.013,'down1',.549,.089,.279],[40.073,40.439,'down2',.571,.126,.205],
@@ -91,20 +93,24 @@ export function transfer(t,first,steps) {
     const age=clamp((t-start)/(end-start))
     const f=descending&&!height?1-age:age
     const swing=height?arc(start,end,t):0
-    const travel=height?f:smooth(.396,.746,f)
+    const travel=height?f:smooth(.307,.737,f)
     const a=height?1-smooth(0,.244,f):1-smooth(.368,.754,f)
     const b=height?smooth(.903,1,f):smooth(.189,.617,f)
     const loads={[from]:a,[to]:b}
     const startPoint=loaded(from,a),finish=loaded(to,b)
     const position=startPoint.clone().lerp(finish,travel)
     const angle=forks[from].yaw,turn=forks[to].yaw-angle
-    const yaw=angle+Math.atan2(Math.sin(turn),Math.cos(turn))*smooth(.066,.881,f)
+    const yaw=angle+Math.atan2(Math.sin(turn),Math.cos(turn))*(height?smooth(.066,.881,f):smooth(.018,.663,f))
     const limb=to
     const air=height?swing:0
     position.x+=air*dx
     position.z+=air*dz
-    position.y=height?position.y+air*height:mix(startPoint.y,finish.y,smooth(.214,.804,f))
+    position.y=height?position.y+air*height:mix(startPoint.y,finish.y,smooth(.162,.775,f))
     const grip=height?null:loaded(limb,loads[limb])
+    if(grip){
+      const cross=v(Math.cos(forks[to].yaw),0,-Math.sin(forks[to].yaw))
+      position.addScaledVector(cross,-.681*hold(.027,.389,.547,.817,f)*position.clone().sub(grip).dot(cross))
+    }
     return {position,yaw,from,to,loads,step:f,travel,air,grip,limb,descending}
   }
   return station(from)
