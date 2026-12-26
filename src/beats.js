@@ -1,6 +1,7 @@
 import { settings } from './settings.js'
 
 // 动作曲线和审片入口沿用原片秒。只有推进时钟、排程和界面需要换算。
+export const snowMark=Object.freeze([-1.198,.068,4.287])
 export const storyDuration=80, untying=2.4
 export function playbackRate(mode) {
   const rate=settings.playback[mode==='closing'?'gift':mode]

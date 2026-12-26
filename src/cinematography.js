@@ -1,8 +1,8 @@
 import { clamp, mix, polar, smooth, v, wishLanding } from './shared.js'
-import { along, deerRoute, globeOffset, hold, path, pose } from './cast/blocking.js'
+import { globeOffset, hold, path, pose } from './cast/blocking.js'
 import { characterDuration, untying } from './story.js'
 import { performances } from './selection.js'
-import { homeBeat, wishBeat } from './beats.js'
+import { homeBeat, snowMark, wishBeat } from './beats.js'
 import { trunkHeight, trunkPoint } from './branches.js'
 import { minimumPitch } from './camera.js'
 import { forks } from './cast/climb.js'
@@ -79,9 +79,9 @@ export function wishView(t,entry,front,aspect,reduced=false) {
   return view
 }
 
+// 雪地上方的光点是两个时段的共同坐标，摄影机从小窗跟到雪面，再随着它向松果靠近。
 const storyRail=track([
-  [5,     -.108,.58,.15,2.94,-.51,.022,32,1.66,.69,.02],
-  [6.47,  -.204,.491,.11,2.063,-.41,.118,32,1.28,.8,-.025],
+  [6.83,  -.238,.496,.16,2.243,-.358,.124,33,1.366,.748,-.014],
   [7.75,  -.644,.59,-.066,3.16,-.265,.09,33,2.12,.665,.12],
   [8.85,  -.403,.625,.11,2.46,-.139,.099,33,1.55,.73,.015],
   [9.4,   -.321,.621,.139,2.372,-.078,.118,33.6,1.43,.78,-.015],
@@ -99,28 +99,30 @@ const storyRail=track([
   [21.7,  0,4.001,0,17.279,-.235,-.035,39.5,8.08,0,0],
   [22.75, 0,4.155,0,17.571,-.242,-.034,39,8.08,0,0],
   [24.05, 0,4.155,0,17.571,-.242,-.034,39,8.08,0,0],
-  [24.53,-3.046,.912,1.2,6.26,-.236,.159,35,3.87,.455,-.21],
-  [25.64,-2.787,.772,2.488,4.313,-.092,.151,35,2.61,.606,-.13],
+  [25.96,-2.792,.818,2.436,4.637,-.09,.141,35,2.942,.579,-.162],
   [26.43,-2.613,.838,2.541,4.139,.024,.115,35,2.49,.622,-.091],
   [27.553,-2.43,1.156,2.413,4.212,.158,.064,35,2.445,.6,-.071],
-  [28.19,-2.402,1.181,2.39,4.172,.193,.061,35,2.44,.602,-.051],
-  [28.975,-2.451,.918,2.53,4.479,.221,.089,35,2.69,.527,-.085],
-  [29.117,-2.451,.918,2.53,4.479,.221,.089,35,2.69,.527,-.085],
-  [29.46,1.111,2.955,2.607,5.081,.485,.058,35,3.09,.485,-.066],
-  [30.49,1.746,4.405,1.985,4.124,.601,.047,35,2.548,.535,-.093],
+  [28.063,-2.403,1.178,2.398,4.364,.17,.064,35,2.722,.577,-.064],
+  // 从兔子的拍爪伸向右上方。横移前先让出景深，跨过树干后再靠近绒结。
+  [28.654,-2.268,1.091,2.562,5.341,.207,.106,35,3.538,.492,-.059],
+  [29.181,-1.426,1.562,2.609,7.264,.277,.118,36,5.458,.317,-.1],
+  [29.907,.516,3.198,2.497,7.609,.412,.094,36,5.768,.324,-.14],
+  [30.516,1.607,4.459,2.232,5.036,.535,.036,35,3.232,.502,-.129],
   [31.29,1.74,5.179,1.953,3.555,.513,.046,34,2.178,.618,-.032],
   [32.179,1.532,5.292,1.921,3.096,.346,.055,34,1.905,.704,-.033],
-  [33.5,1.39,5.191,1.884,3.828,.168,.05,34,2.359,.605,-.088],
-  [33.701,1.39,5.191,1.884,3.828,.168,.05,34,2.359,.605,-.088],
-  [34.078,1.382,2.587,1.25,10.951,.168,.064,36,8.887,.268,-.657],
-  [35.183,.674,2.199,1.724,10.263,.144,.074,36,7.697,.285,-.736],
+  [32.929,1.419,5.256,1.943,3.69,.227,.052,34,2.356,.61,-.069],
+  [33.519,1.378,4.93,1.948,5.937,.169,.061,35,3.82,.497,-.215],
+  [34.178,1.264,3.547,1.796,9.567,.156,.072,36,6.765,.322,-.436],
+  [34.73,.953,2.635,1.672,10.635,.149,.074,36,7.438,.285,-.643],
+  [35.183,.674,2.499,1.724,10.263,.144,.074,36,7.204,.285,-.586],
   [36.35,.797,3.206,1.849,7.975,.154,.068,36,5.703,.385,-.128],
   [36.982,.888,3.78,1.89,6.746,.156,.061,36,4.902,.441,-.037],
   [38.091,.349,5.476,1.62,6.733,.07,.049,36,4.48,.419,.03],
-  [39.253,-.48,7.136,1.17,5.181,-.057,.06,35,3.215,.57,-.029],
-  [39.722,-.48,7.136,1.17,5.181,-.057,.06,35,3.215,.57,-.029],
-  [40.088,-2.576,.824,3.149,5.165,-.419,.059,33.5,3.12,.621,-.085],
-  [40.977,-1.787,.731,3.329,4.17,-.523,.052,33,2.494,.5,0],
+  [39.068,-.346,6.826,1.277,5.587,-.045,.054,35,3.624,.519,-.042],
+  [39.43,-.572,6.714,1.478,6.563,-.117,.061,35,4.54,.451,-.086],
+  [40.033,-1.083,5.137,2.072,8.548,-.267,.087,35,5.51,.342,-.203],
+  [40.705,-1.532,2.449,2.798,7.356,-.399,.046,34,4.479,.433,-.142],
+  [41.328,-1.49,.809,3.318,4.367,-.459,-.023,33,2.499,.739,.342],
   [41.747,-1.475,.591,3.38,3.582,-.464,-.041,32.5,2.045,.966,32.8],
   [42.45,-1.475,.591,3.38,3.187,-.46,-.043,32.5,1.962,1,26.1],
   [43.49,-1.475,.591,3.38,2.686,-.453,-.032,32,1.92,.985,.008],
@@ -138,11 +140,13 @@ const storyRail=track([
   [50.69,.491,8.996,.492,5.692,.217,.006,34.5,3.36,.54,.025],
   [51.381,.091,9.369,.129,5.054,.108,.019,34,2.978,.586,.04],
   [51.979,.091,9.369,.129,5.054,.108,.019,34,2.978,.586,.04],
-  [52.436,0,5.41,0,15.643,.108,-.015,38,8.061,.09,0],
-  [53.595,0,4.878,0,17.796,.108,-.038,38,8.061,0,0],
-  [54.2,0,4.878,0,17.796,.108,-.038,38,8.061,0,0],
-  [56.41,14.012,2.431,-6.991,8.571,.164,.143,32,5.12,.484,.053],
-  [57.47,11.64,2.295,-3.985,8.21,.229,.109,32,4.88,.528,.112],
+  // 拉开后向林间平移，给从深处跑来的鹿留出雪道，最后顺着蹄印同速跟拍。
+  [52.663,.303,8.31,.063,8.37,.062,.002,35,5.162,.363,-.204],
+  [53.618,2.173,5.817,-.128,14.568,-.066,-.02,37,9.156,.092,-.217],
+  [54.662,5.704,3.853,-1.377,17.356,-.184,.029,38,12.46,.061,.827],
+  [55.892,9.692,2.551,-3.816,15.208,-.073,.087,37,12.069,.147,1.073],
+  [56.858,11.394,2.37,-4.599,10.269,.113,.108,34,7.058,.358,.466],
+  [57.655,10.902,2.119,-3.302,8.281,.219,.101,32.5,4.917,.526,.117],
   [59.3,6.553,1.526,.388,7.15,.228,.038,32,4.311,.61,-.098],
   [60.649,4.432,1.446,1.208,6.55,.121,.029,32,3.976,.563,0],
   [61.397,4.128,1.35,1.391,6.09,.024,.104,33,3.872,.51,-.142],
@@ -160,54 +164,64 @@ const storyRail=track([
   [69.623,1.243,.911,1.386,4.811,.307,-.03,34,3.042,.486,.02],
   [70.135,1.284,.933,1.487,4.946,.329,.014,34,3.105,.504,.014],
   [70.923,1.345,1.167,3.493,5.673,.311,.122,34,3.481,.506,-.067],
-  [71.791,2.326,.861,2.401,4.882,.345,.146,33,3.017,.483,.019],
-  [72.1,2.467,.773,2.228,4.757,.36,.148,33,2.909,.49,.019],
-  [72.302,2.698,.402,2.126,2.249,.425,.161,33,1.364,.697,0],
-  [72.792,2.698,.402,2.126,2.249,.425,.161,33,1.364,.697,0],
-  [73.621,2.435,.779,2.169,4.137,.319,.173,33.6,2.683,.489,.038],
-  [74.56,2.503,1.19,2.025,6.337,.172,.093,34,4.124,.399,.012],
+  [71.389,1.928,.97,2.838,5.126,.318,.147,33.5,3.216,.46,.011],
+  [71.857,2.414,.643,2.351,3.678,.371,.158,33,2.258,.531,.012],
+  [72.302,2.698,.402,2.126,2.486,.425,.161,33,1.535,.667,0],
+  [73.156,2.698,.402,2.126,2.486,.425,.161,33,1.535,.667,0],
+  [73.874,2.461,.804,2.176,4.379,.313,.162,33.6,2.811,.503,.024],
   [75.53,3.149,1.397,1.541,7.441,.119,.06,35,5.297,.38,0],
   [75.973,3.149,1.397,1.541,7.441,.119,.06,35,5.297,.38,0],
 ])
 
-// 远距离跨越在相同表演时刻交叠两台固定机位。两端只取一次，不让相机经过中间的树心。
-const edits=[
-  [24.05,24.53],[29.117,29.46],[33.701,34.078],[39.722,40.088],
-  [51.979,52.436],[72.1,72.302],
-]
+// 中段保持匀速，首尾用三次曲线平滑加减速。长途推拉不在中点突然加快。
+function glide(start,end,t,ramp=.226) {
+  const u=clamp((t-start)/(end-start))
+  const x=Math.min(u,1-u),q=x/ramp
+  const d=(x<ramp?ramp*q**3*(1-q*.5):x-ramp/2)/(1-ramp)
+  return u<.5?d:1-d
+}
 
-// 减少动态时用固定机位，两个视角同时观察当前时刻的动作，柔和叠化。
-const cuts=[0,1.27,5,7.18,9.15,11.36,13.52,15.08,16.73,18.3,21.53,24.08,26.57,29.17,31.46,34,
-  35.82,37.43,38.67,39.94,41.32,43.23,45.68,47.18,48.569,49.562,50.502,52.47,54.32,56.32,
-  58.43,60.12,62.89,64.353,65.21,67.051,68.94,70.49,71.74,74.26,76.914,80]
 function dissolve(current,previous,weight) {
   if(weight>=1)return previous
   if(weight<=0)return current
   return {...current,dissolve:{view:previous,weight}}
 }
-const crossBranch=yaw=>Math.cos(yaw+.246)<.54
-export function storyView(t,entry,front,aspect,reduced=false,height=Infinity,room=height<=460?64:78) {
-  if(reduced) {
-    // 两路都从原时刻定格，含矮屏为播放栏预留的视场与移轴。叠化只改变权重。
-    function still(i) {
-      if(i===0)return entry
-      if(i>=cuts.length-2)return front
-      // 固定镜头须留住叠化结束前长出的树梢，幼苗和低枝各多停一档。
-      const growth=cuts[i]>=11.36&&cuts[i]<24.08
-      // 松鼠逐枝起跳时，机位要兼顾较低的蹬地脚与上方牵线的知更鸟。
-      const ascent=cuts[i]>=47.18&&cuts[i]<52.47
-      const at=growth?Math.min(24.05,cuts[i+1]+.38):mix(cuts[i],cuts[i+1],ascent?.368:cuts[i]===45.68?.845:.6)
-      const shot=storyView(at,front,front,aspect,false,height,room)
-      const view=shot.dissolve?.weight>.5?shot.dissolve.view:shot
-      const factor=growth?1.019:ascent?1.34:at<5?1.07:1.21
-      return {...view,dissolve:null,fov:Math.min(123,view.fov*factor)}
-    }
-    const i=Math.max(0,cuts.findLastIndex(x=>x<=t))
-    const view=still(i)
-    if(!i||t-cuts[i]>.381)return view
-    return dissolve(view,still(i-1),1-smooth(0,.38,t-cuts[i]))
+// 先在树冠外转到看得见小屋的一侧。这里用实际秒，正片的声画时钟仍从零起跑。
+export function entryTime(a,b,reduced=false) {
+  const yaw=Math.atan2(Math.sin(b.yaw-a.yaw),Math.cos(b.yaw-a.yaw))
+  const swing=Math.hypot(yaw,b.pitch-a.pitch)
+  const span=Math.max(swing/.344,a.aim.distanceTo(b.aim)/3.8,Math.abs(a.radius-b.radius)/9.6,
+    Math.abs(b.fov-a.fov)/27,Math.abs((b.shift??0)-(a.shift??0))/.339)
+  return span<1e-5?0:Math.max(.32,span*(reduced?1.47:1.229))
+}
+export function approachView(a,b,f) {
+  if(f<=0)return a
+  if(f>=1)return b
+  const q=glide(0,1,f,.174)
+  const move=blendViews(a,b,q)
+  move.shift=mix(a.shift??0,b.shift??0,q)
+  return move
+}
+export function storyEntry(entry,front) {
+  const yaw=Math.atan2(Math.sin(entry.yaw),Math.cos(entry.yaw))
+  if(Math.abs(yaw)<=.237&&Math.abs(entry.pitch+.047)<.284&&entry.aim.distanceTo(front.aim)<1.8&&
+    Math.abs(entry.radius-front.radius)<5.57&&Math.abs(entry.fov-front.fov)<7)return entry
+  return {...front,yaw:clamp(yaw,-.198,.161)}
+}
+
+export function storyView(t,entry,front,aspect,reduced=false,height=Infinity,room=height<=460?64:78,progress=1) {
+  const opening=t<10.95?storyEntry(entry,front):entry
+  if(progress<1)return approachView(entry,opening,progress)
+  const shot=storyShot(t,opening,front,aspect)
+  // 减少动态仍用同一条视线，稍退开给上下行各留一段提前量，减少进退和追焦。
+  if(reduced&&t>0&&t<78.273){
+    const intro=hold(0,2.312,3.187,4.714,t)
+    const action=.245*hold(5.514,7.841,9.123,11.236,t)+hold(24.056,26.24,75.973,78.273,t)
+    const lift=hold(44.446,45.242,51.979,53.67,t)
+    const wide=1+.112*intro+.171*action+.14*lift
+    shot.fov=2*Math.atan(wide*Math.tan(shot.fov*rad*.5))/rad
+    shot.macro*=1-.64*(intro+action)
   }
-  const shot=storyShot(t,entry,front,aspect)
   // 按实际栏高向下扩展，合并竖屏原有的树梢移轴。保留眼点和空球透过远窗的光轴。
   // 小方窗的两排控件可能占去三分之一高度。保住上沿，给脚掌留出实际所需的雪面。
   const stacked=.152*smooth(.269,.38,room/height)
@@ -215,47 +229,39 @@ export function storyView(t,entry,front,aspect,reduced=false,height=Infinity,roo
   const inset=smooth(.46,.701,aspect)*clamp((room/height-.09)*1.46,0,limit)*hold(4.524,5.526,75.973,78.273,t)
   if(!inset)return shot
   const fit=view=>({...view,shift:(view.shift??0)*(1-inset)+inset/2,fov:2*Math.atan(Math.tan(view.fov*rad/2)/(1-inset))/rad})
-  const view=fit(shot)
-  if(shot.dissolve)view.dissolve={...shot.dissolve,view:fit(shot.dissolve.view)}
-  return view
+  return fit(shot)
 }
 function storyShot(t,entry,front,aspect) {
-  if(t<5){
-    const close=frame(aspect,v(-1.5,3,2.39),2.181,-.246,.074,34,1.385,.984)
-    const rear=crossBranch(entry.yaw)
-    if(rear&&t<1.17){
-      const near={...entry,aim:entry.aim.clone().lerp(polar(2.04,entry.yaw,4.36),.276),
-        radius:entry.radius*.856,focus:entry.radius*.83}
-      return blendViews(entry,near,smooth(0,1.17,t))
-    }
-    const start=rear?1.17:0
-    const midway=frame(aspect,v(-.891,3.573,1.431),9.53,-.523,.041,36,5.101,.48)
-    const q=smooth(start,4.306,t)
-    const view=blendViews(rear?midway:entry,close,q)
-    if(!rear)view.radius-=Math.sin(q*Math.PI)*.072*(entry.radius-close.radius)
-    view.yaw-=Math.sin(q*Math.PI)*.08
-    view.focus=view.radius-.34*Math.sin(q*Math.PI)
+  if(t<=0)return entry
+  if(t>=78.273)return front
+  if(t<10.95){
+    const close=frame(aspect,v(-1.5,3,2.39),2.251,-.246,.079,34,1.475,.829)
+    const snow={aim:v(...snowMark),radius:1.186,yaw:-.29,pitch:.457,fov:31,macro:.399,focus:1.159,roll:0}
+    let view
+    if(t<3.348){
+      view=blendViews(entry,close,smooth(0,3.348,t))
+    }else if(t<=5){
+      view=blendViews(close,snow,glide(3.348,5,t,.202))
+    }else if(t<6.83){
+      const cone=storyFrame(6.83,aspect)
+      view=blendViews(snow,cone,glide(5,6.83,t,.22))
+    }else view=storyFrame(t,aspect)
+    // 第一段在靠近小屋前完成转向，下降时始终沿着同一方向。
     return view
   }
-  if(t>=78.273)return front
-  for(const [start,end] of edits) {
-    if(t<=start)break
-    if(t<end)return dissolve(storyShot(end,entry,front,aspect),storyShot(start,entry,front,aspect),
-      1-smooth(start,end,t))
+  if(t>24.05&&t<25.96){
+    const crown=storyFrame(24.05,aspect)
+    const basket=storyFrame(25.96,aspect)
+    const u=glide(24.05,25.96,t,.215)
+    const view=blendViews(crown,basket,u)
+    view.shift=(crown.shift??0)*(1-u)
+    return view
   }
-  // 树星落稳后在暗枝遮挡处切至颈铃。平行跟拍，稍稍后退，渐渐带出完整骑姿。
-  if(t>=54.2&&t<57.47){
-    const {p,yaw}=deerRoute(t)
-    const lift=smooth(54.352,56.34,t)
-    const aim=along(p,yaw,0,0,.638-.571*lift)
-    aim.y=pose(t,[54.2,2.187],[55.36,2.329],[56.51,2.443],[57.47,2.295])
-    const detail=frame(aspect,aim,4.892+3.681*lift,.433-.269*lift,.083+.06*lift,
-      32,2.552+2.568*lift,.623-.139*lift)
-    if(t<=56.41)return detail
-    const [x,y,z,d,a,pitch,lens,width,macro,focus]=storyRail(t)
-    const wide=frame(aspect,v(x,y,z),d,a,pitch,lens,width,macro,focus+d)
-    return blendViews(detail,wide,smooth(56.41,57.47,t))
-  }
+  const view=storyFrame(t,aspect)
+  if(t>75.973)return blendViews(view,front,smooth(75.973,78.273,t))
+  return view
+}
+function storyFrame(t,aspect) {
   const [x,y,z,d,yaw,pitch,lens,width,macro,focus]=storyRail(t)
   // 窄屏把画幅留给探头的兔耳、扶盒的两只手。控制横移和画宽，不改变角色的落点。
   const vertical=1-smooth(.77,1.19,aspect)
@@ -265,12 +271,12 @@ function storyShot(t,entry,front,aspect) {
   const spread=hold(12.117,13.293,16.654,18.436,t)
   const basket=hold(19.26,22.75,24.05,24.53,t)
   const hand=hold(64.638,65.42,66.659,67.448,t)
-  const step=hold(66.236,66.769,66.997,67.478,t)
-  const lean=hold(67.766,68.319,70.187,70.818,t)
-  const push=hold(72.792,73.437,73.793,74.637,t)
-  const offset=globeOffset(t)+vertical*(-.233*rabbit-.234*sprout-.134*ears-.51*basket+.119*hand+.326*step-.195*lean-.148*push)
+  const step=hold(66.12,66.919,67.213,67.976,t)
+  const lean=hold(67.39,68.223,70.187,70.818,t)
+  const push=hold(73.156,73.755,74.028,74.8,t)
+  const offset=globeOffset(t)+vertical*(-.233*rabbit-.234*sprout-.134*ears-.51*basket+.119*hand+.641*step-.195*lean-.148*push)
   const field=width+.474*rabbit+(.763-.533*smooth(11.78,14.71,t))*sprout+
-    (.259+.174*smooth(14.52,16.32,t))*spread+.158*basket+.312*hand+.534*step+.58*lean+.238*push
+    (.259+.174*smooth(14.52,16.32,t))*spread+.158*basket+.312*hand+.978*step+.851*lean+.238*push
   // 透过空球找远窗时，改变眼点高度会让窗框落到枝后。用视场补宽，保住同一条视线。
   const aligned=hold(40.312,41.59,42.981,44.464,t)
   const limit=aligned?d*(1+.503*(1-aligned)):22.7
@@ -283,15 +289,11 @@ function storyShot(t,entry,front,aspect) {
     const top=(c*tip.y-s*depth)/((view.radius-s*tip.y-c*depth)*Math.tan(view.fov*rad/2))
     view.shift=Math.max(0,.392-.5*top)*smooth(10.95,13.946,t)
   }
-  if(t>75.973)return blendViews(view,front,smooth(75.973,78.273,t))
   return view
 }
 
-export function veilAt(t,yaw,reduced=false) {
-  if(t==null||reduced)return 0
-  const cover=(at,width)=>1-smooth(.023,width,Math.abs(t-at))
-  return cover(5,.341)-(crossBranch(yaw)?cover(1.17,.372):0)-cover(54.2,.247)
-}
+// 审片接口保留遮罩读数，正片中每一帧都使用真实场景。
+export const veilAt=()=>0
 
 // 保持取景宽度不变。窄屏共用接近固定的水平视场，避免同一次移焦同时大幅改变透视。
 function parcelLens(result,aspect,range,stageWidth=0) {

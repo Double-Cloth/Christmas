@@ -133,7 +133,7 @@ async function start() {
   }
   function paint(dt,opts=options) {
     options=opts
-    const user=review?{entry:rig.freeView(),manual:!!opts.manual,homeLight:opts.home?1:0}:ui.update(dt)
+    const user=review?{entry:rig.freeView(),progress:opts.approach,manual:!!opts.manual,homeLight:opts.home?1:0}:ui.update(dt)
     const reduced=s.reduced
     const t=s.mode==='story'?s.t:null
     // 暂停时保留合成器上一帧。定位、角色回应或视口变化都会再画一次。
@@ -174,7 +174,7 @@ async function start() {
     const {entry,manual}=user
     if(wish>=0)uniforms.uLanding.value.copy(wishLanding(entry.yaw))
     else uniforms.uLanding.value.set(0,0,2.08)
-    if(t!=null&&!manual)rig.direct(storyView(t,entry,rig.front(),aspect,reduced,innerHeight,ui.room))
+    if(t!=null&&!manual)rig.direct(storyView(t,entry,rig.front(),aspect,reduced,innerHeight,ui.room,user.progress))
     else if(wish>=0&&!manual)rig.direct(wishView(wish,entry,rig.front(),aspect,reduced))
     if(s.gift) {
       gifts.update(f)
