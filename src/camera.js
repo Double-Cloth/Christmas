@@ -90,7 +90,7 @@ export function makeCamera() {
   function limitElevation(pose=state) {
     const {macro:k,aim,radius}=pose
     const bottom=minimumPitch(eyeDistance(radius,aim,pose.yaw),aim)
-    pose.pitch=clamp(pose.pitch,Math.max(bottom,mix(-.18,-.47,k)),mix(.737,.51,k))
+    pose.pitch=clamp(pose.pitch,Math.max(bottom,mix(-.18,-.47,Math.max(k,pose.depth??0))),mix(.737,.51,k))
   }
   function protect(pose) {
     const {aim,yaw,macro}=pose
@@ -114,10 +114,10 @@ export function makeCamera() {
       }
     }
   }
-  function position() {
-    directed=null
+  function position(view=null) {
+    directed=view
     protect(state)
-    orient(ordinary())
+    orient(directed??ordinary())
   }
 
   function resize(w,h,room) {
@@ -158,7 +158,8 @@ export function makeCamera() {
       flight.tilt=flight.b.pitch-flight.a.pitch
       sampleTravel(flight.progress)
     }else constrain()
-    position()
+    // 更新自由视角的同时保留分镜，下一帧前的拾取也要使用屏幕上的眼位。
+    position(directed)
     // 小屏底栏迫使视线抬高时，仍保留用户原来的仰角。主动操控才换成新的仰角。
     resizePitch=!flight&&state.pitch!==pitch?pitch:null
   }
@@ -362,7 +363,7 @@ export function makeCamera() {
     // 极窄屏两端用眼距和视场还原虚拟距离，避免接管时相机穿过林线。
     const virtual=view.radius*Math.tan(view.fov*Math.PI/360)/tangent
     const edge=edgeOf(aim,view.yaw)
-    state.radius=view.radius<=edge?view.radius:Math.abs(eyeDistance(virtual,aim,view.yaw)-view.radius)<1e-7
+    state.radius=view.radius<=edge?view.radius:virtual<=distance*1.37&&Math.abs(eyeDistance(virtual,aim,view.yaw)-view.radius)<1e-7
       ?virtual:edge+Math.atanh(Math.min(.99999999,view.radius-edge))
     inspection=view.radius<5.82||view.macro>.2&&view.radius<12?Math.min(view.radius,1.89):0
     state.yaw=view.yaw
