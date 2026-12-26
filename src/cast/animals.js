@@ -462,43 +462,49 @@ export function animateSquirrel(a,f,b) {
     a.body.rotation.z+=.087*Math.sin(route.step*TAU-.214)*pull
     a.body.position.y+=.005*pull+.015*arc(.585,.857,route.step)
     a.body.position.z-=(.019+.049*hold(.369,.54,.602,.791,route.step))*climbing
-    a.head.position.z-=.082*climbing
+    a.head.position.z-=.059*climbing
     if(route?.grip){
       const early=hold(0,.146,.246,.479,route.step)
       const yaw=forks[route.limb].yaw
       const local=route.grip.clone().sub(b.squirrel).applyAxisAngle(v(0,1,0),-b.squirrelYaw)
       a.body.position.x+=early*local.x*.725
       a.body.rotation.y+=early*(yaw-b.squirrelYaw)*.62
-      a.head.position.z-=early*.031
     }
   }
-  a.head.rotation.set(.018+.089*idle+.106*grab-.279*tug+.087*tumble-.438*star-.272*climb+.297*assist
-    -.197*perk-.231*photo+.054*Math.sin(clock*2.12)-.264*recover+.123*peek,
-    .361*look-.194*peek+.418*perk+.322*ice+.18*globe+.546*red+.839*bow+.176*flick*Math.sin((t-31.612)*9.427)+.161*idle+.834*recover,
-    .312*peek+.112*idle+.25*photo-.183*bow-.059*Math.cos(clock*1.377)-.271*recover,'YXZ')
-  a.head.rotation.y+=.398*climbing-.171*bow
-  if(route?.grip)a.head.rotation.y-=.37*hold(.001,.099,.267,.436,route.step)
-  a.head.rotation.x+=.117*climbing
+  a.head.rotation.set(.018+.089*idle+.106*grab-.279*tug-.159*tumble-.438*star-.272*climb+.297*assist
+    -.197*perk-.231*photo+.054*Math.sin(clock*2.12)-.157*recover+.123*peek,
+    .361*look-.194*peek+.418*perk+.322*ice+.18*globe+.546*red+.839*bow+.085*flick*Math.sin((t-31.612)*9.427)+.161*idle,
+    .312*peek+.112*idle+.25*photo-.183*bow-.059*Math.cos(clock*1.377)-.117*recover,'YXZ')
+  // 换爪时肩膀先扭，视线沿下一根横杈前移，避免每次抓握都把脸甩向手背。
+  const reach=hold(28.836,29.017,30.946,31.307,t)+hold(33.645,33.975,34.928,35.273,t)
+  a.head.rotation.y+=(.247-.345*a.body.rotation.y)*reach-.171*bow
+  a.head.rotation.x+=.071*reach
   // 松手后先收颏退出结面，再垂眼寻找下一根横枝。
   const back=hold(33.251,33.5,33.781,33.84,t)
-  a.head.position.z-=.067*bow+.035*back
-  a.head.rotation.y+=.245*back
-  a.head.rotation.x+=.226*bow+.16*back
+  a.head.position.z-=.057*bow
+  a.head.rotation.y+=.066*hold(33.201,33.427,33.537,33.79,t)
+  a.head.rotation.x+=.156*bow
   a.body.rotation.x-=.079*back
   // 从肩胛处抬起上身，捧球和回程落脚时都让鼻尖避开玻璃。
   const guide=hold(35.747,36.174,36.78,37.046,t)
   const bendRed=hold(35.048,35.259,37.237,37.447,t)
   a.head.position.x+=.055*guide
-  a.head.position.z-=.029*faceRed+.038*guide+.021*passRed
+  a.head.position.y+=.019*guide
+  a.head.position.z-=.029*faceRed+.021*guide+.021*passRed
   a.body.rotation.x-=.061*faceRed+.164*guide+.469*passRed
-  a.head.rotation.y-=.741*guide+.281*red+.48*passRed
-  a.head.rotation.x+=(.211-.468*hold(36.18,36.54,36.65,36.976,t))*faceRed+.051*passRed
+  const follow=hold(35.624,36.206,36.69,37.208,t)
+  a.head.rotation.y-=.657*follow+.281*red
+  a.head.rotation.x+=(.031-.288*hold(36.18,36.54,36.65,36.976,t))*faceRed+.051*passRed
+  // 从高处回跳时先看下一杈，落脚转身时留一点反向余量，头随肩膀回正。
+  a.head.rotation.y+=pose(t,[57.156,0],[57.392,-.418],[57.467,-.477],[57.601,-.245],
+    [57.764,-.515],[58.064,0])
+  a.head.position.z+=.009*hold(57.309,57.394,57.437,57.544,t)
   a.body.rotation.x-=.159*tug
   // 提起冰晶前略收颏。回身跳下时先把头和肩退出吊杆，再探向下一处落脚点。
-  a.head.position.z-=.049*holding
+  a.head.position.z-=.035*holding
   a.body.rotation.x-=.119*holding+.178*hold(39.372,39.593,39.749,39.967,t)
-  a.head.rotation.y-=.274*ice+.656*hold(39.351,39.603,39.812,39.965,t)
-  a.head.rotation.x+=.115*ice-.168*liftIce
+  a.head.rotation.y-=.274*ice+.518*hold(39.283,39.645,39.832,40.284,t)
+  a.head.rotation.x+=.072*ice-.168*liftIce
   if(e>=0){
     const spring=arc(.39,.617,e)+arc(1.175,1.373,e)+arc(2.821,3.052,e)+arc(3.585,3.792,e)
     const draw=hold(.946,1.169,1.288,1.529,e)+hold(2.651,2.933,3.103,3.271,e)
@@ -510,6 +516,8 @@ export function animateSquirrel(a,f,b) {
     a.head.rotation.y-=.441*hold(.078,.458,.709,1.114,e)+.349*hide
     a.head.rotation.z+=.14*hide
   }
+  // 头比手稍晚离开套筒，松爪后一小段仍沿同一条弧线回正。
+  a.head.rotation.y+=.531*hold(50.781,51.132,52.091,52.416,t)
   if(star){
     // 先向后收颏，再抬肩抵住套筒。落座时只屈肘，不让足下的叉枝跟着金星升降。
     const high=hold(50.914,51.122,51.177,51.442,t)
@@ -518,7 +526,6 @@ export function animateSquirrel(a,f,b) {
     a.head.rotation.y+=.118*recoil
     a.body.rotation.x-=.092*recoil
     a.head.rotation.x+=.233*star
-    a.head.rotation.y+=.531*hold(50.781,51.132,52.091,52.416,t)
     a.body.rotation.x+=.111*star
     for(const arm of a.arms){
       arm.upper.position.z+=(.042+.011*high)*star
@@ -529,6 +536,8 @@ export function animateSquirrel(a,f,b) {
   // 大步先抬髋越过杈尖，换重时屈膝，后掌贴着踏板直到前掌落定。
   a.body.position.y+=.077*hold(47.258,47.336,47.385,47.506,t)
   a.base.position.y+=.022*hold(47.254,47.311,47.346,47.397,t)-.006*hold(47.347,47.391,47.401,47.454,t)
+  // 离开踏板前先看向左肩，身体越过空中最高点后，视线落回接脚的木杈。
+  a.head.rotation.y+=pose(t,[47.602,0],[47.849,-.437],[48.055,.299],[48.241,0])
   if(globe){
     const bearing=Math.atan2(b.globe.x-b.squirrel.x,b.globe.z-b.squirrel.z)-b.squirrelYaw
     a.body.rotation.y+=globe*Math.atan2(Math.sin(bearing),Math.cos(bearing))
@@ -561,14 +570,24 @@ export function animateSquirrel(a,f,b) {
     a.body.position.y-=.007*duck
     a.body.rotation.x+=.251*duck
     a.body.rotation.z-=.211*duck
-    a.head.rotation.x-=.559*duck
-    a.head.position.z-=.115*duck
-    a.head.rotation.y+=1.201*duck
-    a.head.rotation.z+=.218*duck
   }
+  // 爪子守住绒结，肩膀从枝下钻过。先收下巴，再随着盒子落稳抬头看老人。
+  const tuck=hold(68.338,68.881,69.256,69.816,t)
+  a.head.position.z-=.043*tuck+.022*hold(69.409,69.626,69.758,70.009,t)
+  a.head.position.y-=.012*tuck
+  a.head.rotation.x-=.28*tuck
+  a.head.rotation.z+=.179*tuck
+  a.head.rotation.y+=pose(t,[67.584,0],[68.16,-.312],[68.934,-.368],[69.29,-.3],[69.718,.057],
+    [70.312,.374],[70.588,.22],[70.972,0])
   for(const [i,ear] of a.ears.entries()) {
     ear.rotation.set(.074*Math.sin(clock*1.943+i)-.15*climb,-.422+.747*i,(i?-.164:.137)-flick*.172)
     ear.rotation.x-=.921*hold(68.565,68.845,69.181,69.507,t-i*.039)
+    // 右耳先避过针尖，回跳时两耳依次伏向后颈。
+    if(i){
+      ear.rotation.x-=.233*hold(35.274,35.391,35.45,35.614,t)+.945*hold(48.058,48.241,48.313,48.532,t)
+    }
+    ear.rotation.x-=(.546-.16*i)*hold(57.658,57.781,57.829,57.967,t-i*.009)
+    ear.rotation.z+=i?.177*hold(57.304,57.398,57.437,57.545,t):-.536*hold(57.663,57.783,57.826,57.953,t)
   }
   const tailLift=b.cheer??0
   a.body.rotation.x-=.099*tailLift

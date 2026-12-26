@@ -37,7 +37,7 @@ function glance(a,target,eyes,head=0,limit=1.136) {
   for(const eye of a.eyes)eye.quaternion.premultiply(shift)
 }
 
-function watch(a,f,b) {
+function watch(a,f,b,actors) {
   if(b.photoEye&&b.photo){
     const delay=glanceOrder[a.name]*.081
     const t=f.gift.show-delay
@@ -70,6 +70,11 @@ function watch(a,f,b) {
     if(a.ears)for(const [i,ear] of a.ears.entries())ear.rotation.y+=a.head.rotation.y*.152*follow(t-.077-.06*i)
   }else if(b.lid){
     glance(a,b.lid,a.name==='santa'?hold(1.839,2.236,3.583,3.994,f.action.t):0)
+  }else if(a.name==='squirrel'&&f.story>=67.61&&f.story<70.868){
+    const t=f.story
+    const point=b.parcel.on(0,.108,0)
+    point.lerp(actors.santa.head.getWorldPosition(v()),smooth(69.362,69.968,t))
+    glance(a,point,hold(67.61,67.945,70.39,70.868,t))
   }else if(a.name==='squirrel'&&f.story>=31.112&&f.story<33.827){
     const t=f.story
     const point=a.arms[0].end.getWorldPosition(v()).lerp(a.arms[1].end.getWorldPosition(v()),.415)
@@ -135,7 +140,7 @@ export function makeCast(scene,mats,plan) {
       quiet(a,f,n,id)
       choreography[id](a,f,b,actors.deer)
       if(a.ears&&f.response)a.ears[0].rotateZ(.171*f.response)
-      watch(a,f,b)
+      watch(a,f,b,actors)
       a.update(f.eye,f.quality,f.look)
     }
     mirror.enable(f.action?.id==='squirrel'&&!f.reduced?f.action.t:-1)
