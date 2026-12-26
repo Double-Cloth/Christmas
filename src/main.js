@@ -95,8 +95,7 @@ async function start() {
     rig.resize(viewWidth,viewHeight,ui.measure())
   }
   function aimGift(g,entry,reduced) {
-    const exit=g.close&&!review?rig.freeView():entry
-    rig.direct(giftView(g,gifts.boxes[g.slot],contents.models[g.slot],entry,camera.aspect,reduced,exit,innerHeight))
+    rig.direct(giftView(g,gifts.boxes[g.slot],contents.models[g.slot],entry,camera.aspect,reduced,entry,innerHeight))
   }
   function resize() {
     if(innerWidth<1||innerHeight<1)return
@@ -133,7 +132,7 @@ async function start() {
   }
   function paint(dt,opts=options) {
     options=opts
-    const user=review?{entry:rig.freeView(),progress:opts.approach,manual:!!opts.manual,homeLight:opts.home?1:0}:ui.update(dt)
+    const user=review?{entry:rig.freeView(),progress:opts.approach??1,manual:!!opts.manual,homeLight:opts.home?1:0}:ui.update(dt)
     const reduced=s.reduced
     const t=s.mode==='story'?s.t:null
     // 暂停时保留合成器上一帧。定位、角色回应或视口变化都会再画一次。
@@ -192,9 +191,13 @@ async function start() {
       const globe=keepsake.globe.getWorldPosition(new T.Vector3())
       rig.direct(endingView(ending,entry,rig.front(),aspect,globe,reduced))
     }
+    if(user.travel)rig.direct(user.travel)
     const work=cast.update(f)
     f.work=work
-    if(s.action&&!manual)rig.direct(actorView(s.action,work,entry,aspect,reduced,rig.freeView(),viewHeight,ui.actorRoom))
+    if(s.action&&!manual){
+      const exit=reduced?rig.front():rig.freeView()
+      rig.direct(actorView(s.action,work,entry,aspect,reduced,exit,viewHeight,ui.actorRoom,user.progress))
+    }
     if(import.meta.env.DEV&&review&&opts.view){
       const {view}=opts
       const current=rig.view

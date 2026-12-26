@@ -44,7 +44,7 @@ export function captionFor(scene,{selected,homeAge,review=false}={},copy=setting
     if(g.id!=='letter'&&spec.core.includes(g.action)&&g.elapsed>=spec.finish)return line(g.id,'gift')
   }
   if(mode==='character'&&action&&action.t>=greetingStart(action.id))return actor(action)
-  if(mode==='home'&&(homeAge>.855||reduced))return line('home','lower',0)
+  if(mode==='home'&&(homeAge>.855||reduced&&homeAge!==0))return line('home','lower',0)
   if(mode==='wish'&&t>=12.789)return line('wish')
   if(mode==='free'){
     if(Number.isInteger(selected)&&selected>0)return line('ornaments','lower',selected,selected-1)

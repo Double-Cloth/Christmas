@@ -2,7 +2,7 @@ import { after, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { Group } from 'three'
 import { makeCamera } from '../src/camera.js'
-import { actorView, endingView, entryTime, storyEntry, eyeOf, giftView, storyView, veilAt, wishView } from '../src/cinematography.js'
+import { actorView, approachView, endingView, entryTime, storyEntry, eyeOf, giftView, storyView, veilAt, wishView } from '../src/cinematography.js'
 import { growFir, trunkHeight, trunkPoint, trunkTime } from '../src/branches.js'
 import { gifts, planTree, stringLights } from '../src/layout.js'
 import { along, blocking } from '../src/cast/blocking.js'
@@ -242,6 +242,10 @@ test('星愿逐灯顺序、主段单向短弧、零滚转、金星停顿与手�
     const base=rig.freeView(),front=rig.front()
     const sample=t=>wishView(t,base,front,w/h)
     const first=sample(2.57),last=sample(11.3)
+    // 叫唤演员途中点亮星愿时，第一帧还保留底栏腾出的取景空间。
+    const lifted={...base,shift:.153}
+    near(wishView(1/120,lifted,front,w/h).shift,.153,.0001)
+    near(wishView(.73,lifted,front,w/h).shift,.0765)
     const travel=last.yaw-first.yaw
     assert(Math.abs(travel)>=Math.PI/4&&Math.abs(travel)<=Math.PI*5/12)
     near(first.yaw,base.yaw)
@@ -640,11 +644,9 @@ test('竖屏蹭掌拍进两人的来回，抚额处停住，避开底栏并平�
         assert.deepEqual(shot,entry)
         continue
       }
-      if(!quiet.dissolve){
-        fixed??=quiet
-        assert.deepEqual(quiet,fixed)
-      }else assert.deepEqual(quiet.dissolve.view,entry)
-      if(shot.dissolve)assert.deepEqual(shot.dissolve.view,entry)
+      fixed??=quiet
+      assert.deepEqual(quiet,fixed)
+      assert.ok(!shot.dissolve&&!quiet.dissolve)
       if(t>2.31&&t<2.76){
         still??=shot
         assert.deepEqual(shot,still)
@@ -663,7 +665,7 @@ test('竖屏蹭掌拍进两人的来回，抚额处停住，避开底栏并平�
 })
 
 // 相邻两帧上一个观察点在新画面里的位移，按短边和实际播放秒换算。
-// 叠化时始终追踪特写机位，在首尾切换到入口的那一帧单独验证。
+// 连续跟拍段与人物动身前的入场、站定后的退场各用自己的时间轴。
 function checkFollow(id,variant,limit,delta,moments){
   const plan=planTree(),rig=makeCamera()
   growFir(plan)
@@ -814,7 +816,7 @@ test('横屏轻叩红盒，鹿角、帽檐各自成形，两步之间仍能看�
   }
 })
 
-test('减动叩红盒只叠化到固定全景，临界宽度两边都留下鹿角、帽檐与双排底栏',()=>{
+test('减动叩红盒在固定全景中完整回应，临界宽度两边都留下鹿角、帽檐与双排底栏',()=>{
   const plan=planTree(),rig=makeCamera()
   growFir(plan)
   const cast=makeCast(new Group(),{},plan)
@@ -833,20 +835,15 @@ test('减动叩红盒只叠化到固定全景，临界宽度两边都留下鹿�
       const shot=actorView(action,work,entry,aspect,true,entry,h,room)
       if(!t||t===actors.santa){assert.equal(shot,entry);continue}
       verify(shot)
-      if(t<.275||t>actors.santa-.278){
-        assert.equal(shot.dissolve.view,entry)
-        assert.ok(shot.dissolve.weight>0&&shot.dissolve.weight<1)
-      }else{
-        fixed??=shot
-        assert.ok(!shot.dissolve)
-        assert.deepEqual(shot,fixed)
-      }
+      fixed??=shot
+      assert.ok(!shot.dissolve)
+      assert.deepEqual(shot,fixed)
       rig.direct(shot)
       for(const actor of [cast.actors.deer,cast.actors.santa]){
         const gap=edgeGap(actor,rig.camera,w,h,room)
         assert.ok(gap>.035*Math.min(w,h),actor.name+' 在 '+w+'×'+h+' 第 '+t+' 秒距边或底栏 '+gap)
       }
-      const from=shot.dissolve?.weight>.5?entry:shot
+      const from=shot
       rig.take()
       near(eyeOf(from).distanceTo(rig.camera.position),0)
       near(rig.camera.fov,from.fov)
@@ -857,7 +854,7 @@ test('减动叩红盒只叠化到固定全景，临界宽度两边都留下鹿�
   assert.ok(eyeOf(shots[0]).distanceTo(eyeOf(shots[1]))<.04)
 })
 
-test('五位伙伴从树背面唤起时不绕树急转，叠化两侧任意一帧都能无跳位接管',()=>{
+test('五位伙伴从树背面唤起时不绕树急转，入场和退场每一帧都能无跳位接管',()=>{
   const plan=planTree(),rig=makeCamera()
   for(const [w,h] of sizes)for(const [id,length] of Object.entries(actors)){
     rig.resize(w,h)
@@ -875,6 +872,28 @@ test('五位伙伴从树背面唤起时不绕树急转，叠化两侧任意一�
         verify(shot)
         if(!i||t>=length){
           assert.deepEqual(shot,entry)
+          const mark=actorView(action,work,entry,w/h,false,entry,h,78,!i?1:0)
+          const a=i?mark:entry,b=i?entry:mark
+          const duration=entryTime(a,b),steps=Math.ceil(duration*rate)
+          let prev=a
+          for(let k=0;k<=steps;k++){
+            const progress=k/steps
+            const view=actorView(action,work,entry,w/h,false,entry,h,78,progress)
+            verify(view)
+            assert.ok(!view.dissolve)
+            assert.deepEqual(view,approachView(a,b,progress))
+            const yaw=view.yaw-prev.yaw
+            const turn=Math.hypot(Math.atan2(Math.sin(yaw),Math.cos(yaw)),view.pitch-prev.pitch)
+            assert.ok(turn*rate*180/Math.PI<20,id+' 入场转身过快')
+            assert.ok(Math.abs(view.fov-prev.fov)*rate<28,id+' 视场突变')
+            assert.ok(Math.abs(Math.log(view.radius/prev.radius))*rate<1.94,id+' 推拉过急')
+            rig.direct(view)
+            rig.take()
+            near(rig.camera.fov,view.fov)
+            near(eyeOf(view).distanceTo(rig.camera.position),0)
+            prev=view
+          }
+          assert.deepEqual(prev,b)
           continue
         }
         if(last){
@@ -883,8 +902,8 @@ test('五位伙伴从树背面唤起时不绕树急转，叠化两侧任意一�
           assert.ok(angle*rate*.8*180/Math.PI<20,`${id} 在第 ${t} 秒转向过快`)
         }
         last=shot
-        if(shot.dissolve)assert.deepEqual(shot.dissolve.view,entry)
-        const from=shot.dissolve?.weight>.5?entry:shot
+        assert.ok(!shot.dissolve)
+        const from=shot
         rig.direct(shot)
         rig.take()
         near(eyeOf(from).distanceTo(rig.camera.position),0)
@@ -897,9 +916,21 @@ test('五位伙伴从树背面唤起时不绕树急转，叠化两侧任意一�
         near(rig.view.yaw,from.yaw+.023)
         rig.zoom(.94)
         near(rig.view.aim.y,from.aim.y)
+        const home=rig.front(),start=rig.view
+        const swing=Math.hypot(start.yaw-home.yaw,start.pitch-home.pitch)
+        const limit=Math.max(2,(swing>.54?swing/.207*1.106:0),Math.abs(start.fov-home.fov)/14.86,
+          Math.abs(rig.state.radius-rig.distance)/10.36,start.aim.distanceTo(home.aim)/2.26)
         rig.reset(t)
-        rig.update(2,t+2,false)
-        near(rig.camera.fov,rig.front().fov)
+        let eye=eyeOf(start)
+        for(let j=1;rig.moving&&j<=Math.ceil(limit*30)+1;j++){
+          rig.update(1/30,t+j/30,false)
+          assert.ok(!rig.view.dissolve)
+          assert.ok(eye.distanceTo(rig.camera.position)*30<24,id+' 复位跳变')
+          eye.copy(rig.camera.position)
+        }
+        assert.ok(!rig.moving,id+' 复位超过按实际角差和镜程计算的上限 '+limit)
+        near(rig.camera.fov,home.fov)
+        near(eye.distanceTo(eyeOf(home)),0)
       }
     }
   }
