@@ -44,11 +44,9 @@ const blur = /* glsl */ `
 
 const finish = common + shading + /* glsl */ `
   varying vec2 tex;
-  uniform sampler2D sceneMap, depthMap, bloomMap, exposure;
-  uniform float echo;
+  uniform sampler2D sceneMap, depthMap, bloomMap;
   uniform vec2 pixel, clip;
   uniform float bloom, focusDistance, focusAmount, optical, shutter;
-  uniform float veil;
   uniform int samples;
 
   // 保留低照度的细微差异，明部连续压缩至接近胶片的肩部。
@@ -86,19 +84,6 @@ const finish = common + shading + /* glsl */ `
     }
     col=contact(col,p);
     col+=texture2D(bloomMap,tex).rgb*bloom;
-    if(echo>.001)col=mix(col,texture2D(exposure,tex).rgb,echo);
-    // 微距散焦的前景雪移过镜头。新旧两个机位在同一团冷色散景背后衔接。
-    if(abs(veil)>.001){
-      float a=abs(veil),warm=step(0.,veil);
-      vec2 q=tex-.5;
-      float d=length(q*vec2(1.04,.99)+vec2(.29,.038)*(1.-a));
-      float s=smoothstep(.04,.967,a*(1.39-d*.53));
-      vec3 tone=mix(vec3(.017,.042,.071),vec3(.109,.176,.28),warm);
-      vec3 veilColor=tone*(1.03-.768*d)+vec3(.58,.293,.104)*exp(-dot(q,q)*14.)*(.09+.295*warm);
-      float dust=exp(-sq((length(q+vec2(.21,-.061))-.387)/.074));
-      veilColor+=ice*(.019+.019*warm)*dust;
-      col=mix(col,veilColor,s);
-    }
     if(shutter>.001){
       float d=distance(tex,vec2(.5,.54));
       col+=vec3(.79,.87,1.)*shutter*.051*exp(-sq(d*6.41));
@@ -122,7 +107,6 @@ export function createFilm(canvas, camera) {
   })
   const glowA = new T.WebGLRenderTarget(1, 1, { type, depthBuffer: false })
   const glowB = glowA.clone()
-  const cabinBuffer=new T.WebGLRenderTarget(1,1,{type,depthBuffer:true})
   const shadows = shadowRig(renderer)
   const maps = {
     ...shadows.uniforms,
@@ -131,8 +115,7 @@ export function createFilm(canvas, camera) {
     clip: { value: new T.Vector2(camera.near, camera.far) },
     bloom: { value: .28 * settings.light.bloom },
     focusDistance: { value: 18 }, focusAmount: { value: 0 }, optical: {value: 1},
-    samples: {value: 14},veil:{value:0},shutter:{value:0},
-    echo:{value:0},exposure:{value:null},
+    samples: {value: 14},shutter:{value:0},
   }
   const pick = new FullScreenQuad(shader(screen, bright, maps))
   const resolve = new FullScreenQuad(shader(screen, finish, maps))
@@ -160,8 +143,7 @@ export function createFilm(canvas, camera) {
     vertical.material.uniforms.stepSize.value.set(0, 1.0 / glowA.height)
   }
 
-  function render(scene, distance, macro, effects = true,veil=0,shutter=0,match=null) {
-    maps.veil.value=veil
+  function render(scene, distance, macro, effects = true, shutter = 0) {
     maps.shutter.value=shutter
     maps.focusDistance.value = distance
     maps.focusAmount.value = macro
@@ -169,16 +151,6 @@ export function createFilm(canvas, camera) {
     maps.bloom.value = effects && hdr ? .275 * settings.light.bloom : 0
     shadows.uniforms.cameraToWorld.value.multiplyMatrices(camera.matrixWorld,camera.projectionMatrixInverse)
     renderer.info.reset()
-    // 只在两台完整摄影机间叠化，远处木屋始终留在自己的实际位置。
-    maps.echo.value=match?.power??0
-    if(maps.echo.value>.001) {
-      cabinBuffer.setSize(canvas.width,canvas.height)
-      renderer.setRenderTarget(cabinBuffer)
-      match.before(match.eye)
-      renderer.render(scene,match.eye)
-      match.after()
-      maps.exposure.value=cabinBuffer.texture
-    }
     renderer.setRenderTarget(sceneBuffer)
     renderer.render(scene, camera)
     if (maps.bloom.value > 0) {
@@ -201,7 +173,7 @@ export function createFilm(canvas, camera) {
   }
   function releaseBuffers() {
     // 在旧上下文失效时解除离屏目标绑定，恢复时按单采样重新分配。
-    for (const target of [sceneBuffer, glowA, glowB,cabinBuffer]) target.dispose()
+    for (const target of [sceneBuffer, glowA, glowB]) target.dispose()
     shadows.dispose()
     sceneBuffer.samples = 0
   }

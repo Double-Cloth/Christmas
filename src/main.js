@@ -9,7 +9,7 @@ import { distantHouse } from './cabin.js'
 import { makeGifts } from './gifts.js'
 import { makeStory, untying } from './story.js'
 import { makeCast } from './cast/index.js'
-import { actorView, endingView, giftView, storyView, veilAt, wishView } from './cinematography.js'
+import { actorView, endingView, giftView, storyView, wishView } from './cinematography.js'
 import { makeHomeward } from './homeward.js'
 import { reviewer } from './review.js'
 import { makeContents } from './contents.js'
@@ -232,11 +232,8 @@ async function start() {
     film.shadows.update(uniforms.uGrowth.value,quality,bake)
     contents.expose(s.gift)
     localShadow.update(s.gift,s.gift&&gifts.boxes[s.gift.slot],quality)
-    const veil=effects?veilAt(t,entry.yaw,reduced):0
     const shutter=!reduced&&s.gift?.action==='shutter'?Math.exp(-(((s.gift.elapsed-.611)*22)**2)):0
-    const match=view.dissolve?
-      {power:view.dissolve.weight,eye:rig.alternate,before:ctx.beforeCapture,after:ctx.afterCapture}:null
-    film.render(scene,view.focus??view.radius,view.macro,effects,veil,shutter,match)
+    film.render(scene,view.focus??view.radius,view.macro,effects,shutter)
     ui.syncUI(review&&!opts.hud)
     return true
   }

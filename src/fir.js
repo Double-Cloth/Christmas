@@ -408,7 +408,7 @@ function levels(scene,models,material,items,shade,plan,type) {
   }
   function update(eye,quality) {
     const distance=Math.hypot(eye.x,eye.z),t=uniforms.uStory.value
-    // 退镜横移时，侧后方的新梢一露面就使用外冠等级。叠化中的另一台近景机位单独判断。
+    // 退镜横移时，侧后方的新梢一露面就使用外冠等级。拍摄合影时按实体相机重新判断。
     const growing=t>=5&&(t<=24.05||t<24.53&&distance>11)
     for (const {obj,variants,bounds,inner} of patches) {
       const p=bounds.center
