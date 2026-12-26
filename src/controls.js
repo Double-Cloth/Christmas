@@ -99,10 +99,8 @@ export function controls(canvas,rig,tree,plan,ornaments,cast,gifts,contents,hous
   function restart(event){
     interact()
     forget()
-    if(s.mode!=='story'){
-      previousSeed=s.round.treeSeed
-      enterView=rig.depart()??rig.freeView()
-    }
+    if(s.mode!=='story')previousSeed=s.round.treeSeed
+    enterView=rig.depart()??rig.freeView()
     const target=storyEntry(enterView,rig.front())
     const length=entryTime(enterView,target,rig.reducedMotion)
     if(length)approach={age:0,length,from:enterView}
@@ -112,10 +110,13 @@ export function controls(canvas,rig,tree,plan,ornaments,cast,gifts,contents,hous
   }
   function skip(event){
     interact()
+    const from=rig.view
     forget()
     if(s.mode==='story')story.endStory(true)
     else story.free()
     rig.frame(0)
+    retreat=departFrom(from,rig.freeView())
+    if(retreat)rig.direct(from)
     enterView=null
     mute(event)
     focusCanvas()

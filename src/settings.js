@@ -3,7 +3,7 @@ export const settings = {
   // auto 按实际帧耗时调节，low 固定使用流畅档。
   quality: 'auto',
   // 每个实际播放秒对应的原片秒数。自由探索、用户输入和归家尾声独立计时。
-  playback: { story: .8, wish: 14/18, character: .8, gift: .8 },
+  playback: { story: 80/112, wish: 14/18, character: .8, gift: .8, closing: .64 },
   giftSelection: {
     pool: null, // null 表示全部六种。优先从数组选取，不足时从其他款随机补齐
     fixed: {},  // 按 green、ivory、red 依次锁定，重复的礼物只保留第一处

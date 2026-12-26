@@ -189,7 +189,7 @@ test('默认无音频上下文，暂停冻结，跳转不补声，连续交叉�
   const sample=dt=>{clock.advance(dt);story.tick(dt);a.update(s)}
   story.start()
   let peak=0
-  for(let i=0;i<100*30;i++){
+  for(let i=0;i<playSeconds('story',80)*30;i++){
     sample(1/30)
     peak=Math.max(peak,a.voices)
     assert.equal(a.voices,clock.live.size)
@@ -201,16 +201,16 @@ test('默认无音频上下文，暂停冻结，跳转不补声，连续交叉�
   const frozen=clock.currentTime
   clock.advance(8)
   assert.equal(frozen,clock.currentTime)
-  story.seek(74.212)
+  story.seek(74.265)
   a.seek()
   assert.equal(a.voices,0)
   await a.pause(false)
   sample(.05)
-  // 原片 74.252 秒后预排 0.527 实际秒，只含第一下拍手、落雪、钢琴及环境风。
+  // 预排 0.527 实际秒，只含第一下拍手、落雪、钢琴及环境风。
   assert.equal(a.voices,2+2+5+1)
   for(const source of clock.live)assert.ok(source.when>=clock.currentTime)
   const started=(beat,count,delay=0)=>assert.equal([...clock.live].filter(n=>
-    Math.abs(n.when-clock.currentTime-(beat-s.t)/.8-delay)<1e-6).length,count)
+    Math.abs(n.when-clock.currentTime-playSeconds('story',beat-s.t)-delay)<1e-6).length,count)
   started(74.382,1)
   started(74.382,1,.009)
   started(74.485,1)
@@ -556,7 +556,9 @@ test('允许下次手势重试创建失败、拒绝、仍暂停或不结算的�
   assert.equal(Clock.total,before+1)
   assert.equal(audio.status,'playing')
   const clock=Clock.instance
-  assert.equal(audio.voices,10)
+  // 112 秒版本里下一组钢琴音尚未进入预排窗口，仅有两次拟音和风声。
+  assert.equal(audio.voices,5)
+  assert.ok(playSeconds('story',74+2/3-story.s.t)>.527)
   assert.ok([...clock.live].filter(n=>!n.loop).every(n=>n.when>.16))
   await audio.set(false)
 })

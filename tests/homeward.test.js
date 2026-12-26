@@ -118,13 +118,14 @@ test('三路足迹先后点亮且逐趾贴合当前雪面，逆向采样不遗�
   }
 })
 
-test('六种顺序各自引出三枚徽记和左右声像，同款依旧依次出现且采用独立材质',()=>{
+test('六种顺序各自引出三枚徽记和左右声像，重复锁定后跟随补齐的实际礼物',()=>{
   const home=models()
   for(const fixed of [{green:'train',ivory:'whale',red:'camera'},...['musicBox','camera'].map(id=>
     Object.fromEntries(slots.map(k=>[k,id])))]){
     for(const a of slots)for(const c of slots){
       if(a===c)continue
-      const round=makeRound({fixed})
+      const round=makeRound({fixed,seed:777})
+      assert.equal(new Set(Object.values(round.map)).size,3)
       const order=[a,slots.find(k=>k!==a&&k!==c),c]
       order.forEach(k=>round.finish(k))
       const cues=soundCues({mode:'ending',round}).filter(([t])=>t<b.steps)
@@ -135,7 +136,8 @@ test('六种顺序各自引出三枚徽记和左右声像，同款依旧依次�
         assert.equal(new Set(lit.map(k=>home.trails[k].mat)).size,lit.length)
         const [at,voice,,pan]=cues[i*2]
         assert.ok(at>b.marks[i]&&at<b.marks[i]+.3)
-        assert.equal(voice,({camera:'latch',train:'rail',musicBox:'tine',whale:'wave'})[fixed[order[i]]])
+        const motif={camera:'latch',train:'rail',musicBox:'tine',whale:'wave',cleats:'grass',letter:'fold'}
+        assert.equal(voice,motif[round.map[order[i]]])
         assert.equal(Math.sign(pan),order[i]==='green'?-1:1)
       }
     }

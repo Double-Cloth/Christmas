@@ -11,12 +11,12 @@ export function minimumPitch(range,target) {
 const shortTurn=delta=>Math.atan2(Math.sin(delta),Math.cos(delta))
 const closest=pose=>pose.inspection||mix(5.82,1.36,pose.macro)
 
-// 留出起步和刹车距离，中段匀速通过，避免短程推镜在正中间冲得过猛。
+// 对平滑速度曲线积分，起步、刹车和进入匀速段时加速度都归零。
 export function giftGlide(t,start,end,r=.16) {
   const f=clamp((t-start)/(end-start))
-  if(f<r)return f*f/(2*r*(1-r))
-  if(f>1-r)return 1-(1-f)**2/(2*r*(1-r))
-  return (f-r*.5)/(1-r)
+  const x=Math.min(f,1-f),q=x/r
+  const d=(x<r?r*q**3*(1-q*.5):x-r*.5)/(1-r)
+  return f<.5?d:1-d
 }
 
 // 从手指离开时的实际机位回正。很短的辅助动作无须占用下一段手势时间。
@@ -173,13 +173,7 @@ export function makeCamera() {
     }
   }
 
-  // 先按三次曲线升到匀速，末段对称收住。返回的是速度积分，起停处速度和加速度都为零。
-  function ease(t,ramp){
-    const x=Math.min(t,1-t)
-    const q=x/ramp
-    const d=(x<ramp?ramp*q*q*q*(1-.5*q):x-.5*ramp)/(1-ramp)
-    return t<.5?d:1-d
-  }
+  const ease=(t,ramp)=>giftGlide(t,0,1,ramp)
 
   // 远距离环绕时留在树冠外侧。入镜最后再推近，离开时先拉出，焦距在同一台相机上变化。
   function sampleTravel(f) {

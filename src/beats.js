@@ -4,7 +4,7 @@ import { settings } from './settings.js'
 export const snowMark=Object.freeze([-1.198,.068,4.287])
 export const storyDuration=80, untying=2.4
 export function playbackRate(mode) {
-  const rate=settings.playback[mode==='closing'?'gift':mode]
+  const rate=settings.playback[mode]??(mode==='closing'?settings.playback.gift:1)
   return Number.isFinite(rate)&&rate>0?rate:1
 }
 export const playSeconds=(mode,sample)=>sample/playbackRate(mode)
@@ -15,7 +15,7 @@ export const closingBeat=before=>before>=untying?2.46:.65+before*.38
 export const homeBeat=Object.freeze({
   marks:Object.freeze([.22,.76,1.3]),steps:2.4,gather:4.12,lift:4.5,glass:6.31,
   arrive:6.8,latch:7.15,open:8.5,welcome:8.79,reply:9.47,lit:10.86,
-  return:11.2,distance:11.91,shut:12.21,closed:12.94,end:13,
+  return:11.2,distance:12.41,shut:13.14,closed:14.16,end:14.5,
 })
 
 // 前后留出的短距离分别用于星阵回接铜线和星芯到尖端。

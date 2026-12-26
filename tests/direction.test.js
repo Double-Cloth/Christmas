@@ -13,7 +13,7 @@ import { v, wishLanding } from '../src/shared.js'
 import { makePaths, starTips } from '../src/magic.js'
 import { terrain } from '../src/clearing.js'
 import { windPhase } from '../src/snow.js'
-import { homeBeat, wishBeat, ascentProgress, playSeconds } from '../src/beats.js'
+import { homeBeat, wishBeat, ascentProgress, playSeconds, sampleSeconds } from '../src/beats.js'
 import { actors, makeStory, untying } from '../src/story.js'
 import { giftIds, slots } from '../src/selection.js'
 import { makeGifts } from '../src/gifts.js'
@@ -142,8 +142,8 @@ test('主片按实际秒逐帧检查单机轨迹，跨场帧也满足原有四�
       const length=entryTime(base,storyEntry(base,front),reduced)
       const frames=Math.ceil(length*rate)
       let previous=base
-      for(let i=-frames;i<=100*rate;i++){
-        const t=.8*Math.max(0,i)/rate
+      for(let i=-frames;i<=playSeconds('story',80)*rate;i++){
+        const t=sampleSeconds('story',Math.max(0,i)/rate)
         const view=i>=0?sample(t):storyView(0,base,front,w/h,reduced,h,undefined,1+i/frames)
         if(t<=5){
           const eye=eyeOf(view)

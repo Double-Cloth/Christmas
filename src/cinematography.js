@@ -1,5 +1,6 @@
 import { clamp, mix, polar, smooth, v, wishLanding } from './shared.js'
-import { globeOffset, hold, path, pose } from './cast/blocking.js'
+import { globeOffset, hold, path } from './cast/blocking.js'
+import { interpolate } from './cast/track.js'
 import { characterDuration, untying } from './story.js'
 import { performances } from './selection.js'
 import { homeBeat, snowMark, wishBeat } from './beats.js'
@@ -41,12 +42,12 @@ function frame(aspect,aim,range,yaw,pitch,fov,width,macro=0,focus=range,limit=22
 }
 
 function track(keys) {
-  const columns=keys[0].slice(1).map((_,j)=>keys.map(row=>[row[0],row[j+1]]))
   return t=>{
     const i=keys.findIndex(key=>key[0]>=t)
     if(i<0)return keys.at(-1).slice(1)
     if(i===0)return keys[0].slice(1)
-    return columns.map(list=>list[i][1]===list[i-1][1]?list[i][1]:pose(t,...list))
+    // 各轴共用一次区间查询。停镜段直接返回原值，不让浮点误差造成微动。
+    return keys[i].slice(1).map((value,j)=>value===keys[i-1][j+1]?value:interpolate(keys,i-1,j+1,t))
   }
 }
 
@@ -69,9 +70,9 @@ const wishRail=track([
 export function wishView(t,entry,front,aspect,reduced=false) {
   if(reduced)return entry
   const [x,y,z,d,,a,f,w,k,focus]=wishRail(t)
-  // 让光点沿铜线绕树，镜头只走 54 度，尽量停在看得见星面的一侧。
+  // 让光点沿铜线绕树，镜头只作小幅环绕，尽量停在看得见星面的一侧。
   const turn=Math.sin(entry.yaw*2)<-1e-6?1:-1
-  const yaw=entry.yaw+turn*54*rad*smooth(2.57,11.3,t)
+  const yaw=entry.yaw+turn*46*rad*glide(2.57,11.3,t,.28)
   const aim=wishLanding(entry.yaw).multiplyScalar(z/2.08)
   aim.set(aim.x+x,y,aim.z)
   const view=frame(aspect,aim,d,yaw,a,f,w,k,d+focus)
@@ -176,10 +177,7 @@ const storyRail=track([
 
 // 中段保持匀速，首尾用三次曲线平滑加减速。长途推拉不在中点突然加快。
 function glide(start,end,t,ramp=.226) {
-  const u=clamp((t-start)/(end-start))
-  const x=Math.min(u,1-u),q=x/ramp
-  const d=(x<ramp?ramp*q**3*(1-q*.5):x-ramp/2)/(1-ramp)
-  return u<.5?d:1-d
+  return giftGlide(t,start,end,ramp)
 }
 
 // 靠树很近或已经绕到角色背后时，先绕树心插值真实眼位，避免两侧的瞄准点把摄影机拉进枝叶。
@@ -218,12 +216,12 @@ export function entryTime(a,b,reduced=false) {
       prev=view
     }
   }
-  return Math.max(.32,span*(reduced?1.47:1.229))
+  return Math.max(.62,span*(reduced?1.68:1.5))
 }
 export function approachView(a,b,f) {
   if(f<=0)return a
   if(f>=1)return b
-  const q=glide(0,1,f,.174)
+  const q=glide(0,1,f,.235)
   // 近景的一米对画幅影响更大。按距离平方根分配步幅，在树前收小步幅。
   const r=mix(Math.sqrt(a.radius),Math.sqrt(b.radius),q)**2
   const u=Math.abs(b.radius-a.radius)<1e-5?q:(r-a.radius)/(b.radius-a.radius)
@@ -292,7 +290,7 @@ function storyShot(t,entry,front,aspect) {
     const snow={aim:v(...snowMark),radius:1.186,yaw:-.29,pitch:.457,fov:31,macro:.399,focus:1.159,roll:0}
     let view
     if(t<3.348){
-      view=blendViews(entry,close,smooth(0,3.348,t))
+      view=blendViews(entry,close,glide(0,3.348,t,.28))
     }else if(t<=5){
       view=blendViews(close,snow,glide(3.348,5,t,.202))
     }else if(t<6.83){
@@ -311,7 +309,7 @@ function storyShot(t,entry,front,aspect) {
     return view
   }
   const view=storyFrame(t,aspect)
-  if(t>75.973)return blendViews(view,front,smooth(75.973,78.273,t))
+  if(t>75.973)return blendViews(view,front,glide(75.973,78.273,t,.28))
   return view
 }
 function storyFrame(t,aspect) {
@@ -448,10 +446,10 @@ export function giftView(g,pack,item,entry,aspect,reduced=false,exit=entry,heigh
   const pose=closing?{...g,age:g.before,close:0}:g
   const {age,id}=pose
   const from=wrappingView(pose,pack,aspect,reduced)
-  let view=entry?blendViews(entry,from,smooth(0,1.93,age)):from
-  if(entry&&age>0&&age<1.93){
-    view.aim.lerpVectors(entry.aim,from.aim,smooth(0,1.58,age))
-    view.radius*=1+.146*Math.sin(Math.PI*age/1.93)**2
+  let view=entry?blendViews(entry,from,glide(0,2.16,age,.27)):from
+  if(entry&&age>0&&age<2.16){
+    // 避免瞄准点过早停住后镜头仍在急速推近。
+    view.aim.lerpVectors(entry.aim,from.aim,glide(0,1.94,age,.27))
     view.focus=view.radius
   }
   const photo=id==='camera'&&!reduced
@@ -606,7 +604,7 @@ function performer(act,work,aspect,reduced,exit,height,room,end) {
 export function endingView(t,entry,front,aspect,globe,reduced=false) {
   const b=homeBeat
   const table=frame(aspect,v(0,.89,1.914),6.753,-.033,.259,35,6.658,.37)
-  if(t<=b.steps)return approachView(entry,table,t/1.851)
+  if(t<=b.steps)return approachView(entry,table,t/b.steps)
   const close=frame(aspect,globe.clone().add(v(-.013,-.025,.034)),.965,-.605,.084,32.4,.79,.89,.859)
   if(reduced){
     close.fov=2*Math.atan(1.178*Math.tan(close.fov*rad*.5))/rad
@@ -615,7 +613,7 @@ export function endingView(t,entry,front,aspect,globe,reduced=false) {
   if(t>b.return){
     if(t>=b.end)return front
     // 从门灯退回整棵树。近处留出辨认挂环的距离，沿同一视线逐渐加大步幅。
-    const q=glide(b.return,b.end,t,.12)
+    const q=glide(b.return,b.end,t,.24)
     const pull=mix(close.radius**.2,front.radius**.2,q)**5
     const u=(pull-close.radius)/(front.radius-close.radius)
     const view=blendViews(close,front,u)

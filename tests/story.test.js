@@ -39,11 +39,11 @@ test('原片时间只换算一次，空闲、手势时间与独立尾声按实�
     const {s}=film
     s.reduced=reduced
     film.start()
-    film.tick(50)
+    film.tick(56)
     assert.equal(s.t,40)
-    assert.equal(s.time,50)
-    assert.equal(playSeconds('story',s.t),50)
-    film.seek(sampleSeconds('story',99.99))
+    assert.equal(s.time,56)
+    assert.equal(playSeconds('story',s.t),56)
+    film.seek(sampleSeconds('story',111.99))
     film.tick(.01)
     assert.equal(s.mode,'free')
     film.enter('wish')
@@ -76,7 +76,7 @@ test('原片时间只换算一次，空闲、手势时间与独立尾声按实�
     film.tick(.75)
     assert.ok(Math.abs(s.gift.elapsed-.6)<1e-8)
     film.close()
-    assert.ok(Math.abs(film.closeTime()-3.075)<1e-8)
+    assert.ok(Math.abs(film.closeTime()-3.84375)<1e-8)
     film.tick(film.closeTime())
     assert.equal(s.mode,'free')
     film.enter('ending')
@@ -144,7 +144,7 @@ test('暂停、拖进度、跳过和本轮重放保留内容和进度，新一�
   const {s}=film,original=s.round
   s.round.finish('ivory')
   film.start()
-  film.tick(55)
+  film.tick(playSeconds('story',44))
   s.paused=true
   film.tick(120)
   assert.equal(s.t,44)
@@ -153,7 +153,7 @@ test('暂停、拖进度、跳过和本轮重放保留内容和进度，新一�
   film.seek(2.3)
   film.start()
   assert.equal(s.t,0)
-  film.tick(100)
+  film.tick(112)
   assert.equal(s.mode,'free')
   assert.equal(s.round,original)
   assert.ok(s.round.boxes.ivory.done)
@@ -200,7 +200,7 @@ test('六款×三盒可重开，任意顺序互不串进度，提前退出不计
         assert.equal(s.mode,i===2?'ending':'free')
       }
       assert.deepEqual(s.round.order,order)
-      film.tick(13)
+      film.tick(14.5)
       for(const slot of slots) {
         film.open(slot)
         assert.equal(s.gift.state.chosen,slot)
@@ -234,14 +234,14 @@ test('在解除操作锁的第一帧收盒，六款均亮起，三份必有尾�
     }
     assert.deepEqual(s.round.order,slots)
     assert.equal(s.mode,'ending')
-    film.tick(13)
+    film.tick(14.5)
     assert.equal(s.mode,'free')
   }
 })
 
 test('故事、星愿和尾声在标定帧归位，动作尚差一毫秒就收盒不计完成',()=>{
   for(const rate of [24,30,60,90,120,144]){
-    for(const [mode,length] of [['story',100],['wish',18],['ending',13]]){
+    for(const [mode,length] of [['story',112],['wish',18],['ending',14.5]]){
       const film=makeStory({seed:0})
       film.enter(mode)
       for(let i=0;i<length*rate-1;i++)film.tick(1/rate)
