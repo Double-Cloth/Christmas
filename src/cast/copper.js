@@ -454,6 +454,12 @@ export function copperLead(g,plan,route) {
       const sweeping=t>36.611&&t<36.816
       const swing=sweeping&&path(t,...strandArc)
       const twist=sweeping&&path(t,...trailingArc)
+      // 铜线从两片针扇之间穿过。先向右下方让出红球支杈，待末端退过脚蹬再回到原弧。
+      if(sweeping){
+        const dip=hold(36.668,36.684,36.695,36.709,t)
+        swing.x+=.056*dip
+        swing.y-=.036*dip
+      }
       for(let i=2;i<tail.length;i++){
         const p=tail[i],q=(i-1)/(tail.length-2),bow=Math.sin(Math.PI*q)
         p.lerpVectors(start,target,q)

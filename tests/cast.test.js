@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { Group, Raycaster, Scene, Triangle } from 'three'
+import { Group, Quaternion, Raycaster, Scene, Triangle } from 'three'
 import { basketPressure, terrain } from '../src/clearing.js'
 import { makeGifts } from '../src/gifts.js'
 import { makeContents } from '../src/contents.js'
@@ -23,7 +23,7 @@ import { hoofContact, hoofOffset, trot } from '../src/cast/riders.js'
 import { handles, handoff, uncover } from '../src/cast/carry.js'
 import { cup, drawbar } from '../src/cast/tow.js'
 import { landTime } from '../src/wrapping.js'
-import { forks, handhold, loaded, perchRadius, perchWidth } from '../src/cast/climb.js'
+import { forks, gripAt, handhold, loaded, perchRadius, perchWidth } from '../src/cast/climb.js'
 import { rigging } from '../src/cast/hoist.js'
 import { starBeat } from '../src/cast/star.js'
 import { boughs, hornRest, talon } from '../src/cast/perch.js'
@@ -202,7 +202,7 @@ function branchContact() {
     const wood=vertices(beds.find(batch=>batch.nodes.includes(tip)),tip)
     assert.ok(binding.parent)
     const {yaw}=forks[id]
-    const {back,below,radius}=handhold
+    const {back,below,radius,width=perchWidth}=gripAt(id)
     const at=loaded(id,0)
     const support=(p,limit)=>{
       const nearest=wood.reduce((a,b)=>a.distanceToSquared(p)<b.distanceToSquared(p)?a:b)
@@ -214,7 +214,7 @@ function branchContact() {
       const side=2*i-1
       const axis=along(at,yaw,side*perchWidth,0,0)
       feet.push(support(along(axis,yaw+side*.103,0,0,leg.pad.z),.003))
-      paws.push(support(along(at,yaw,side*perchWidth,below+radius,back),.006))
+      paws.push(support(along(at,yaw,side*width,below+radius,back),.006))
     }
     props.set(id,{feet,paws,tip,origin})
   }
@@ -520,6 +520,36 @@ test('尾腹绕开攀枝时的脸与眼，脚蹬迎面落下时整条尾链让�
       for(let i=0;i<(b-a)*60;i++)sample(direction===1?a+i/60:b-i/60,board)
     }
   }
+})
+
+test('松鼠分杈攀爬 120 Hz 逐帧检查肘膝转角、两掌承重和换脚落点',()=>{
+  const nodes=[...squirrel.arms,...squirrel.legs].flatMap(limb=>[limb.upper,limb.lower,limb.end])
+  const prior=nodes.map(()=>new Quaternion()),q=new Quaternion()
+  const checked=new Set()
+  for(const [start,end] of [[29.013,31.125],[33.792,35.48]]){
+    for(let j=0;j<=(end-start)*120;j++){
+      const t=start+j/120,b=run(t)
+      for(const [i,node] of nodes.entries()){
+        node.getWorldQuaternion(q)
+        if(j)assert.ok(q.angleTo(prior[i])<Math.PI/4,'关节翻转 '+i+'，原片 '+t)
+        prior[i].copy(q)
+      }
+      const {grip,limb,from,to}=b.perchStep
+      if(!grip)continue
+      for(const [i,leg] of squirrel.legs.entries()){
+        near(leg.end.localToWorld(leg.pad.clone()),b.squirrelFeet[i].point,.0001)
+      }
+      if(b.squirrelFeet.some(foot=>foot.weight))continue
+      const {back,below,width,radius,palm}=gripAt(limb)
+      assert.ok(width>perchWidth+2*perchRadius)
+      for(const [i,arm] of squirrel.arms.entries()){
+        const p=along(grip,forks[limb].yaw,(2*i-1)*width,below+radius,back)
+        near(arm.end.localToWorld(v(0,0,palm)),p,.003)
+      }
+      checked.add(from+'>'+to)
+    }
+  }
+  assert.equal(checked.size,7)
 })
 
 test('松鼠正反 60 Hz 先扣住真木横杈再换脚，系结和入挂点时双脚随承重细枝下沉',()=>{

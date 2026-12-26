@@ -24,7 +24,7 @@ export function footTarget(leg,origin,yaw,side,kind,offset,angle=0) {
   return {point,normal,heading,angle,kind,weight:1}
 }
 
-export function plant(leg,side,mark,brace=1,bend=0) {
+export function plant(leg,side,mark,brace=1,bend=0,knee=null,foldUp=0) {
   const {point,normal,heading,angle}=mark
   const q=new Quaternion().setFromUnitVectors(up,normal)
   q.multiply(new Quaternion().setFromAxisAngle(up,heading))
@@ -43,7 +43,7 @@ export function plant(leg,side,mark,brace=1,bend=0) {
     const turn=new Quaternion().setFromUnitVectors(v(0,-1,0),axis)
     pole.lerp(v(side*.17,0,1).applyQuaternion(turn),bend)
   }
-  const ankle=leg.reach(end,pole,true,1)
+  const ankle=leg.reach(end,knee??pole,true,1,foldUp?v(0,foldUp-1,foldUp).normalize():null)
   ankle.quaternion.copy(ankle.parent.getWorldQuaternion(new Quaternion()).invert()).multiply(q)
   return mark
 }
@@ -119,26 +119,53 @@ export function forkSteps(a,b) {
     const at=target(from)
     if(!swinging)return plant(leg,side,at)
     const next=target(to)
-    const move=air?travel:smooth(.223+.063*i,.587+.079*i,step)
+    if(!air){
+      const trail=to==='bow'?i:1-i
+      const push=.223+.04*trail
+      const heel=.578+.088*trail
+      const pole=smooth(.164,.326,step)*(1-smooth(.653,.8,step))
+      const aim=point=>{
+        const diff=leg.parent.worldToLocal(point.clone()).sub(leg.upper.position)
+        return v(side*.23,.04,1).lerp(v(side*.026,diff.z,-diff.y).normalize(),pole)
+      }
+      const pivot=id=>along(loaded(id,loads[id]),forks[id].yaw,side*perchWidth,-leg.pad.y,0)
+      if(step<=push)return plant(leg,side,at,1,0,aim(pivot(from)),pole)
+      if(step>=heel)return plant(leg,side,next,1,0,aim(pivot(to)),pole)
+      const u=(step-push)/(heel-push)
+      const lift=Math.sin(Math.PI*u)**2
+      const goal=pivot(to)
+      const delta=next.heading-at.heading
+      const sock=along(b.squirrel,b.squirrelYaw,side*perchWidth,-leg.pad.y,0)
+      const path=pivot(from).lerp(sock,smooth(0,.445,u)).sub(goal).applyAxisAngle(up,-forks[to].yaw)
+      path.x*=1-smooth(.333,.889,u)
+      path.y=(path.y+(.163-.051*trail)*smooth(.093,.735,u))*(1-smooth(.731,1,u))
+      path.z=(path.z+.021*lift)*(1-smooth(.591,1,u))
+      at.heading+=Math.atan2(Math.sin(delta),Math.cos(delta))*smooth(.068,.863,u)
+      at.angle=-.77*lift
+      const q=new Quaternion().setFromAxisAngle(up,at.heading)
+      q.multiply(new Quaternion().setFromAxisAngle(v(1,0,0),at.angle))
+      const target=along(goal,forks[to].yaw,...path)
+      at.point.copy(target).add(leg.pad.clone().applyQuaternion(q))
+      at.kind='step'
+      at.weight=0
+      return plant(leg,side,at,1,0,aim(target),pole)
+    }
+    const move=travel
     if(move<=0)return plant(leg,side,at)
     if(move>=1)return plant(leg,side,next)
     const lift=4*move*(1-move)
-    at.point.lerp(next.point,move)
-    if(air){
-      const p=footTarget(leg,b.squirrel,b.squirrelYaw,side,'air',perchWidth)
-      p.point.y+=.039*lift
-      if(to==='ground'){
-        p.point.y+=(next.point.y-forks.ground.at.y)*move
-        p.normal=p.normal.clone().lerp(next.normal,move).normalize()
-      }
-      at.point.copy(p.point)
-      at.normal=p.normal
+    const p=footTarget(leg,b.squirrel,b.squirrelYaw,side,'air',perchWidth)
+    p.point.y+=.039*lift
+    if(to==='ground'){
+      p.point.y+=(next.point.y-forks.ground.at.y)*move
+      p.normal=p.normal.clone().lerp(next.normal,move).normalize()
     }
-    else at.point.y+=.027*lift
+    at.point.copy(p.point)
+    at.normal=p.normal
     const delta=next.heading-at.heading
     at.heading+=Math.atan2(Math.sin(delta),Math.cos(delta))*move
-    at.angle=lift*(air?.663:.399)
-    at.kind=air?'air':'step'
+    at.angle=lift*.663
+    at.kind='air'
     at.weight=0
     return plant(leg,side,at)
   })
