@@ -24,6 +24,7 @@ export function blendViews(a,b,f) {
     focus:mix(a.focus??a.radius,b.focus??b.radius,f),
     macro:mix(a.macro??0,b.macro??0,f),
     roll:mix(a.roll??0,b.roll??0,f),
+    shift:mix(a.shift??0,b.shift??0,f),
   }
 }
 
@@ -186,11 +187,12 @@ function dissolve(current,previous,weight) {
   if(weight<=0)return current
   return {...current,dissolve:{view:previous,weight}}
 }
-// 先在树冠外转到看得见小屋的一侧。这里用实际秒，正片的声画时钟仍从零起跑。
+// 以实际秒限制相邻机位的移动。大角度在外圈走短弧，正面开始无需额外等待。
 export function entryTime(a,b,reduced=false) {
   const yaw=Math.atan2(Math.sin(b.yaw-a.yaw),Math.cos(b.yaw-a.yaw))
   const swing=Math.hypot(yaw,b.pitch-a.pitch)
-  const span=Math.max(swing/.344,a.aim.distanceTo(b.aim)/3.8,Math.abs(a.radius-b.radius)/9.6,
+  const span=Math.max(swing/.344,a.aim.distanceTo(b.aim)/3.8,Math.abs(a.radius-b.radius)/8.98,
+    Math.abs(Math.log(a.radius/b.radius))/1.02,
     Math.abs(b.fov-a.fov)/27,Math.abs((b.shift??0)-(a.shift??0))/.339)
   return span<1e-5?0:Math.max(.32,span*(reduced?1.47:1.229))
 }
@@ -198,7 +200,13 @@ export function approachView(a,b,f) {
   if(f<=0)return a
   if(f>=1)return b
   const q=glide(0,1,f,.174)
-  const move=blendViews(a,b,q)
+  // 近景的一米对画幅影响更大。按距离平方根分配步幅，在树前收小步幅。
+  const r=mix(Math.sqrt(a.radius),Math.sqrt(b.radius),q)**2
+  const u=Math.abs(b.radius-a.radius)<1e-5?q:(r-a.radius)/(b.radius-a.radius)
+  const move=blendViews(a,b,clamp(u))
+  move.yaw=a.yaw+Math.atan2(Math.sin(b.yaw-a.yaw),Math.cos(b.yaw-a.yaw))*q
+  move.pitch=mix(a.pitch,b.pitch,q)
+  move.fov=mix(a.fov,b.fov,q)
   move.shift=mix(a.shift??0,b.shift??0,q)
   return move
 }
@@ -421,11 +429,19 @@ export function giftView(g,pack,item,entry,aspect,reduced=false,exit=entry,heigh
   return blendViews(view,from,back)
 }
 
-export function actorView(act,work,entry,aspect,reduced=false,exit=entry,height=768,room=height<=460?64:78) {
-  const {id,t,variant}=act
+// 角色的入场和退场单用实际秒。先靠近再开演，演完退到用户原来的方位。
+export function actorView(act,work,entry,aspect,reduced=false,exit=entry,height=768,room=height<=460?64:78,progress) {
   const end=characterDuration(act)
+  if(progress==null&&act.t<=0)return entry
+  if(progress==null&&act.t>=end)return exit
+  const view=performer(act,work,aspect,reduced,exit,height,room,end)
+  if(progress==null)return view
+  return act.t<end?approachView(entry,view,progress):approachView(view,exit,progress)
+}
+function performer(act,work,aspect,reduced,exit,height,room,end) {
+  const {id,t,variant}=act
   if(reduced){
-    if(id==='santa'&&variant===2&&act.box==='red'&&t>0&&t<end){
+    if(id==='santa'&&variant===2&&act.box==='red'){
       // 鹿在竖屏靠左，横屏会从红盒旁向右退。两种站位共用一幅定镜，随画幅渐留右侧空地。
       const pair=smooth(.639,.77,aspect)
       const side=mix(.591,1.22,pair)*(1-smooth(1.027,1.176,aspect))
@@ -435,16 +451,12 @@ export function actorView(act,work,entry,aspect,reduced=false,exit=entry,height=
       const width=Math.max(mix(9.512,10.915,pair),span*aspect)
       const still=frame(aspect,aim,18.821,0,-.047,36.25,width)
       still.pitch=Math.max(still.pitch,minimumPitch(still.radius,aim))
-      return dissolve(still,exit,1-hold(0,.275,end-.278,end,t))
+      return still
     }
-    if(id!=='deer'||!variant||aspect>=.77||t<=0||t>=end)return exit
+    if(id!=='deer'||!variant||aspect>=.77)return exit
     // 来回绕经三盒外沿。减动版在同一台全景机位看完，不把视线拉到鹿鼻前再退回。
-    const still=frame(aspect,v(.171,2.687,3.263),15.23,.186,.097,31,10.124,.35)
-    return dissolve(still,exit,1-hold(0,.248,end-.246,end,t))
+    return frame(aspect,v(.171,2.687,3.263),15.23,.186,.097,31,10.124,.35)
   }
-  const approach=hold(0,.514,end-.524,end,t)
-  const begin=t<end*.5?entry:exit
-  if(!approach)return begin
   let view
   if(id==='robin'){
     // 知更鸟掠出左侧枝叶后横穿画面。先在两端留出羽翼的距离，靠近落枝时再缓缓推近。
@@ -522,12 +534,12 @@ export function actorView(act,work,entry,aspect,reduced=false,exit=entry,height=
     const target=work.santa.clone().add(v(0,1.188+.434*wave,.06))
     view=frame(aspect,target,5.61+wave*.72,.198-.366*smooth(.553,4.511,t),.063,32,3.34,.531)
   }
-  // 远景和特写都在拍同一刻的动作，背面唤起时无需围着树急转半圈。
+  // 回应两端稍微拉开，给跳跃和转身留出余量。
   const settle=1-hold(0,1.136,end-1.047,end,t)
   view.radius*=1+.095*settle
   view.focus*=1+.095*settle
   view.pitch=Math.max(view.pitch,minimumPitch(view.radius,view.aim))
-  return dissolve(view,begin,1-approach)
+  return view
 }
 
 export function endingView(t,entry,front,aspect,globe,reduced=false) {

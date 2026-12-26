@@ -1,7 +1,8 @@
 import { clamp, smooth } from './shared.js'
 import { centerGift, takeGiftOrbit, updateGiftOrbit } from './camera.js'
 import { projector } from './picking.js'
-import { entryTime, storyEntry } from './cinematography.js'
+import { actorView, approachView, entryTime, storyEntry } from './cinematography.js'
+import { stage } from './cast/staging.js'
 import { musicBox } from './music.js'
 import { actors, storyDuration } from './story.js'
 import { playSeconds, sampleSeconds, untying } from './beats.js'
@@ -37,6 +38,7 @@ export function controls(canvas,rig,tree,plan,ornaments,cast,gifts,contents,hous
   const choiceLabel=choices.querySelector('label'),choiceName=choiceLabel.textContent
   let idle=0,nextOrbit=5,selected=null,hover=null,blink=null,feedback=null
   let hidden=false,manual=false,enterView=null,previousSeed=null,resetAfter=false
+  let retreat=null,frontSeat=false
   let approach=null
   let model='',tabOrder=[],lastSecond=-1,current='',lastPaused=null,watched=false
   let dragged=false,velocityX=0,velocityY=0,lastMove=0,multi=false,pressed=null
@@ -80,6 +82,8 @@ export function controls(canvas,rig,tree,plan,ornaments,cast,gifts,contents,hous
   function forget(){
     selected=hover=feedback=blink=null
     approach=null
+    retreat=null
+    frontSeat=false
     s.tip=null
     manual=false
     words.read(false)
@@ -99,7 +103,7 @@ export function controls(canvas,rig,tree,plan,ornaments,cast,gifts,contents,hous
     }
     const target=storyEntry(enterView,rig.front())
     const length=entryTime(enterView,target,rig.reducedMotion)
-    if(length)approach={age:0,length}
+    if(length)approach={age:0,length,from:enterView}
     story.start()
     mute(event)
     focusCanvas()
@@ -125,7 +129,7 @@ export function controls(canvas,rig,tree,plan,ornaments,cast,gifts,contents,hous
     if(s.mode==='story'||s.mode==='ending')return skip(event)
     // 连按复位不重启已在去正面的推镜。离开纪念球回到旧方位时，仍允许改为复位。
     if(s.mode==='return'&&rig.moving&&!rig.focused)return
-    if(s.mode==='wish'||s.mode==='character')rig.take()
+    if(retreat||s.mode==='wish'||s.mode==='character')rig.take()
     forget()
     story.enter('return')
     rig.reset(s.time)
@@ -137,7 +141,7 @@ export function controls(canvas,rig,tree,plan,ornaments,cast,gifts,contents,hous
     if(s.gift){story.close();return}
     if(s.mode==='story'||s.mode==='ending')return skip()
     if(s.mode==='return'&&rig.moving)return
-    if(s.mode==='wish'||s.mode==='character')rig.take()
+    if(retreat||s.mode==='wish'||s.mode==='character')rig.take()
     forget()
     if(rig.focused)leaveHome()
     else {
@@ -155,7 +159,15 @@ export function controls(canvas,rig,tree,plan,ornaments,cast,gifts,contents,hous
       }
       words.read(false)
       forget()
-      enterView=rig.depart()
+      const from=rig.depart()??rig.freeView()
+      const front=rig.front()
+      // 侧面来时先转向礼盒。自由机位单独保留，最后收起才原路退回。
+      frontSeat=storyEntry(from,front)!==from||Math.abs(from.yaw)>.205||!!from.macro
+      if(frontSeat){
+        const length=entryTime(from,front,rig.reducedMotion)
+        if(length)approach={from,length,age:0}
+      }
+      enterView=null
       resetAfter=false
       story.open(key)
       return
@@ -188,11 +200,16 @@ export function controls(canvas,rig,tree,plan,ornaments,cast,gifts,contents,hous
     if(Object.hasOwn(actors,key)){
       if(s.mode==='character'&&s.action.id===key)return
       forget()
-      enterView=rig.depart()
+      enterView=rig.depart()??rig.freeView()
       story.character(key)
+      const aspect=rig.camera.aspect,reduced=rig.reducedMotion
+      const work=stage(plan,{action:s.action,story:null,time:s.time,aspect,reduced})
+      const target=actorView(s.action,work,enterView,aspect,reduced,reduced?rig.front():rig.freeView(),innerHeight,actorRoom,1)
+      const length=entryTime(enterView,target,reduced)
+      if(length)approach={age:0,length,from:enterView}
       return
     }
-    if(s.mode==='wish'||s.mode==='character')rig.take()
+    if(retreat||s.mode==='wish'||s.mode==='character')rig.take()
     forget()
     story.free()
     if(typeof key==='number'&&ornaments.special[key]){
@@ -315,9 +332,14 @@ export function controls(canvas,rig,tree,plan,ornaments,cast,gifts,contents,hous
 
   function take(){
     if(s.mode==='story'||s.mode==='ending'||s.mode==='closing'||words.expanded)return false
+    if(retreat){
+      rig.take()
+      retreat=null
+    }
     if((s.mode==='wish'||s.mode==='character')&&!manual){
       rig.take()
       manual=true
+      approach=null
     }
     if(s.gift)takeGiftOrbit(s.gift)
     return true
@@ -637,7 +659,7 @@ export function controls(canvas,rig,tree,plan,ornaments,cast,gifts,contents,hous
     player.classList.toggle('idle',fade)
     play.classList.toggle('idle',idle>4)
     icons.classList.toggle('idle',idle>4&&fade)
-    words.update(s,{selected,homeAge:s.t,review})
+    words.update(s,{selected,homeAge:selected===0?rig.focusAge(s.time):s.t,review})
   }
 
   function update(dt){
@@ -646,8 +668,21 @@ export function controls(canvas,rig,tree,plan,ornaments,cast,gifts,contents,hous
     s.reduced=rig.reducedMotion
     const oldMode=s.mode
     const step=audio.sceneStep(dt)
+    if(retreat){
+      retreat.age+=step
+      if(retreat.age>=retreat.length)retreat=null
+    }
+    // 打开过程中取消，立刻从眼下这一帧返程，不能从正面重新起步。
+    if(approach&&s.mode==='closing'){
+      const from=rig.view,to=rig.freeView()
+      const length=entryTime(from,to,s.reduced)
+      approach=null
+      if(length)retreat={from,age:0,length}
+      frontSeat=false
+    }
     if(approach){
       if(!s.paused&&!s.scrubbing){
+        s.time+=step
         approach.age+=step
         if(approach.age>=approach.length)approach=null
       }
@@ -659,28 +694,49 @@ export function controls(canvas,rig,tree,plan,ornaments,cast,gifts,contents,hous
         enterView=null
         mute()
       }else if(oldMode==='ending'||oldMode==='closing'&&(s.mode==='ending'||s.mode==='gift')){
-        if(oldMode==='ending')rig.frame(0)
+        if(oldMode==='ending'){
+          rig.frame(0)
+          frontSeat=false
+        }
         enterView=null
         resetAfter=false
         manual=false
+      }else if(oldMode==='character'&&!manual){
+        const from=rig.view,length=entryTime(from,rig.freeView(),s.reduced)
+        if(length)retreat={from,age:0,length}
+        enterView=null
       }else if(oldMode==='wish'&&!manual){
-        if(!s.reduced)rig.take()
-      }else if(oldMode==='closing'&&resetAfter){
-        resetAfter=false
-        rig.reset(s.time)
+        rig.take()
+      }else if(oldMode==='closing'){
+        if(resetAfter){
+          resetAfter=false
+          if(frontSeat||retreat){
+            rig.take()
+            retreat=null
+          }
+          rig.reset(s.time)
+        }else if(frontSeat){
+          const from=rig.front(),length=entryTime(from,rig.freeView(),s.reduced)
+          if(length)retreat={from,age:0,length}
+        }
+        frontSeat=false
       }
     }
     if(s.mode==='free'||s.mode==='home'||s.mode==='return'||manual) {
-      rig.update(dt,s.time,s.mode==='free'&&!tracks.size&&s.time>=nextOrbit&&selected===null)
+      rig.update(dt,s.time,s.mode==='free'&&!retreat&&!tracks.size&&s.time>=nextOrbit&&selected===null)
       if(s.mode==='return'&&!rig.moving)story.free()
     }
-    homeLight=selected===0?smooth(.32,1.96,s.t):Math.max(0,homeLight-dt*1.46)
+    homeLight=selected===0?smooth(.32,1.96,rig.focusAge(s.time)):Math.max(0,homeLight-dt*1.46)
     if(blink&&wall-blink.at>.29)blink=null
     if(feedback&&s.time-feedback.at>3.38)feedback=null
     if(s.gift?.startOrbit)updateGiftOrbit(s.gift)
     // 入场沿用自由观赏的背景音。到达起点再排第一拍，暂停和定位都不会补放。
     audio.update(approach?{...s,mode:'return'}:s,feedback)
-    return {entry:enterView??rig.freeView(),manual,previousSeed,hover,homeLight,progress:approach?approach.age/approach.length:1,
+    const progress=approach?approach.age/approach.length:1
+    const seat=frontSeat?rig.front():enterView??rig.freeView()
+    const travel=retreat?approachView(retreat.from,rig.freeView(),retreat.age/retreat.length):
+      approach&&s.gift?approachView(approach.from,seat,progress):null
+    return {entry:seat,manual,previousSeed,hover,homeLight,progress,travel,
       blink:blink?{id:blink.id,t:wall-blink.at}:null,feedback}
   }
   return {update,syncUI,measure,picker,audio,select,reset,clear,restart,skip,suspend,words,
