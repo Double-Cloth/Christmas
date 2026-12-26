@@ -143,6 +143,8 @@ photo: '今年的第一场雪\n和你一起看见了',
 
 首屏会静候约 5 秒，再缓慢环绕。操作后等约 8 秒可继续巡游。默认故事长 1 分 40 秒，能暂停、点选或拖动时间线、从头播放和跳过。暂停时控制条常驻，播放时移开鼠标约 3 秒会淡出。演出中轻唤角色能得到一个小回应。
 
+如果从树侧、树背或很近的地方开始，镜头会先沿树外绕回开场位置。进度条在这段路程中停在 00:00。可以先暂停，也可以拖到想看的时刻。前导结束后，镜头一路跟着窗光、松果、树杈和送礼队伍。原片 80 秒按 0.8 倍速播放，前导用时另计。
+
 | 进度条上的大致时间 | 镜头里的事 |
 | --- | --- |
 | 00:00–00:14 | 远窗落下一点光，雪兔发现埋在雪里的松果 |
@@ -156,7 +158,7 @@ photo: '今年的第一场雪\n和你一起看见了',
 
 故事里送到树下的三盒礼物都封着。回到树下，点想看的礼盒，等缎带、盒盖和里面的机构都停稳。字幕会提示第一个动作。拖动可换角度，滚轮或双指能靠近。操作结束后可以一直观察，或再次触发。试试这些小细节。
 
-- **相机**　相机只拍三维场景。连续拍两张，留意大家的姿势。点相片翻面，点露出的另一张相角切换。两个底片位置随本轮盒位保存。无需摄像头，也不会上传照片。
+- **相机**　先看五位伙伴站好，再跟着镜头靠近黄铜快门。正面开盒约 13.2 秒后，看到操作提示就能拍照。连续拍两张，留意大家的姿势。点相片翻面，点露出的另一张相角切换。两个底片位置随本轮盒位保存。相机只拍三维场景，无需摄像头，也不会上传照片。
 - **球鞋**　点球默认右脚。点左右鞋可分别射门。射过一次后，点球门横梁慢动作回看。
 - **火车**　可以上弦、拨扳道杆，再发一次车。点车站和松树，留意脚印和落雪。
 - **八音盒**　碰穹顶扬雪，点两只小动物让它们靠近，点提灯切换明暗。关掉音乐仍可完成。
@@ -172,6 +174,8 @@ photo: '今年的第一场雪\n和你一起看见了',
 轻触树顶金星，18 秒的星愿会从星脊落向雪地，再沿真实灯线升起。拖动或缩放可以接手镜头。找找左下方的纪念球，从侧面看球里小屋和雪松的视差，点空白处或按 `Esc` 返回。另有四颗雪花刻纹球，每颗藏了一句祝福。
 
 点雪兔、红松鼠、知更鸟、驯鹿和圣诞老人。多去找老人几次，看看他怎样提醒你哪些盒子还没完成。冰晶、结翼、普通小球、积雪和远处的窗也有回应。
+
+轻唤伙伴后，镜头会先靠近，等站稳了再开演。演完回到刚才的位置。想自己取景，途中就能拖动接管。看纪念球和从树背开盒时也会沿弧线绕过树枝。
 
 ## 鼠标、触屏与键盘
 
@@ -208,11 +212,11 @@ npm run dev
 
 ## 交给 GitHub 自动检查与发布
 
-[工作流](../.github/workflows/ci-cd.yml)已随源码提供。当前远程 [Double-Cloth/Christmas](https://github.com/Double-Cloth/Christmas) 是已有 `main` 的私有仓库。本轮只有本地提交，未推送、未开通 Pages、未创建线上发布。
+[工作流](../.github/workflows/ci-cd.yml)已随源码提供。2026 年 12 月 26 日只读核查时，[Double-Cloth/Christmas](https://github.com/Double-Cloth/Christmas) 显示公开。此前的[第 1 次运行](https://github.com/Double-Cloth/Christmas/actions/runs/50726042338) 已将旧版 `b5c8a5b` 部署到 Pages，正式发布在读取草稿时中断。后续修复只在本地验证，尚未推送。仓库可见性和线上草稿均未改动。
 
 **维护者首次启用时**
 
-1. 在 [Pages 设置](https://github.com/Double-Cloth/Christmas/settings/pages) 确认账户套餐和权限支持从私有仓库发布。个人私有库需 GitHub Pro 等支持方案。网站可能对外公开，先核对祝福语和照片题字。请保留仓库私有属性。参见 [GitHub 的 Pages 说明](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site)。
+1. 在 [Pages 设置](https://github.com/Double-Cloth/Christmas/settings/pages) 确认账号套餐和权限支持发布。网站可能对外公开，先核对祝福语和照片题字。工作流不会改动仓库可见性。参见 [GitHub 的 Pages 说明](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site)。
 2. 确认 Actions 已启用，检查默认分支、`github-pages` 环境和标签保护规则。在 `Settings → Pages → Build and deployment → Source` 选择 `GitHub Actions`。如果套餐或权限不支持，检查和打包结果仍可保留，正式发布会停在部署环节。
 3. 准备公开站点内容后，按分支保护流程合并或正常推送。当前 `main` 已有上游，日常更新可用 `git push`。仅在另一次核实远程为空、工作流已备好且维护者决定首次推送时才用 `git push -u origin main`。
 
@@ -221,7 +225,7 @@ npm run dev
 在 [Actions 运行记录](https://github.com/Double-Cloth/Christmas/actions) 打开对应提交。有效的分支或标签推送、面向默认分支的拉取请求都会执行检查。只有默认分支的正常推送才继续正式流程。Windows 复用同一次检查的网页包，打包成功才部署 Pages。线上逐文件核验成功后，才发布同一提交的便携版。
 
 - 网页预计为 [Christmas 项目站点](https://double-cloth.github.io/Christmas/)，大小写请保留，实际地址以部署输出的 `page_url` 为准。
-- 有仓库读取权限的人可在 [Releases](https://github.com/Double-Cloth/Christmas/releases) 下载同一版本的 `starfall-noel-windows-x64.exe` 和 `SHA256SUMS.txt`。按发布说明核对 SHA256。文件当前未签名。
+- 等正式发布成功后，有仓库读取权限的人可在 [Releases](https://github.com/Double-Cloth/Christmas/releases) 下载同一版本的 `starfall-noel-windows-x64.exe` 和 `SHA256SUMS.txt`。按发布说明核对 SHA256。文件当前未签名。
 - 若首次推送早于 Pages 设置，补好设置后重跑失败作业。若网页已核实但附件上传中断，重跑会复查标签并续传未完的草稿。短期产物过期时重跑整轮。需要回退时用新的还原提交走相同流程，保留已有标签和版本。详见[首次设置、日志与故障处理](自动发布.md)。
 
 ## 看历史影片和分镜
