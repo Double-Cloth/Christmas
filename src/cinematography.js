@@ -182,11 +182,6 @@ function glide(start,end,t,ramp=.226) {
   return u<.5?d:1-d
 }
 
-function dissolve(current,previous,weight) {
-  if(weight>=1)return previous
-  if(weight<=0)return current
-  return {...current,dissolve:{view:previous,weight}}
-}
 // 以实际秒限制相邻机位的移动。大角度在外圈走短弧，正面开始无需额外等待。
 export function entryTime(a,b,reduced=false) {
   const yaw=Math.atan2(Math.sin(b.yaw-a.yaw),Math.cos(b.yaw-a.yaw))
