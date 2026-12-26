@@ -82,15 +82,28 @@ test('四颗祝福球和五位伙伴使用稳定编号，缺台词不改变老�
 })
 
 test('窄横屏按标点分句显示，叩盒退场后延续原句的阅读时间',()=>{
-  const text=original.santa[2],start=actors.santa*.56
-  const first='记得抬头看，',last='今晚的星星属于你。'
-  assert.equal(text,first+last)
-  assert.equal(greetingPart(text,start),first)
-  assert.equal(greetingPart(text,5.18271),first)
-  assert.equal(greetingPart(text,5.18273),last)
-  assert.equal(greetingPart(text,actors.santa),last)
-  assert.equal(greetingPart(text,undefined,0),last)
-  assert.equal(greetingPart(text,undefined,1.935),last)
+  const start=actors.santa*.56,first='记得抬头看，'
+  const punctuated={...original,santa:[...original.santa.slice(0,2),'记得抬头看，今晚的星星属于你。']}
+  // 同样的总阅读时间，首句分别占 6/14 和 6/15。两边都检查分句前后的原片秒。
+  for(const [copy,last,before,after] of [
+    [original,'今晚的星星属于你',5.30491,5.30492],
+    [punctuated,'今晚的星星属于你。',5.18271,5.18273],
+  ]){
+    const text=copy.santa[2]
+    assert.equal(text,first+last)
+    assert.equal(greetingPart(text,start),first)
+    assert.equal(greetingPart(text,before),first)
+    assert.equal(greetingPart(text,after),last)
+    assert.equal(greetingPart(text,actors.santa),last)
+    assert.equal(greetingPart(text,undefined,0),last)
+    assert.equal(greetingPart(text,undefined,1.935),last)
+    for(const reduced of [false,true]){
+      const action={id:'santa',variant:2,box:'green',t:5.82}
+      assert.equal(captionFor({mode:'character',action,reduced},{},copy).text,text)
+      assert.equal(captionFor({mode:'free',tip:action,tipAge:1.935,reduced},{},copy).text,text)
+      assert.equal(captionFor({mode:'free',tip:action,tipAge:1.936,reduced},{},copy),null)
+    }
+  }
   const custom='再看一看！点亮了。'
   assert.equal(greetingPart(custom,start),'再看一看！')
   assert.equal(greetingPart(custom,undefined,1.935),'点亮了。')
@@ -100,12 +113,6 @@ test('窄横屏按标点分句显示，叩盒退场后延续原句的阅读时�
   assert.equal(greetingPart(late,undefined,.1),'一起看。')
   for(const line of ['星'.repeat(28),'回家了，抬头看，星星亮了。','第一行，\n第二行。','雪'.repeat(60)+'，还在下。']){
     for(const time of [start,5,6])assert.equal(greetingPart(line,time),line)
-  }
-  for(const reduced of [false,true]){
-    const action={id:'santa',variant:2,box:'green',t:5.82}
-    assert.equal(captionFor({mode:'character',action,reduced}).text,text)
-    assert.equal(captionFor({mode:'free',tip:action,tipAge:1.935,reduced}).text,text)
-    assert.equal(captionFor({mode:'free',tip:action,tipAge:1.936,reduced}),null)
   }
 })
 
