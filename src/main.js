@@ -24,6 +24,7 @@ import { makeForest } from './forest.js'
 import { createFilm } from './film.js'
 import { uniforms, smooth, wishLanding } from './shared.js'
 import { settings } from './settings.js'
+import { frameBudget, initialQuality, levels } from './quality.js'
 
 const canvas = document.querySelector('#night')
 const hint = document.querySelector('#hint')
@@ -86,7 +87,9 @@ async function start() {
   const localShadow=makeLocalShadow(film.renderer)
   const ui=controls(canvas,rig,fir,plan,ornaments,cast,gifts,contents,house,story)
   const air=makeAtmosphere(scene,house,plan,ornaments.entries,ui.picker.banks)
-  let quality=1,seed=null,options={},warmed=null
+  const low=settings.quality==='low'||new URLSearchParams(location.search).get('quality')==='low'
+  const budget=frameBudget()
+  let quality=review?1:initialQuality(navigator,low?'low':'auto'),seed=null,options={},warmed=null
   let stillVersion=-1,stillHover,stillMotion,resizePending=false
   let viewWidth=0,viewHeight=0
   function fitProjection() {
@@ -102,6 +105,7 @@ async function start() {
     resizePending=false
     stillVersion=-1
     fitProjection()
+    clearing.detail(quality)
     film.resize(innerWidth,innerHeight,quality)
   }
   const invalidate=film.shadows.invalidate
@@ -237,9 +241,7 @@ async function start() {
     ui.syncUI(review&&!opts.hud)
     return true
   }
-  let last=0, due=0, sampleTime=0, pending=0, suspended=false
-  let headroom=0
-  const intervals=[]
+  let last=0, due=0, pending=0, suspended=false
   function frame(now) {
     if(suspended)return
     pending=requestAnimationFrame(frame)
@@ -261,23 +263,10 @@ async function start() {
       contents.warm(warmed===null)
       warmed=s.round
     }
-    if(s.time<1.19||rig.moving||resizing||s.paused||s.scrubbing)return
-    sampleTime+=dt
-    intervals.push(dt)
-    if(sampleTime<2.36)return
-    // 一次材质编译、截屏或窗口切换不代表显卡长期过载。只剔除最慢的少数帧。
-    intervals.sort((a,b)=>a-b)
-    const count=Math.max(1,Math.floor(intervals.length*.96))
-    let total=0
-    for(let i=0;i<count;i++)total+=intervals[i]
-    const fps=count/total
-    intervals.length=0
-    sampleTime=0
-    headroom=fps>56&&quality<1?headroom+1:0
-    const improve=headroom>=5&&s.mode==='free'
-    if(fps<47&&quality>.71||improve) {
-      quality=improve?(quality<.8?.86:1):fps>=32&&quality>.9?.86:.7
-      headroom=0
+    if(low||s.time<.42||resizing||s.paused||s.scrubbing)return
+    const next=budget.sample(dt,quality,s.mode==='free'&&!rig.moving)
+    if(next!==quality){
+      quality=next
       resizePending=true
       invalidate()
     }
@@ -291,6 +280,7 @@ async function start() {
     ui.suspend(hidden)
     cancelAnimationFrame(pending)
     last=due=0
+    budget.reset()
     if(!hidden&&started){
       stillVersion=-1
       pending=requestAnimationFrame(frame)
@@ -314,7 +304,7 @@ async function start() {
     clearTimeout(warning)
     message.hidden=true
     lost=false
-    quality=.7
+    quality=Math.min(quality,.7)
     if(started) {
       resize()
       invalidate()
@@ -365,13 +355,13 @@ async function start() {
   const app={rig,scene,film,uniforms,fir,forest,plan,ornaments,lights,keepsake,house,homeward,gifts,contents,
     mats,cast,story,ui,clearing,get quality(){return quality}}
   if(review) {
-    // 仅定帧允许指定正式渲染器的三档画质。下次省略时恢复原尺寸，不改机位和轮次。
+    // 定帧可以指定画质。下次省略时恢复原尺寸，不改机位和轮次。
     window.review=reviewer(app,(dt,opts)=>{
       if(lost){options=opts;return}
       paint(dt,opts)
     },invalidate,opts=>{
       if(lost)return
-      const next=opts.quality===.7||opts.quality===.86?opts.quality:1
+      const next=levels.includes(opts.quality)?opts.quality:1
       if(quality!==next||resizing||viewWidth!==innerWidth||viewHeight!==innerHeight) {
         clearTimeout(resizing)
         resizing=0

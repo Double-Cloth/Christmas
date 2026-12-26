@@ -92,10 +92,11 @@ export function makeSnow(scene,plan) {
     return geo
   }
   const far=layer(settings.snow.far,24,54,1.12,.76)
-  layer(settings.snow.middle,1.5,24,.773,1.)
+  const middle=layer(settings.snow.middle,1.5,24,.773,1.)
   layer(settings.snow.near,9,21,1.07,1.19)
   function update(time,quality,macro) {
     far.setDrawRange(0,Math.round(settings.snow.far*quality**2))
+    middle.setDrawRange(0,Math.round(settings.snow.middle*quality))
     extras.gust.value=gust(time)
     extras.macro.value=macro
   }

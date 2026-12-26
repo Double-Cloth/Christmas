@@ -3,6 +3,7 @@ import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js'
 import { common, shader, uniforms } from './shared.js'
 import { settings } from './settings.js'
 import { shadowRig, shading } from './shadows.js'
+import { resolution } from './quality.js'
 
 const screen = /* glsl */ `
   varying vec2 tex;
@@ -101,7 +102,10 @@ export function createFilm(canvas, camera) {
   const type = hdr ? T.HalfFloatType : T.UnsignedByteType
   const gl = renderer.getContext()
   const supported = gl.getInternalformatParameter(gl.RENDERBUFFER, hdr ? gl.RGBA16F : gl.RGBA8, gl.SAMPLES)
-  const samples = Math.max(0, ...Array.from(supported || []).filter(n => n <= 4))
+  const depth = gl.getInternalformatParameter(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, gl.SAMPLES)
+  let samples = Math.max(0, ...Array.from(supported || []).filter(n => n <= 4 && depth?.includes(n)))
+  const limit=Math.min(renderer.capabilities.maxTextureSize,gl.getParameter(gl.MAX_RENDERBUFFER_SIZE))
+  let lean=false
   const sceneBuffer = new T.WebGLRenderTarget(1, 1, {
     type, depthTexture: new T.DepthTexture(1, 1), samples,
   })
@@ -127,7 +131,13 @@ export function createFilm(canvas, camera) {
   }))
 
   function resize(w, h, quality) {
-    const ratio = Math.min(2, devicePixelRatio, Math.sqrt(3650000 / (w * h))) * quality
+    const ratio = resolution(w,h,devicePixelRatio,quality,limit)
+    lean=quality<.6
+    const count=quality<.85?0:samples
+    if(sceneBuffer.samples!==count){
+      sceneBuffer.dispose()
+      sceneBuffer.samples=count
+    }
     if (canvas.width !== Math.floor(w * ratio) || canvas.height !== Math.floor(h * ratio)) {
       renderer.setDrawingBufferSize(w, h, ratio)
     }
@@ -147,8 +157,8 @@ export function createFilm(canvas, camera) {
     maps.shutter.value=shutter
     maps.focusDistance.value = distance
     maps.focusAmount.value = macro
-    maps.optical.value = effects ? 1 : 0
-    maps.bloom.value = effects && hdr ? .275 * settings.light.bloom : 0
+    maps.optical.value = effects && !lean ? 1 : 0
+    maps.bloom.value = effects && hdr && !lean ? .275 * settings.light.bloom : 0
     shadows.uniforms.cameraToWorld.value.multiplyMatrices(camera.matrixWorld,camera.projectionMatrixInverse)
     renderer.info.reset()
     renderer.setRenderTarget(sceneBuffer)
@@ -175,7 +185,7 @@ export function createFilm(canvas, camera) {
     // 在旧上下文失效时解除离屏目标绑定，恢复时按单采样重新分配。
     for (const target of [sceneBuffer, glowA, glowB]) target.dispose()
     shadows.dispose()
-    sceneBuffer.samples = 0
+    samples=sceneBuffer.samples=0
   }
   return { renderer, render, resize, warm, releaseBuffers, shadows }
 }

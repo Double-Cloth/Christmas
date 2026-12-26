@@ -1,5 +1,7 @@
 // 修改文字时，若用了未收录的字，浏览器会逐字回退到系统字体。
 export const settings = {
+  // auto 按实际帧耗时调节，low 固定使用流畅档。
+  quality: 'auto',
   // 每个实际播放秒对应的原片秒数。自由探索、用户输入和归家尾声独立计时。
   playback: { story: .8, wish: 14/18, character: .8, gift: .8 },
   giftSelection: {

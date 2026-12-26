@@ -145,7 +145,7 @@ export function makeLocalShadow(renderer) {
       owner=root
       rootKey=root.children[0]
     }
-    const size=quality<.81?352:quality<.935?512:704
+    const size=quality<.6?224:quality<.81?352:quality<.935?512:704
     if(!target)target=buffer(size)
     changed=field.depth!==target.depthTexture||target.width!==size
     if(target.width!==size)target.setSize(size,size)

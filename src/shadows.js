@@ -47,8 +47,8 @@ export function shadowRig(renderer) {
     return pair
   }
   function update(t,quality,bake) {
-    const size=quality<.85?1024:quality<.95?1536:2048
-    uniforms.shadowSamples.value=quality<.85?6:quality<.95?8:12
+    const size=quality<.6?512:quality<.85?1024:quality<.95?1536:2048
+    uniforms.shadowSamples.value=quality<.6?3:quality<.85?6:quality<.95?8:12
     uniforms.softness.value=2048/size
     const index=Math.min(endIndex,Math.max(0,1+Math.floor((t-first)/step)))
     const at=shadowTime(index)

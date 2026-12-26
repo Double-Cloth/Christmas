@@ -7,8 +7,8 @@ function winterFir(level, rand) {
   const verts=[], tones=[], faces=[], normals=[]
   const width=rand(.183,.236), bend=rand(-.026,.026)
   const foot=rand(.077,.173)
-  const count=[119,101,83,68][level]
-  const forks=[12,8,4,0][level]
+  const count=[119,101,83,68,33][level]
+  const forks=[12,8,4,0,0][level]
   function point(x,y,z,nx,ny,nz,tone) {
     verts.push(x,y,z)
     normals.push(nx,ny,nz)
@@ -35,8 +35,8 @@ function winterFir(level, rand) {
     const sag=rand(.098,.247)
     const curl=rand(-.092,.092)
     const snow=rand(.28,1.13)
-    const section=depth?[5,3,2][level]:[9,7,4,3][level]
-    const sides=depth?[6,4,3][level]:[8,6,5,4][level]
+    const section=depth?[5,3,2][level]:[9,7,4,3,2][level]
+    const sides=depth?[6,4,3][level]:[8,6,5,4,3][level]
     const along=t=>{
       const shift=curl*len*Math.sin(t*3.6)
       return v(o.x+dx*len*t+dz*shift,
@@ -92,7 +92,7 @@ function winterFir(level, rand) {
     const a=i*2.39996+rand(-.27,.27)
     const length=width*(1.015-y)**.77*rand(.63,1.14)
     branch(v(bend*y*y,y,0),a,length,rand(-.34,.08)+y*.18,
-      rand(.079,.137)*[.82,1,1.4,1.87][level],0)
+      rand(.079,.137)*[.82,1,1.4,1.87,2.45][level],0)
   }
   const g=new T.BufferGeometry()
   attribute(g,'position',verts,3)
@@ -138,7 +138,7 @@ const forestFragment=common+/* glsl */`
 export function makeForest(scene) {
   const rand=random(92)
   const material=shader(forestVertex,forestFragment,{}, {side:T.DoubleSide})
-  const sets=Array.from({length:12},(_,i)=>({
+  const sets=Array.from({length:15},(_,i)=>({
     geometry:winterFir(Math.floor(i/3),random(860+i%3)),entries:[],
   }))
   const tmp=new T.Object3D()
@@ -169,7 +169,7 @@ export function makeForest(scene) {
     tmp.updateMatrix()
     const variation=Math.floor(rand(0,3))
     const entry={mat:tmp.matrix.clone(),sphere:new T.Sphere(v(x,y+h*.46,z),h*.61),level}
-    for(let l=level;l<=Math.min(3,level+1);l++)sets[l*3+variation].entries.push(entry)
+    for(const l of new Set([level,Math.min(3,level+1),level===0?2:4]))sets[l*3+variation].entries.push(entry)
   }
   // 前景只用几棵大树框住林间空地，在右边的林隙里露出小屋。
   for(const [x,z,h] of [
@@ -209,14 +209,21 @@ export function makeForest(scene) {
   }
   const frustum=new T.Frustum()
   const transform=new T.Matrix4()
+  const previous=new T.Matrix4()
+  let lastQuality
   function update(camera,quality) {
-    frustum.setFromProjectionMatrix(transform.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse))
+    transform.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse)
+    // 风吹树梢在着色器中完成，定镜期间无需重新剔除和上传整片树林。
+    if(lastQuality===quality&&previous.equals(transform))return
+    previous.copy(transform)
+    lastQuality=quality
+    frustum.setFromProjectionMatrix(transform)
     const eye=camera.position
     const radius=Math.hypot(eye.x,eye.z)
     for (const [i,{entries,object}] of sets.entries()) {
       let count=0
       for(const {mat,sphere,level} of entries) {
-        const use=quality<.95?Math.min(3,level+1):level
+        const use=quality<.6?(level===0?2:4):quality<.95?Math.min(3,level+1):level
         if(use!==Math.floor(i/3)||!frustum.intersectsSphere(sphere))continue
         const p=sphere.center
         if(p.x*eye.x+p.z*eye.z>0&&Math.abs(p.x*eye.z-p.z*eye.x)<7.6*radius)continue

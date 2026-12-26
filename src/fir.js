@@ -273,7 +273,7 @@ function needles(count,level,segments=1) {
     const turn=rand(-.6,.58)
     width.applyAxisAngle(dir,turn)
     baseNormal.applyAxisAngle(dir,turn)
-    const w=rand(.0043,.0087)*[1.88,1.2,.83][level]
+    const w=rand(.0043,.0087)*[1.88,1.2,.83][level]*(count<20?1.64:1)
     const lum=rand(.856,1.12)
     const arch=.043+.187*Math.sin(8.*z+side*.69)
     const point=t=>dir.clone().multiplyScalar(length*t).add(v(0,length*arch*t*t,.018*t*t))
@@ -420,7 +420,9 @@ function levels(scene,models,material,items,shade,plan,type) {
       if(level===1&&quality<.85)level=3
       // 低枝伸向镜头，退开时仍保留每根针叶的弧度。自由近看可继续提高任何朝向的细节。
       const foreground=growing&&quality>=.85&&type==='twig'&&p.z>2
-      if(!inner&&(foreground||radial>.17&&p.distanceTo(eye)<(quality<.85?4.36:5.6)))level=2
+      const close=radial>.17&&p.distanceToSquared(eye)<(quality<.85?4.36:5.6)**2
+      if(!inner&&(foreground||close))level=2
+      if(quality<.6)level=!inner&&close?3:inner||rear?4:0
       obj.geometry=variants[level]
     }
   }
@@ -441,8 +443,8 @@ export function makeFir(scene,plan) {
   batch(scene,new T.CylinderGeometry(1,1,1,16,2,false),bark,wood.filter(o=>o.layer&&o.r>.029),shade,plan,'wood')
   batch(scene,new T.CylinderGeometry(1,1,1,5,2,true),bark,wood.filter(o=>o.r<=.029),shade,plan,'wood')
   const flakes=levels(scene,[new T.SphereGeometry(1,5,4),new T.SphereGeometry(1,9,6),
-    new T.SphereGeometry(1,16,11),new T.SphereGeometry(1,7,5)],frost,snow,shade,plan,'snow')
-  const leaves=levels(scene,[needles(25,0),needles(43,1),needles(67,2),needles(32,1)],needlesMat,twigs,shade,plan,'twig')
+    new T.SphereGeometry(1,16,11),new T.SphereGeometry(1,7,5),new T.SphereGeometry(1,4,3)],frost,snow,shade,plan,'snow')
+  const leaves=levels(scene,[needles(25,0),needles(43,1),needles(67,2),needles(32,1),needles(12,0)],needlesMat,twigs,shade,plan,'twig')
   // 幼株的子叶比成年树的最低一层枝更靠近雪面，主冠接替后退到树心。
   const juvenile=youngShoots(twigs)
   const lastSprout=Math.max(...juvenile.map(p=>p.retire))

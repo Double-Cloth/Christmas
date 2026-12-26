@@ -426,6 +426,22 @@ export function makeClearing(scene) {
     return v(x,terrain(x,z,levels),z)
   })
   attribute(plane,'drifts',drifts,3)
+  // 远处雪坡只需稀疏网格。共用完整顶点、法线与脚印属性，质量变化时只换索引。
+  const full=plane.index
+  const grids=new Map([[1,full]])
+  function detail(quality){
+    const stride=quality<.6?3:quality<.85?2:1
+    if(!grids.has(stride)){
+      const ids=[]
+      for(let j=0;j<n;j+=stride)for(let i=0;i<n;i+=stride){
+        const a=j*(n+1)+i,b=Math.min(j+stride,n)*(n+1)+i
+        const w=Math.min(stride,n-i)
+        ids.push(a,b,a+w,b,b+w,a+w)
+      }
+      grids.set(stride,new T.Uint32BufferAttribute(ids,1))
+    }
+    plane.setIndex(grids.get(stride))
+  }
   const parcels={value:1}
   const pressure={value:v(1,1,1)}
   const footprints={value:gifts.map(g=>new T.Vector4(g.x,g.z,1,0))}
@@ -435,5 +451,5 @@ export function makeClearing(scene) {
     pressure.value.setComponent(i,amount*(1-smooth(0,.46,track)))
     footprints.value[i].set(x,z,amount,track)
   }
-  return Object.assign(parcels,{contact,pressure,footprints})
+  return Object.assign(parcels,{contact,pressure,footprints,detail})
 }
